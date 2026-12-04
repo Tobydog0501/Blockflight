@@ -46,6 +46,7 @@ public abstract class VideoEncoder<T> {
 		this.pool = pool;
 		this.writer = new Thread(this::run, "FPV recorder writer");
 		this.writer.setDaemon(true);
+		this.writer.setPriority(Thread.NORM_PRIORITY - 1);
 	}
 
 	/** Starts the writer thread. Call at the end of a subclass constructor. */

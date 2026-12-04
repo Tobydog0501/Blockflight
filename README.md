@@ -140,8 +140,12 @@ start recording automatically while the quad is armed (it stops 2 seconds after 
   - *Auto* (default) writes **MP4 (H.264)** if ffmpeg is found, otherwise **MOV**.
   - *MP4* needs [ffmpeg](https://ffmpeg.org/download.html). The mod looks for it on `PATH` and in the usual
     install folders (Homebrew, `/usr/bin`, `C:\ffmpeg\bin`, winget, scoop, Chocolatey). You can also set
-    `recording.ffmpegPath` in `config/blockflight/client.json`. `recording.ffmpegArgs` sets the encoder options, e.g.
-    `-c:v h264_nvenc -cq 20 -pix_fmt yuv420p` for NVIDIA hardware encoding.
+    `recording.ffmpegPath` in `config/blockflight/client.json`.
+  - **GPU encoder** (on by default): MP4 uses the graphics card's H.264 encoder (NVIDIA NVENC, AMD AMF, Intel
+    QuickSync or Apple VideoToolbox) when ffmpeg supports it, checked with a short test encode at startup. It needs
+    almost no CPU, so the game keeps its frame rate. Without one, the mod falls back to libx264, which runs on the
+    CPU at lower priority. *K → Recording (DVR)* shows which encoder will be used. `recording.ffmpegArgs` overrides
+    the encoder options entirely, e.g. `-c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p`.
   - *MOV* is built in (Motion-JPEG). It needs nothing installed and plays in VLC, QuickTime and editors, but the
     files are big: roughly 1–2 GB per minute at 1080p60. Convert them with ffmpeg if you need them smaller.
 - **Record OSD:** off by default, so you get clean camera footage like HD goggles. Turn it on for analog-DVR-style
@@ -252,7 +256,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.2.0 && git push origin v0.2.0`.
+  2. Tag the commit: `git tag v0.2.1 && git push origin v0.2.1`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 

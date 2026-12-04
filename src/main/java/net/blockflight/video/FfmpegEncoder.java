@@ -10,10 +10,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Pipes raw RGBA frames into an ffmpeg process, which encodes them live (H.264 .mp4 by default).
+ * Pipes raw RGBA frames into an ffmpeg process, which encodes them live (H.264 .mp4 by default; see
+ * {@link HwEncoder} for the hardware encoders). ffmpeg runs at below-normal priority so it yields to the game.
  * If the game dies, ffmpeg sees the end of its input and still finishes the file.
  */
 public final class FfmpegEncoder extends VideoEncoder<byte[]> {
+	/** Software (libx264) output options, used when there is no working hardware encoder. */
 	public static final String DEFAULT_ARGS = "-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -movflags +faststart";
 
 	private final Process process;
@@ -28,6 +30,7 @@ public final class FfmpegEncoder extends VideoEncoder<byte[]> {
 		pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
 		pb.redirectError(ProcessBuilder.Redirect.to(log.toFile()));
 		this.process = pb.start();
+		ProcessPriority.lower(process);
 		this.stdin = new BufferedOutputStream(process.getOutputStream(), 1 << 20);
 		start();
 	}

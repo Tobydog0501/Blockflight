@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,12 +54,15 @@ public final class Recorder {
 	private boolean blocked;
 	private long lastArmedNanos = Long.MIN_VALUE;
 
-	private @Nullable VideoEncoder<?> encoder;
+	/** Volatile: the read-back worker checks it (see {@link #deliver}). */
+	private volatile @Nullable VideoEncoder<?> encoder;
 	private @Nullable FrameGrabber grabber;
+	/** Closed grabbers whose last frames are still being read back; pumped every frame until they're freed. */
+	private final List<FrameGrabber> retiring = new ArrayList<>();
 	private final ConcurrentLinkedQueue<byte[]> pool = new ConcurrentLinkedQueue<>();
-	private int pooled;
-	private int poolMax;
-	private int frameBytes;
+	private final AtomicInteger pooled = new AtomicInteger();
+	private volatile int poolMax;
+	private volatile int frameBytes;
 	private boolean captureAfterGui;
 	private int fps;
 	private long startNanos;
@@ -128,6 +133,10 @@ public final class Recorder {
 	 * after it ({@code afterGui = true}, with OSD/HUD).
 	 */
 	public void onFrame(RenderTarget target, boolean afterGui) {
+		if (!retiring.isEmpty()) {
+			for (FrameGrabber g : retiring) g.pump();
+			retiring.removeIf(FrameGrabber::isDestroyed);
+		}
 		switch (state) {
 			case IDLE -> {
 				if (want && !afterGui) start(target);
@@ -141,6 +150,7 @@ public final class Recorder {
 				}
 			}
 			case STOPPING -> {
+				if (grabber != null) grabber.pump();
 				if (afterGui && (grabber == null || grabber.inFlight() == 0 || ++stopFrames > 30)) {
 					finishInBackground();
 				}
@@ -158,17 +168,27 @@ public final class Recorder {
 			Path dir = mc.gameDirectory.toPath().resolve("fpv_recordings");
 			Files.createDirectories(dir);
 
-			String ffmpeg = chooseFfmpeg(cfg);
+			FfmpegLocator.Found ffmpeg = chooseFfmpeg(cfg);
 			String ext = ffmpeg != null ? "mp4" : "mov";
 			Path file = uniqueFile(dir, Util.getFilenameFormattedDateTime(), ext);
 			fps = cfg.fps;
 			frameBytes = w * h * 4;
 			poolMax = (int) Math.max(4, Math.min(16, FRAME_POOL_BYTES / frameBytes));
 			pool.clear();
-			pooled = 0;
+			pooled.set(0);
 			if (ffmpeg != null) {
-				encoder = new FfmpegEncoder(ffmpeg, cfg.ffmpegArgs, w, h, fps, file, dir.resolve("ffmpeg.log"), 60_000, this::recycle);
-				formatLabel = "MP4";
+				String args;
+				if (!cfg.ffmpegArgs.isBlank()) {
+					args = cfg.ffmpegArgs;
+					formatLabel = "MP4";
+				} else if (cfg.hardwareEncoder && ffmpeg.hw() != null) {
+					args = ffmpeg.hw().args;
+					formatLabel = "MP4 " + ffmpeg.hw().displayName;
+				} else {
+					args = FfmpegEncoder.DEFAULT_ARGS;
+					formatLabel = "MP4 x264";
+				}
+				encoder = new FfmpegEncoder(ffmpeg.path(), args, w, h, fps, file, dir.resolve("ffmpeg.log"), 60_000, this::recycle);
 			} else {
 				MjpegMovEncoder.checkAvailable();
 				encoder = new MjpegMovEncoder(w, h, fps, file, (float) cfg.jpegQuality, MjpegMovEncoder.defaultThreads(), this::recycle);
@@ -202,7 +222,7 @@ public final class Recorder {
 	}
 
 	/** The ffmpeg to use, or null for the built-in MOV encoder. Throws if MP4 was forced but there's no ffmpeg. */
-	private static @Nullable String chooseFfmpeg(ClientConfig.Recording cfg) throws IOException {
+	private static FfmpegLocator.@Nullable Found chooseFfmpeg(ClientConfig.Recording cfg) throws IOException {
 		if (cfg.format == ClientConfig.Recording.Format.MOV_BUILTIN) return null;
 		var search = FfmpegLocator.locate(cfg.ffmpegPath);
 		Optional<FfmpegLocator.Found> found;
@@ -218,7 +238,7 @@ public final class Recorder {
 		} else {
 			found = search.getNow(Optional.empty());
 		}
-		return found.map(FfmpegLocator.Found::path).orElse(null);
+		return found.orElse(null);
 	}
 
 	private void failStart(String reason) {
@@ -240,16 +260,16 @@ public final class Recorder {
 		}
 	}
 
-	/** Read-back callback: flips the rows into a pooled buffer and hands it to the encoder. */
+	/** Read-back callback (worker thread): flips the rows into a pooled buffer and hands it to the encoder. */
 	private void deliver(VideoEncoder<?> enc, ByteBuffer data, long slot) {
 		if (enc != encoder) return;
 		byte[] frame = pool.poll();
 		if (frame == null) {
-			if (pooled >= poolMax) {
+			if (pooled.get() >= poolMax) {
 				dropped.incrementAndGet();
 				return;
 			}
-			pooled++;
+			pooled.incrementAndGet();
 			frame = new byte[frameBytes];
 		}
 		int row = enc.width * 4;
@@ -276,7 +296,13 @@ public final class Recorder {
 
 	private void finishInBackground() {
 		VideoEncoder<?> enc = encoder;
-		if (grabber != null) grabber.close();
+		FrameGrabber g = grabber;
+		if (g != null) {
+			Blockflight.LOGGER.info("FPV recorder: stopped ({}); {} frames grabbed, {} dropped, {} ms render thread per frame",
+				formatLabel, g.grabbed(), dropped.get(), String.format(java.util.Locale.ROOT, "%.2f", g.renderMillisPerFrame()));
+			g.close();
+			if (!g.isDestroyed()) retiring.add(g);
+		}
 		grabber = null;
 		encoder = null;
 		state = State.IDLE;
@@ -331,10 +357,12 @@ public final class Recorder {
 
 	/** Game is closing: finish the file now (frames still on the GPU are lost). */
 	public void shutdown() {
+		for (FrameGrabber g : retiring) g.closeNow();
+		retiring.clear();
 		if (state != State.IDLE) {
 			if (state == State.RECORDING) beginStop();
 			VideoEncoder<?> enc = encoder;
-			if (grabber != null) grabber.close();
+			if (grabber != null) grabber.closeNow();
 			grabber = null;
 			encoder = null;
 			state = State.IDLE;

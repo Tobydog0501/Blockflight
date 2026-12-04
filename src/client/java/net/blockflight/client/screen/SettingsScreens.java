@@ -166,7 +166,8 @@ public final class SettingsScreens {
 					status = "Searching...";
 					color = 0xFFB0B0B0;
 				} else if (found.isPresent()) {
-					status = "Found " + found.get().version();
+					status = "Found " + found.get().version() + " - " + (r.ffmpegArgs.isBlank()
+						? found.get().encoderName(r.hardwareEncoder) : "custom args");
 					color = 0xFF70FF70;
 				} else {
 					status = "Not found";
@@ -197,6 +198,7 @@ public final class SettingsScreens {
 					"Bind \"Record video\" to a radio switch in Switch Bindings, or press J. "
 						+ "Videos go to the fpv_recordings folder. "
 						+ "Built-in MOV needs nothing installed but files are big. "
+						+ "MP4 uses the graphics card's encoder (NVENC/AMF/QuickSync) when ffmpeg supports it. "
 						+ "Set \"ffmpegPath\" / \"ffmpegArgs\" in config/blockflight/client.json for a custom ffmpeg."), x, line, w, 0xFF909090);
 			}
 		};
@@ -213,6 +215,9 @@ public final class SettingsScreens {
 		s.add(new Setting.Choice<>("Frame rate", List.of(30, 60), () -> r.fps, v -> r.fps = v, v -> v + " fps", false));
 		s.add(new Setting.Toggle("Record OSD", () -> r.recordOsd, v -> r.recordOsd = v,
 			"On: the video shows the OSD, like analog DVR. Off: clean camera footage, like HD goggles."));
+		s.add(new Setting.Toggle("GPU encoder", () -> r.hardwareEncoder, v -> r.hardwareEncoder = v,
+			"MP4: use the graphics card's video encoder (NVENC/AMF/QuickSync) when ffmpeg supports it. Much less CPU load "
+				+ "than x264, so the game keeps its frame rate."));
 		s.add(new Setting.Number("MOV quality", () -> r.jpegQuality * 100, v -> r.jpegQuality = v / 100, 50, 100, 1, "%.0f%%",
 			"JPEG quality of the built-in MOV encoder. Higher = sharper and bigger files."));
 		s.add(new Setting.Header("Start"));

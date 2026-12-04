@@ -16,10 +16,16 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Finds a working ffmpeg: the configured path, then "ffmpeg" on PATH, then usual install folders
- * (game launchers on macOS do not pass the shell's PATH on). The search runs once in the background.
+ * (game launchers on macOS do not pass the shell's PATH on), and the hardware H.264 encoder it can use.
+ * The search runs once in the background.
  */
 public final class FfmpegLocator {
-	public record Found(String path, String version) {
+	/** @param hw the hardware encoder that passed a test encode, or null (use libx264) */
+	public record Found(String path, String version, @Nullable HwEncoder hw) {
+		/** Short label for the encoder this ffmpeg will use when the args are automatic. */
+		public String encoderName(boolean allowHardware) {
+			return allowHardware && hw != null ? hw.displayName : "x264";
+		}
 	}
 
 	private static @Nullable CompletableFuture<Optional<Found>> search;
@@ -50,9 +56,47 @@ public final class FfmpegLocator {
 	public static Optional<Found> find(String configuredPath) {
 		for (String candidate : candidates(configuredPath)) {
 			Found f = probe(candidate);
-			if (f != null) return Optional.of(f);
+			if (f != null) return Optional.of(new Found(f.path(), f.version(), detectHardware(f.path())));
 		}
 		return Optional.empty();
+	}
+
+	/** The first hardware encoder this ffmpeg lists that also passes a short test encode, or null. */
+	public static @Nullable HwEncoder detectHardware(String ffmpeg) {
+		String listing = run(List.of(ffmpeg, "-hide_banner", "-encoders"), 10);
+		if (listing == null) return null;
+		for (HwEncoder e : HwEncoder.listed(listing)) {
+			if (run(e.testCommand(ffmpeg), 15) != null) return e;
+		}
+		return null;
+	}
+
+	/** Runs a command and returns its output (stdout + stderr), or null if it failed, timed out or exited non-zero. */
+	private static @Nullable String run(List<String> cmd, int timeoutSeconds) {
+		Process p = null;
+		try {
+			p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+			p.getOutputStream().close();
+			Process proc = p;
+			// Read on another thread so a hung process can't block us past the timeout.
+			CompletableFuture<String> out = CompletableFuture.supplyAsync(() -> {
+				try {
+					return new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+				} catch (java.io.IOException e) {
+					return "";
+				}
+			}, r -> {
+				Thread t = new Thread(r, "FPV ffmpeg probe output");
+				t.setDaemon(true);
+				t.start();
+			});
+			if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS) || p.exitValue() != 0) return null;
+			return out.get(5, TimeUnit.SECONDS);
+		} catch (Exception e) {
+			return null;
+		} finally {
+			if (p != null && p.isAlive()) p.destroyForcibly();
+		}
 	}
 
 	static List<String> candidates(String configuredPath) {
@@ -109,7 +153,7 @@ public final class FfmpegLocator {
 			}
 			String[] parts = first.split("\\s+");
 			String version = parts.length > 2 ? parts[2] : "?";
-			return new Found(candidate, version);
+			return new Found(candidate, version, null);
 		} catch (Exception e) {
 			return null;
 		} finally {

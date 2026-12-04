@@ -92,8 +92,10 @@ public final class ClientConfig {
 		public double jpegQuality = 0.85;
 		/** Full path to ffmpeg (or its folder); "" = search PATH and the usual install folders. */
 		public String ffmpegPath = "";
-		/** Output options passed to ffmpeg after the input. */
-		public String ffmpegArgs = net.blockflight.video.FfmpegEncoder.DEFAULT_ARGS;
+		/** Output options passed to ffmpeg after the input; "" = automatic (hardware encoder if found, else libx264). */
+		public String ffmpegArgs = "";
+		/** Automatic ffmpeg args: use the graphics card's H.264 encoder (NVENC/AMF/QuickSync/VideoToolbox) if it works. */
+		public boolean hardwareEncoder = true;
 
 		void sanitize() {
 			if (format == null) format = Format.AUTO;
@@ -101,7 +103,9 @@ public final class ClientConfig {
 			fps = fps <= 30 ? 30 : 60;
 			jpegQuality = Double.isFinite(jpegQuality) ? Math.max(0.1, Math.min(1.0, jpegQuality)) : 0.85;
 			if (ffmpegPath == null) ffmpegPath = "";
-			if (ffmpegArgs == null || ffmpegArgs.isBlank()) ffmpegArgs = net.blockflight.video.FfmpegEncoder.DEFAULT_ARGS;
+			// Up to 0.2.0 the libx264 default was written out; treat it as automatic so the hardware encoder can be used.
+			if (ffmpegArgs == null || ffmpegArgs.trim().equals(net.blockflight.video.FfmpegEncoder.DEFAULT_ARGS)) ffmpegArgs = "";
+			ffmpegArgs = ffmpegArgs.trim();
 		}
 	}
 

@@ -105,4 +105,35 @@ class VideoTest {
 		assertEquals(FfmpegEncoder.splitArgs(FfmpegEncoder.DEFAULT_ARGS), FfmpegEncoder.command("f", " ", 2, 2, 30, Path.of("o.mp4"))
 			.subList(13, 13 + FfmpegEncoder.splitArgs(FfmpegEncoder.DEFAULT_ARGS).size()));
 	}
+
+	@Test
+	void hardwareEncodersAreReadFromTheEncoderList() {
+		String listing = """
+			Encoders:
+			 V..... = Video
+			 ------
+			 V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC (codec h264)
+			 V....D h264_amf             AMD AMF H.264 Encoder (codec h264)
+			 V....D h264_nvenc           NVIDIA NVENC H.264 encoder (codec h264)
+			 V....D hevc_nvenc           NVIDIA NVENC hevc encoder (codec hevc)
+			 A....D aac                  AAC (Advanced Audio Coding)
+			 V..... h264_qsv_fake        not a match
+			""";
+		// Preference order, not listing order.
+		assertEquals(List.of(HwEncoder.NVENC, HwEncoder.AMF), HwEncoder.listed(listing));
+		assertEquals(List.of(), HwEncoder.listed("V....D libx264 libx264 H.264"));
+	}
+
+	@Test
+	void hardwareEncoderCommands() {
+		List<String> test = HwEncoder.NVENC.testCommand("ffmpeg");
+		assertEquals("ffmpeg", test.get(0));
+		assertTrue(test.containsAll(List.of("-nostdin", "lavfi", "h264_nvenc", "nv12")));
+		assertEquals(List.of("-f", "null", "-"), test.subList(test.size() - 3, test.size()));
+		assertTrue(!test.contains("-movflags"), "the null muxer has no movflags");
+		for (HwEncoder e : HwEncoder.values()) {
+			List<String> cmd = FfmpegEncoder.command("ffmpeg", e.args, 1920, 1080, 60, Path.of("o.mp4"));
+			assertTrue(cmd.containsAll(List.of("-c:v", e.codec, "-movflags", "+faststart")), e + ": " + cmd);
+		}
+	}
 }
