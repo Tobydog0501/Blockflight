@@ -1,0 +1,107 @@
+package net.fpvmod.client.mixin;
+
+//? if >=26.1 {
+import net.fpvmod.client.config.ClientConfig;
+//?}
+import net.fpvmod.client.session.FpvCamera;
+import net.fpvmod.client.session.FpvSession;
+import net.minecraft.client.Camera;
+import net.minecraft.world.entity.Entity;
+//? if <26.1 {
+/*import net.minecraft.world.level.Level;
+*///?}
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+//? if >=26.1 {
+import org.joml.Vector3fc;
+import org.jspecify.annotations.Nullable;
+//?}
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//? if >=26.1 {
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+//?}
+
+/** Puts the camera on the drone with its full 3D orientation (including roll), plus chase / line-of-sight views. */
+@Mixin(Camera.class)
+public abstract class CameraMixin {
+	//? if >=26.1 {
+	@Shadow @Final private static Vector3fc FORWARDS;
+	@Shadow @Final private static Vector3fc UP;
+	@Shadow @Final private static Vector3fc LEFT;
+	//?} else {
+	/*@Shadow @Final private static Vector3f FORWARDS;
+	@Shadow @Final private static Vector3f UP;
+	@Shadow @Final private static Vector3f LEFT;
+	*///?}
+	@Shadow @Final private Quaternionf rotation;
+	@Shadow @Final private Vector3f forwards;
+	@Shadow @Final private Vector3f up;
+	@Shadow @Final private Vector3f left;
+	@Shadow private float xRot;
+	@Shadow private float yRot;
+	@Shadow private boolean detached;
+	//? if >=26.1 {
+	@Shadow private int matrixPropertiesDirty;
+	@Shadow private @Nullable Entity entity;
+	//?} else {
+	/*@Shadow private Entity entity;
+	*///?}
+
+	@Shadow
+	protected abstract void setPosition(Vec3 position);
+
+	@Shadow
+	protected abstract void setRotation(float yRot, float xRot);
+
+	@Unique
+	private final FpvCamera fpvmod$camera = new FpvCamera();
+
+	//? if >=26.1 {
+	@Inject(method = "alignWithEntity", at = @At("TAIL"))
+	private void fpvmod$alignWithDrone(float partialTicks, CallbackInfo ci) {
+	//?} else {
+	/*@Inject(method = "setup", at = @At("TAIL"))
+	private void fpvmod$alignWithDrone(Level level, Entity cameraEntity, boolean thirdPerson, boolean mirrored, float partialTicks, CallbackInfo ci) {
+	*///?}
+		FpvSession session = FpvSession.get();
+		if (!session.active() || entity != session.drone()) {
+			return;
+		}
+		FpvCamera cam = fpvmod$camera;
+		if (!cam.compute(session, partialTicks)) {
+			return;
+		}
+		if (cam.fullRotation) {
+			rotation.set(cam.rotation);
+			FORWARDS.rotate(rotation, forwards);
+			UP.rotate(rotation, up);
+			LEFT.rotate(rotation, left);
+			yRot = (float) Math.toDegrees(Math.atan2(-forwards.x(), forwards.z()));
+			xRot = (float) -Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, forwards.y()))));
+			//? if >=26.1 {
+			matrixPropertiesDirty |= 3;
+			//?}
+		} else {
+			setRotation(cam.yRot, cam.xRot);
+		}
+		setPosition(cam.position);
+		detached = cam.detached;
+	}
+
+	//? if >=26.1 {
+	@Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+	private void fpvmod$fpvFov(float partialTicks, CallbackInfoReturnable<Float> cir) {
+		FpvSession session = FpvSession.get();
+		if (session.active() && entity == session.drone() && ClientConfig.get().cameraView == ClientConfig.CameraView.FPV) {
+			cir.setReturnValue(FpvCamera.fpvVerticalFov());
+		}
+	}
+	//?}
+}

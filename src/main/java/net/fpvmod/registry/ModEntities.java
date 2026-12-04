@@ -1,0 +1,29 @@
+package net.fpvmod.registry;
+
+import net.fpvmod.FpvMod;
+import net.fpvmod.entity.DroneEntity;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+
+public final class ModEntities {
+	public static final ResourceKey<EntityType<?>> DRONE_KEY = ResourceKey.create(Registries.ENTITY_TYPE, FpvMod.id("drone"));
+	public static final EntityType<DroneEntity> DRONE = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		DRONE_KEY,
+		EntityType.Builder.<DroneEntity>of(DroneEntity::new, MobCategory.MISC)
+			.sized(DroneEntity.WIDTH, DroneEntity.HEIGHT)
+			.clientTrackingRange(16)
+			.updateInterval(1)
+			.build(DRONE_KEY)
+	);
+
+	private ModEntities() {
+	}
+
+	public static void init() {
+	}
+}

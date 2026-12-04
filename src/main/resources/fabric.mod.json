@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "fpvmod",
+	"version": "${version}",
+	"name": "FPV Drones",
+	"description": "Fly acro-mode FPV quadcopters with a real RC radio (EdgeTX/OpenTX USB joystick). Calibration wizard, switch bindings and Uncrashed-style physics settings.",
+	"authors": ["tobydog"],
+	"license": "MIT",
+	"icon": "assets/fpvmod/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["net.fpvmod.FpvMod"],
+		"client": ["net.fpvmod.client.FpvModClient"]
+	},
+	"mixins": [
+		{
+			"config": "fpvmod.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "${minecraft}",
+		"java": ">=${java}",
+		"fabric-api": "*"
+	}
+}

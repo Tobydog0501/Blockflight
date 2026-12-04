@@ -1,0 +1,300 @@
+# FPV Drones (Fabric, Minecraft 1.21.11 and 26.3)
+
+Fly acro-mode FPV quadcopters in Minecraft with a real RC transmitter, such as a RadioMaster Pocket on EdgeTX in
+USB-joystick mode. A keyboard debug mode is included for testing.
+
+- **Calibration wizard.** It records stick endpoints and centers, auto-detects which axis is throttle, yaw, pitch
+  and roll (and their directions), and detects your stick mode (Mode 1/2/3/4).
+- **Switch bindings.** Flip a switch to bind it, as in Betaflight's Modes tab. Actions: arm, angle/horizon mode,
+  turtle mode, beeper, reset, goggles, quick deploy, camera view, OSD and DVR recording. Every action also has a keyboard key in
+  *Options › Controls › Key Binds › FPV Drones*. Each on/off action (arm, modes, turtle, beeper, recording) can be
+  set to **Hold** (on while the switch is in position or the button/key is held) or **Toggle** (each press turns it
+  on or off), separately for the radio and the key.
+- **Uncrashed-style physics settings**, saved as drone profiles:
+  - weight and thrust per motor
+  - motor and rotation response
+  - prop pitch speed and efficiency falloff
+  - air friction, air grip and top drag
+  - gravity and prop wash
+  - hitbox, bounciness, crash threshold, invincible, waterproof
+  - camera angle, FOV and vibration
+- **Rates.** Betaflight, Actual and KISS formulas (ported from Betaflight), throttle mid/expo/limit/idle, with live
+  rate-curve and throttle-curve graphs.
+- **Two drone types:**
+  - **Drone entity:** a real, synced drone that other players see. Needs the mod on the server.
+  - **Freecam:** a client-only camera rig with the same physics. It needs nothing on the server, so it works on
+    vanilla servers too, and can optionally ghost through blocks.
+- **Real FPV view.** The camera has full 3D orientation (rolls, flips, no gimbal lock) and uptilt. There are also
+  chase and line-of-sight views.
+- **DVR recording** to MP4 (via ffmpeg, if installed) or a built-in MOV that needs nothing installed, from a radio
+  switch, a key or automatically while armed. See [Recording](#recording-dvr).
+- **Customizable Betaflight-style OSD.**
+  - A drag-and-drop layout editor.
+  - Colors, opacity, size and text style.
+  - Crosshair styles.
+  - Horizon line: line, dashed or pitch ladder, plus optional sidebars.
+  - A compass, vertical speed and a stick overlay.
+- **Analog video link.** Static grows near the edge of range and when terrain blocks the signal. Past the range
+  limit the quad failsafes. Under *Camera › Video link* you can:
+  - turn **Signal loss** down (0% gives a perfect signal everywhere);
+  - turn off **Terrain blocks signal**;
+  - set **At range limit** to *Stop at edge*. This is an invisible wall instead of a failsafe, so you never lose the
+    drone.
+- **Multiplayer.** In Drone-entity mode, other players see your drone flip and roll. The pilot's client runs the
+  physics, and the server validates range and relays the motion. In Freecam mode the mod is client-only.
+
+## Install
+
+1. Install [Fabric Loader](https://fabricmc.net/use/) 0.20.1 or newer and [Fabric API](https://modrinth.com/mod/fabric-api).
+2. Download the jar for your Minecraft version from [Releases](../../releases):
+   `fpvmod-<version>+1.21.11.jar` or `fpvmod-<version>+26.3.jar`.
+3. Put it in your `mods` folder.
+
+Minecraft 26.x needs Java 25; 1.21.11 needs Java 21. The official launcher already ships the right one.
+
+## Radio setup (RadioMaster Pocket / EdgeTX)
+
+1. Plug the radio into the computer over USB and choose **USB Joystick (HID)** when EdgeTX asks.
+   Under *Model › USB Joystick*, the default "Classic" mode (8 channels → 8 axes) works.
+2. In game, press **K** (FPV menu), then **Controller Calibration**, and follow the steps.
+   - Your radio is auto-selected if its name looks like a radio. Otherwise pick it from the list.
+   - Endpoints: move both sticks in full circles and flip every switch.
+   - Centers: let go of the sticks.
+   - Push throttle up, then yaw right, pitch forward and roll right, one at a time. Each channel and its direction
+     is detected.
+   - Move only the left stick in circles. This detects your stick mode.
+   - Review the result and Save.
+3. Open **Switch Bindings**, click *Bind* next to **Arm / disarm** and flip your arm switch (e.g. SA) to ON.
+   Optionally bind angle mode, turtle mode, beeper and reset the same way.
+
+On Linux the radio is read through SDL3 from `/dev/input/event*`. A normal desktop login already has access.
+
+## Drone types
+
+Choose the drone type at the top of the FPV menu (**K**), or under *Camera › Fly as*.
+
+| | Drone entity | Freecam |
+| --- | --- | --- |
+| What flies | A real drone entity | A client-only camera rig |
+| Others see it | Yes | No |
+| Server needs the mod | Yes | No (works on vanilla servers) |
+| Items in survival | Drone, goggles and radio required | Not needed |
+| Collisions | Always | Default on; can *ghost through blocks* |
+
+- If you choose *Drone entity* on a server without the mod, the mod falls back to Freecam and tells you.
+- Servers that run the mod can disable Freecam with `allowFreecam: false`. Only clients that have the mod can be
+  told this, because freecam never talks to the server.
+- Both types use the same physics, rates, OSD, arming and range model. The range limit still applies in freecam,
+  because the client only has chunks loaded around you.
+
+## OSD
+
+**K → OSD** sets:
+
+- color and warning color (presets or custom RGB);
+- opacity and size;
+- text style (shadow, outline, plain, boxed);
+- crosshair (Betaflight `-+-`, cross, dot, circle, none);
+- horizon line (off, line, dashed, pitch ladder) and sidebars;
+- warning blink, units, and analog-static strength.
+
+The settings screen shows a live preview.
+
+**Edit layout** opens a Betaflight-configurator-style editor:
+
+- drag elements to move them (they snap to a grid; hold Shift for free placement);
+- right-click an element to hide or show it;
+- arrow keys nudge the selected element;
+- *Reset layout* restores the defaults.
+
+Positions are saved relative to the screen size, so they survive window and GUI-scale changes. The OSD settings
+live in `config/fpvmod/osd.json`, so you can share layouts.
+
+## Flying
+
+- **Freecam:** press **H**. The camera starts at your eyes. Arm and fly.
+- **Creative or sim style (Drone entity):** press **B** (quick deploy). A drone is placed in front of you and
+  you're put in the goggles.
+- **Survival:** craft a *FPV Drone*, *FPV Goggles* and a *Radio Transmitter*.
+  1. Place the drone on a block. Your radio links to it automatically, or right-click a drone with the radio.
+  2. Wear the goggles on your head.
+  3. Press **H** to put the goggles on and take them off.
+- **Arming** works like Betaflight: throttle low, then flip the arm switch from OFF to ON. If arming is refused, the
+  OSD shows why (THROTTLE, ARM SWITCH, CRASH, FAILSAFE, RX LOSS, CALIBRATE RADIO). After a refusal, a crash or a
+  reset, flip the switch off and on again.
+- **R** resets the quad to its launch point, disarmed.
+- **Turtle mode** (bound switch, while armed) flips a crashed quad over with the sticks.
+- **V** cycles the camera view: FPV, chase, line of sight from your body.
+- Your body stays where you stand, so mobs can still get you. Range is limited by your render distance and the
+  server's view distance. Raise them for more range.
+
+## Recording (DVR)
+
+Bind **Record video (DVR)** to a button or switch in *Switch Bindings*. By default it toggles: one press starts
+recording, the next press stops it. Set its radio mode to **Hold** to record only while the switch is in that
+position, like a DVR switch on real goggles. On the keyboard, **J** starts and stops recording. *K → Recording (DVR)* can also
+start recording automatically while the quad is armed (it stops 2 seconds after disarming).
+
+- Videos go to `.minecraft/fpv_recordings/`. Click the chat message to open the file.
+- **Format:**
+  - *Auto* (default) writes **MP4 (H.264)** if ffmpeg is found, otherwise **MOV**.
+  - *MP4* needs [ffmpeg](https://ffmpeg.org/download.html). The mod looks for it on `PATH` and in the usual
+    install folders (Homebrew, `/usr/bin`, `C:\ffmpeg\bin`, winget, scoop, Chocolatey). You can also set
+    `recording.ffmpegPath` in `config/fpvmod/client.json`. `recording.ffmpegArgs` sets the encoder options, e.g.
+    `-c:v h264_nvenc -cq 20 -pix_fmt yuv420p` for NVIDIA hardware encoding.
+  - *MOV* is built in (Motion-JPEG). It needs nothing installed and plays in VLC, QuickTime and editors, but the
+    files are big: roughly 1–2 GB per minute at 1080p60. Convert them with ffmpeg if you need them smaller.
+- **Record OSD:** off by default, so you get clean camera footage like HD goggles. Turn it on for analog-DVR-style
+  footage. That records exactly what's on screen, including chat.
+- Resolution: window size, 1080p or 720p. Frame rate: 30 or 60 fps (constant frame rate). If the game renders
+  slower than the video frame rate, frames are repeated. The chat message reports any frames dropped because the
+  encoder fell behind.
+- No audio is recorded.
+
+### Default keys
+
+Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
+
+| Key | Action                          |
+|-----|---------------------------------|
+| K   | FPV menu                        |
+| H   | Goggles on/off                  |
+| B   | Quick deploy                    |
+| N   | Arm (toggle)                    |
+| R   | Reset drone                     |
+| V   | Camera view                     |
+| J   | Record video (toggle)           |
+
+**Keyboard (debug) radio.** Selectable in the calibration screen, in Mode 2:
+
+- W/S: throttle
+- A/D: yaw
+- Arrow keys: pitch and roll
+
+## Recipes
+
+- **FPV Drone**: phantom membranes, iron, an eye of ender and redstone.
+- **FPV Goggles**: string, leather, glass panes and redstone.
+- **Radio Transmitter**: copper, levers, redstone and iron.
+
+## Configuration files
+
+- `config/fpvmod/client.json`: selected controller, active profile, drone type, camera view, recording settings,
+  Hold/Toggle modes changed from their defaults (`radioModes`, `keyModes`).
+- `config/fpvmod/osd.json`: OSD look and layout.
+- `config/fpvmod/controllers/<guid>.json`: calibration and switch bindings, one file per radio.
+- `config/fpvmod/profiles/*.json`: drone profiles. The presets are 5" Freestyle, 5" Racer, 3" Cinewhoop, Tiny Whoop
+  and 7" Long Range.
+- `config/fpvmod-server.json` (server):
+  - `quickDeploy`: `CREATIVE_ONLY` / `ALWAYS` / `NEVER`
+  - `requireGoggles`
+  - `requireRadio`
+  - `maxRangeBlocks`
+  - `allowFlyingOthersDrones`
+  - `allowFreecam`
+
+## Development
+
+One codebase builds every supported Minecraft version with [Stonecutter](https://stonecutter.kikugie.dev/).
+The code in `src/` is written for the newest version (26.3). The few lines that differ on older versions sit in
+`//? if` blocks:
+
+```java
+//? if >=26.1 {
+player.sendOverlayMessage(message);
+//?} else {
+/*player.displayClientMessage(message, true);
+*///?}
+```
+
+For each version, Stonecutter writes a copy of `src/` with the right blocks commented in and out to
+`versions/<mc>/build/generated/stonecutter/`, and compiles that.
+
+- **Versions:** the list lives in `settings.gradle.kts`.
+- **Shared settings:** the mod version and dependency versions live in `stonecutter.properties.toml`.
+- **Build script:** `build.gradle.kts` is shared by every version.
+
+Building needs JDK 21 and 25. Gradle downloads them automatically via the foojay toolchain resolver.
+
+```sh
+./gradlew build buildAndCollect          # every version: compiles, runs the unit tests, and copies the jars
+                                         # to build/libs/<mod version>/
+./gradlew :26.3:build                    # one version (its jar goes to versions/26.3/build/libs/)
+./gradlew :26.3:test                     # physics/rates/calibration/video unit tests only
+./gradlew :26.3:runClient                # dev client (also :26.3:runServer, :1.21.11:runClient, ...)
+# Automated in-game smoke test:
+SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
+xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
+```
+
+CI doesn't run the in-game test, because it's too slow and flaky on free GitHub runners. Run it for each version
+before tagging a release.
+
+**Working on an older version.** Your IDE sees `src/` as the active version (26.3 by default). To edit or debug
+1.21.11 code with working completion, run the Gradle task *stonecutter › Set active project to 1.21.11*. It
+rewrites the `//?` blocks in `src/` so the 1.21.11 code is live. Switch back with *Set active project to 26.3*
+before you commit. Builds don't depend on the active version, because each version is always generated from `src/`.
+
+**Adding a Minecraft version:**
+
+1. Add it to `versions(...)` in `settings.gradle.kts`.
+2. Add a `["<mc>"]` table with its Fabric API version to `stonecutter.properties.toml`.
+3. Run `./gradlew :<mc>:build`, then fix what breaks with `//? if` blocks. Prefer small version-specific classes,
+   like `record/FrameGrabber` or the joystick backends.
+4. CI picks up the new version automatically.
+
+**CI and releases** (`.github/workflows/build.yml`):
+
+- **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
+- **Releasing:**
+  1. Set `mod.version` in `stonecutter.properties.toml` and push.
+  2. Tag the commit: `git tag v0.2.0 && git push origin v0.2.0`.
+  3. The workflow publishes a GitHub Release with one jar per Minecraft version.
+- **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
+
+The game test covers:
+
+- quick deploy, arm, climb, roll, the camera views and reset;
+- every settings screen;
+- DVR: a clean and an OSD recording (built-in MOV), checked and with a frame saved as a JPEG;
+- freecam: a client-only rig, collide vs ghost, refused when the server disallows it;
+- a drag in the OSD layout editor;
+- the survival rules (goggles, radio linking, quick deploy refused);
+- a dedicated-server round trip.
+
+It writes screenshots to `versions/<mc>/build/run/clientGameTest/screenshots/`.
+
+Notes for porting:
+
+- Minecraft 26.x uses **SDL3** for windowing and input; 1.21.x uses GLFW. `JoystickManager` reads controllers through
+  `SdlJoystickBackend` or `GlfwJoystickBackend`. The SDL backend starts SDL's joystick subsystem itself, because
+  Minecraft only initializes video.
+- Key constants are `InputConstants.KEY_*` (SDL scancodes on 26.x, GLFW key codes on 1.21.x).
+- Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
+  - `CameraMixin` overrides the camera quaternion;
+  - the HUD goes through Fabric's `HudElementRegistry`;
+  - the drone uses a standard entity renderer.
+
+### Layout
+
+- `src/main/java/net/fpvmod/physics`: flight model (pure Java + JOML, unit tested).
+- `src/main/java/net/fpvmod/rc`: calibration, stick modes, switch bindings (pure Java).
+- `src/main/java/net/fpvmod/osd`: OSD layout/style model (pure Java, unit tested).
+- `src/main/java/net/fpvmod/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
+- `src/main/java/net/fpvmod/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions.
+- `src/client/java/net/fpvmod/client`: radio input, session/arming, camera, OSD, screens, mixins, DVR
+  (`record/`; `FrameGrabber` holds all of its GPU calls).
+- `src/gametest`: the automated client game test.
+- `versions/<mc>/`: Stonecutter's per-version build output (generated, not committed).
+- `tools/gen_textures.py`: regenerates the pixel-art textures.
+
+## Known limitations
+
+- Collision uses an axis-aligned box, which doesn't rotate with the quad. Hitting mobs and players isn't simulated.
+- There's no battery or voltage-sag simulation yet.
+- The calibration wizard's radio path needs a real radio to verify. Automated tests drive it with the keyboard
+  device.
+
+## License
+
+[MIT](LICENSE) © 2026 Tobydog

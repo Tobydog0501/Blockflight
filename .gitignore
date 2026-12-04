@@ -1,0 +1,40 @@
+# gradle
+.gradle/
+.kotlin/
+build/
+out/
+classes/
+remappedSrc/
+
+# fabric / minecraft dev runs
+run/
+
+# eclipse
+*.launch
+.settings/
+.classpath
+.project
+bin/
+
+# idea
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# vscode
+.vscode/
+
+# macos
+*.DS_Store
+
+# java / logs
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr
+*.log
+
+# python (tools/)
+__pycache__/
+*.pyc

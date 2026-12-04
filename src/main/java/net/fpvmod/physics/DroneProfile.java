@@ -1,0 +1,146 @@
+package net.fpvmod.physics;
+
+/**
+ * Every tunable of a drone: physics ("Uncrashed-style"), rates, throttle, camera.
+ * Serialized as JSON by Gson, so fields are public and have defaults.
+ * Units: SI, 1 block = 1 meter.
+ */
+public final class DroneProfile {
+	public int version = 1;
+	public String name = "5\" Freestyle";
+
+	// --- Drone ---
+	/** All-up weight in grams. */
+	public double massGrams = 650;
+	/** Maximum static thrust of ONE motor in grams. */
+	public double motorThrustGrams = 1600;
+	/** Motor spool time constant (ms). */
+	public double motorResponseMs = 35;
+	/** How quickly the quad reaches the commanded rotation rate (ms). */
+	public double angularResponseMs = 28;
+	/** Axial airspeed (m/s) at which the props have lost {@link #propEfficiencyFalloff} of their thrust. */
+	public double propPitchSpeed = 45;
+	/** Fraction of thrust lost at {@link #propPitchSpeed}. 0 = props never lose thrust. */
+	public double propEfficiencyFalloff = 0.55;
+	/** Overall drag coefficient ("air friction"). */
+	public double airFriction = 0.40;
+	/** Sideways drag multiplier: higher values make the quad carve instead of sliding. */
+	public double airGrip = 1.5;
+	/** Drag multiplier for air flowing through the prop disks (body up/down). */
+	public double topDrag = 2.0;
+	/** Hitbox width in blocks. Height is 40% of this. */
+	public double hitboxSize = 0.25;
+	/** Restitution when hitting blocks, 0..1. */
+	public double bounciness = 0.25;
+	/** Impact speed (m/s) above which the quad crashes and disarms. */
+	public double crashThreshold = 11;
+	/** If true, impacts never disarm. */
+	public boolean invincible = false;
+	/** If true, flying into water does not disarm. */
+	public boolean waterproof = false;
+
+	// --- World ---
+	public double gravity = 9.81;
+	/** Strength of prop-wash wobble when descending through your own wash, 0..1. */
+	public double propWash = 0.3;
+
+	// --- Camera ---
+	/** Camera uptilt in degrees. */
+	public double cameraAngle = 30;
+	/** Vertical field of view in degrees. */
+	public double fov = 110;
+	/** Throttle-dependent camera vibration, 0..1. */
+	public double cameraShake = 0.15;
+
+	// --- Rates ---
+	public RateType rateType = RateType.BETAFLIGHT;
+	public AxisRates rollRates = new AxisRates(1.0, 0.70, 0.0);
+	public AxisRates pitchRates = new AxisRates(1.0, 0.70, 0.0);
+	public AxisRates yawRates = new AxisRates(1.0, 0.70, 0.0);
+
+	// --- Throttle ---
+	public double throttleMid = 0.5;
+	public double throttleExpo = 0.0;
+	public double throttleLimit = 1.0;
+	/** Motor idle when armed (air mode), 0..1. */
+	public double idleThrottle = 0.05;
+
+	// --- Angle (self-level) mode ---
+	public double maxAngle = 55;
+	public double selfLevelStrength = 6.0;
+
+	public double massKg() {
+		return massGrams / 1000.0;
+	}
+
+	/** Total maximum static thrust in Newtons (4 motors). */
+	public double maxThrustNewtons() {
+		return 4 * motorThrustGrams / 1000.0 * 9.81;
+	}
+
+	public double thrustToWeight() {
+		return (4 * motorThrustGrams) / massGrams;
+	}
+
+	public double hitboxHeight() {
+		return hitboxSize * 0.4;
+	}
+
+	public void setRateType(RateType type) {
+		if (type != rateType) {
+			rateType = type;
+			rollRates = type.defaults();
+			pitchRates = type.defaults();
+			yawRates = type.defaults();
+		}
+	}
+
+	/** Fills in anything Gson left null (e.g. older config files). */
+	public DroneProfile sanitize() {
+		if (name == null) name = "Unnamed";
+		if (rateType == null) rateType = RateType.BETAFLIGHT;
+		if (rollRates == null) rollRates = rateType.defaults();
+		if (pitchRates == null) pitchRates = rateType.defaults();
+		if (yawRates == null) yawRates = rateType.defaults();
+		massGrams = Math.max(1, massGrams);
+		hitboxSize = Rates.clamp(hitboxSize, 0.05, 1.0);
+		throttleMid = Rates.clamp(throttleMid, 0.05, 0.95);
+		return this;
+	}
+
+	public DroneProfile copy() {
+		DroneProfile p = new DroneProfile();
+		p.version = version;
+		p.name = name;
+		p.massGrams = massGrams;
+		p.motorThrustGrams = motorThrustGrams;
+		p.motorResponseMs = motorResponseMs;
+		p.angularResponseMs = angularResponseMs;
+		p.propPitchSpeed = propPitchSpeed;
+		p.propEfficiencyFalloff = propEfficiencyFalloff;
+		p.airFriction = airFriction;
+		p.airGrip = airGrip;
+		p.topDrag = topDrag;
+		p.hitboxSize = hitboxSize;
+		p.bounciness = bounciness;
+		p.crashThreshold = crashThreshold;
+		p.invincible = invincible;
+		p.waterproof = waterproof;
+		p.gravity = gravity;
+		p.propWash = propWash;
+		p.cameraAngle = cameraAngle;
+		p.fov = fov;
+		p.cameraShake = cameraShake;
+		p.rateType = rateType;
+		p.rollRates = rollRates.copy();
+		p.pitchRates = pitchRates.copy();
+		p.yawRates = yawRates.copy();
+		p.throttleMid = throttleMid;
+		p.throttleExpo = throttleExpo;
+		p.throttleLimit = throttleLimit;
+		p.idleThrottle = idleThrottle;
+		p.maxAngle = maxAngle;
+		p.selfLevelStrength = selfLevelStrength;
+		return p;
+	}
+}

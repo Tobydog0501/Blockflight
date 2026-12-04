@@ -1,0 +1,100 @@
+// One build script for every Minecraft version; Stonecutter runs it once per version in versions/<mc>/.
+plugins {
+	// Applies the right Loom for the Minecraft version: fabric-loom-remap below 26, fabric-loom from 26 on.
+	id("dev.kikugie.loom-back-compat")
+}
+
+// Jar: fpvmod-<mod version>+<minecraft>.jar, e.g. fpvmod-0.1.1+26.3.jar
+version = "${sc.properties["mod.version"]}+${sc.current.version}"
+base.archivesName = sc.properties["mod.id"]
+
+val requiredJava: JavaVersion = when {
+	sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
+	else -> JavaVersion.VERSION_21
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		create("fpvmod") {
+			sourceSet(sourceSets["main"])
+			sourceSet(sourceSets["client"])
+		}
+	}
+
+	runConfigs.all {
+		// Shares one run directory between versions.
+		runDirectory = rootProject.file("run")
+	}
+}
+
+fabricApi {
+	// Adds a "gametest" source set and the runClientGameTest task (automated in-game smoke test).
+	configureTests {
+		createSourceSet = true
+		modId = "fpvmod-gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+dependencies {
+	minecraft("com.mojang:minecraft:${sc.current.version}")
+	// Mojang mappings on obfuscated versions (1.21.x); a no-op from 26.1 on.
+	loomx.applyMojangMappings()
+	// Use mod* configurations everywhere; loom-back-compat maps them on 26.1+.
+	modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
+	modImplementation("net.fabricmc.fabric-api:fabric-api:${sc.properties["deps.fabric_api"]}")
+
+	testImplementation(platform("org.junit:junit-bom:${sc.properties["deps.junit"]}"))
+	testImplementation("org.junit.jupiter:junit-jupiter")
+	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = requiredJava
+	targetCompatibility = requiredJava
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(requiredJava.majorVersion)
+	}
+}
+
+tasks {
+	withType<JavaCompile>().configureEach {
+		options.release = requiredJava.majorVersion.toInt()
+		options.encoding = "UTF-8"
+	}
+
+	withType<ProcessResources>().configureEach {
+		val props = mapOf(
+			"version" to project.version.toString(),
+			"minecraft" to sc.properties["mod.mc_compat"],
+			"java" to requiredJava.majorVersion,
+		)
+		inputs.properties(props)
+		filesMatching(listOf("fabric.mod.json", "*.mixins.json")) {
+			if (!file.path.contains("gametest")) expand(props)
+		}
+	}
+
+	test {
+		useJUnitPlatform()
+	}
+
+	withType<Jar>().configureEach {
+		from(rootProject.file("LICENSE")) {
+			rename { "${it}_fpvmod" }
+		}
+	}
+
+	// Builds this version's jar and copies it to build/libs/<mod version>/ in the root project.
+	register<Copy>("buildAndCollect") {
+		group = "build"
+		description = "Builds the mod jar and copies it to build/libs/<mod version>/"
+		from(loomx.modJar.flatMap { it.archiveFile }, loomx.modSourcesJar.flatMap { it.archiveFile })
+		into(rootProject.layout.buildDirectory.dir("libs/${sc.properties["mod.version"]}"))
+	}
+}

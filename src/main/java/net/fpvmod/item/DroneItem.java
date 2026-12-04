@@ -1,0 +1,79 @@
+package net.fpvmod.item;
+
+import net.fpvmod.entity.DroneEntity;
+import net.fpvmod.registry.ModComponents;
+import net.fpvmod.registry.ModEntities;
+import net.fpvmod.registry.ModItems;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.phys.Vec3;
+
+/** Places a drone on the clicked block, owned by (and linked to the radio of) the placing player. */
+public class DroneItem extends Item {
+	public DroneItem(Properties properties) {
+		super(properties);
+	}
+
+	@Override
+	public InteractionResult useOn(UseOnContext context) {
+		if (!(context.getLevel() instanceof ServerLevel level)) {
+			return InteractionResult.SUCCESS;
+		}
+		Player player = context.getPlayer();
+		BlockPos pos = context.getClickedPos().relative(context.getClickedFace());
+		Vec3 hit = context.getClickLocation();
+		double x = context.getClickedFace().getAxis().isHorizontal() ? pos.getX() + 0.5 : hit.x;
+		double z = context.getClickedFace().getAxis().isHorizontal() ? pos.getZ() + 0.5 : hit.z;
+		double y = context.getClickedFace() == net.minecraft.core.Direction.UP ? hit.y : pos.getY();
+
+		DroneEntity drone = ModEntities.DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
+		if (drone == null) {
+			return InteractionResult.FAIL;
+		}
+		drone.setPos(x, y, z);
+		float yaw = player != null ? player.getYRot() : 0;
+		drone.setInitialYaw(yaw);
+		if (!level.noCollision(drone, drone.getBoundingBox())) {
+			return InteractionResult.FAIL;
+		}
+		if (player != null) {
+			drone.setOwner(player.getUUID());
+			linkRadio(player, drone);
+		}
+		level.addFreshEntity(drone);
+		level.playSound(null, x, y, z, SoundEvents.ARMOR_EQUIP_GENERIC.value(), SoundSource.NEUTRAL, 0.7F, 1.4F);
+		context.getItemInHand().consume(1, player);
+		return InteractionResult.SUCCESS;
+	}
+
+	/** Links the player's first radio (preferring an unlinked one) to the drone. */
+	static void linkRadio(Player player, DroneEntity drone) {
+		ItemStack fallback = null;
+		var inv = player.getInventory();
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			ItemStack s = inv.getItem(i);
+			if (!s.is(ModItems.RADIO)) continue;
+			if (!s.has(ModComponents.LINKED_DRONE)) {
+				fallback = s;
+				break;
+			}
+			if (fallback == null) fallback = s;
+		}
+		if (fallback != null) {
+			fallback.set(ModComponents.LINKED_DRONE, drone.getUUID());
+			//? if >=26.1 {
+			player.sendOverlayMessage(Component.translatable("message.fpvmod.radio_linked"));
+			//?} else {
+			/*player.displayClientMessage(Component.translatable("message.fpvmod.radio_linked"), true);
+			*///?}
+		}
+	}
+}

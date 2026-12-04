@@ -1,0 +1,103 @@
+# Builds and unit-tests every Minecraft version on each push and pull request; the jars are kept as the
+# "fpvmod-jars" artifact. Pushing a tag vX.Y.Z that matches mod.version in stonecutter.properties.toml also
+# publishes a GitHub Release with one jar per Minecraft version (a tag with "-", e.g. v0.2.0-beta.1, makes a
+# prerelease).
+# The in-game test isn't run here: it's too slow and flaky on free runners. Run it locally before a release
+# (see README > Development).
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Never cancel a release run half-way.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # Let Gradle toolchains use the JDKs from setup-java instead of downloading them again.
+  GRADLE_JDKS: -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+
+jobs:
+  setup:
+    name: Read mod version
+    runs-on: ubuntu-latest
+    outputs:
+      mod-version: ${{ steps.read.outputs.mod-version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        name: Read mod.version
+        run: |
+          mod_version=$(sed -n 's/^mod\.version *= *"\(.*\)".*/\1/p' stonecutter.properties.toml)
+          [ -n "$mod_version" ] || { echo "::error::Could not read mod.version from stonecutter.properties.toml"; exit 1; }
+          echo "Mod version: $mod_version"
+          echo "mod-version=$mod_version" >> "$GITHUB_OUTPUT"
+      - name: Check the tag matches mod.version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+          MOD_VERSION: ${{ steps.read.outputs.mod-version }}
+        run: |
+          if [ "$TAG" != "v$MOD_VERSION" ]; then
+            echo "::error::Tag $TAG does not match mod.version \"$MOD_VERSION\" in stonecutter.properties.toml (expected v$MOD_VERSION)"
+            exit 1
+          fi
+
+  build:
+    name: Build all versions
+    needs: setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build and unit-test
+        run: ./gradlew build buildAndCollect $GRADLE_JDKS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fpvmod-jars
+          path: build/libs/${{ needs.setup.outputs.mod-version }}/*.jar
+          if-no-files-found: error
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: versions/*/build/reports/tests/
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [setup, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fpvmod-jars
+          path: dist
+      - name: Keep only the mod jars
+        run: |
+          rm -f dist/*-sources.jar
+          ls -l dist
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: FPV Drones ${{ needs.setup.outputs.mod-version }}
+          files: dist/*.jar
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

@@ -1,0 +1,37 @@
+{
+  "item.fpvmod.drone": "FPV Drone",
+  "item.fpvmod.goggles": "FPV Goggles",
+  "item.fpvmod.radio": "Radio Transmitter",
+  "entity.fpvmod.drone": "FPV Drone",
+  "tooltip.fpvmod.radio.linked": "Linked to a drone",
+  "tooltip.fpvmod.radio.unlinked": "Right-click a drone to link it",
+
+  "key.category.fpvmod.fpv": "FPV Drones",
+  "key.fpvmod.menu": "Open FPV menu",
+  "key.fpvmod.arm": "Arm / disarm",
+  "key.fpvmod.angle_mode": "Angle mode",
+  "key.fpvmod.horizon_mode": "Horizon mode",
+  "key.fpvmod.turtle": "Turtle mode",
+  "key.fpvmod.beeper": "Beeper",
+  "key.fpvmod.reset": "Reset drone",
+  "key.fpvmod.goggles": "Goggles on/off",
+  "key.fpvmod.quick_deploy": "Quick deploy",
+  "key.fpvmod.camera_view": "Camera view",
+  "key.fpvmod.osd": "Toggle OSD",
+  "key.fpvmod.record": "Record video (DVR)",
+
+  "screen.fpvmod.menu": "FPV Drones",
+
+  "message.fpvmod.no_drone": "No drone found. Place one, or link it with your radio.",
+  "message.fpvmod.drone_busy": "Someone else is flying that drone.",
+  "message.fpvmod.not_your_drone": "That is not your drone.",
+  "message.fpvmod.need_goggles": "Wear FPV goggles to fly.",
+  "message.fpvmod.need_radio": "You need a radio transmitter to fly.",
+  "message.fpvmod.out_of_range": "Drone out of range - video lost.",
+  "message.fpvmod.radio_linked": "Radio linked to drone.",
+  "message.fpvmod.quick_deploy_disabled": "Quick deploy is disabled here (creative only by default).",
+  "message.fpvmod.pilot_down": "Pilot down! Drone disarmed.",
+  "message.fpvmod.drone_lost": "Drone lost.",
+  "message.fpvmod.freecam_fallback": "This server doesn't have FPV Drones - flying in Freecam mode.",
+  "message.fpvmod.freecam_disabled": "Freecam is disabled on this server."
+}
