@@ -1,0 +1,18 @@
+{
+	"required": true,
+	"package": "net.blockflight.client.mixin",
+	"compatibilityLevel": "JAVA_${java}",
+	"client": [
+		"CameraMixin",
+		"GameRendererMixin",
+		"MinecraftMixin",
+		"MouseHandlerMixin",
+		"LevelExtractorMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

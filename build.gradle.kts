@@ -4,7 +4,7 @@ plugins {
 	id("dev.kikugie.loom-back-compat")
 }
 
-// Jar: fpvmod-<mod version>+<minecraft>.jar, e.g. fpvmod-0.1.1+26.3.jar
+// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.2.0+26.3.jar
 version = "${sc.properties["mod.version"]}+${sc.current.version}"
 base.archivesName = sc.properties["mod.id"]
 
@@ -17,7 +17,7 @@ loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		create("fpvmod") {
+		create("blockflight") {
 			sourceSet(sourceSets["main"])
 			sourceSet(sourceSets["client"])
 		}
@@ -33,7 +33,7 @@ fabricApi {
 	// Adds a "gametest" source set and the runClientGameTest task (automated in-game smoke test).
 	configureTests {
 		createSourceSet = true
-		modId = "fpvmod-gametest"
+		modId = "blockflight-gametest"
 		enableGameTests = false
 		enableClientGameTests = true
 		eula = true
@@ -86,7 +86,7 @@ tasks {
 
 	withType<Jar>().configureEach {
 		from(rootProject.file("LICENSE")) {
-			rename { "${it}_fpvmod" }
+			rename { "${it}_blockflight" }
 		}
 	}
 

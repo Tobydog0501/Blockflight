@@ -1,4 +1,4 @@
-# FPV Drones (Fabric, Minecraft 1.21.11 and 26.3)
+# Blockflight (Fabric, Minecraft 1.21.11 and 26.3)
 
 Fly acro-mode FPV quadcopters in Minecraft with a real RC transmitter, such as a RadioMaster Pocket on EdgeTX in
 USB-joystick mode. A keyboard debug mode is included for testing.
@@ -7,7 +7,7 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   and roll (and their directions), and detects your stick mode (Mode 1/2/3/4).
 - **Switch bindings.** Flip a switch to bind it, as in Betaflight's Modes tab. Actions: arm, angle/horizon mode,
   turtle mode, beeper, reset, goggles, quick deploy, camera view, OSD and DVR recording. Every action also has a keyboard key in
-  *Options › Controls › Key Binds › FPV Drones*. Each on/off action (arm, modes, turtle, beeper, recording) can be
+  *Options › Controls › Key Binds › Blockflight*. Each on/off action (arm, modes, turtle, beeper, recording) can be
   set to **Hold** (on while the switch is in position or the button/key is held) or **Toggle** (each press turns it
   on or off), separately for the radio and the key.
 - **Uncrashed-style physics settings**, saved as drone profiles:
@@ -47,7 +47,7 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) 0.20.1 or newer and [Fabric API](https://modrinth.com/mod/fabric-api).
 2. Download the jar for your Minecraft version from [Releases](../../releases):
-   `fpvmod-<version>+1.21.11.jar` or `fpvmod-<version>+26.3.jar`.
+   `blockflight-<version>+1.21.11.jar` or `blockflight-<version>+26.3.jar`.
 3. Put it in your `mods` folder.
 
 Minecraft 26.x needs Java 25; 1.21.11 needs Java 21. The official launcher already ships the right one.
@@ -56,7 +56,7 @@ Minecraft 26.x needs Java 25; 1.21.11 needs Java 21. The official launcher alrea
 
 1. Plug the radio into the computer over USB and choose **USB Joystick (HID)** when EdgeTX asks.
    Under *Model › USB Joystick*, the default "Classic" mode (8 channels → 8 axes) works.
-2. In game, press **K** (FPV menu), then **Controller Calibration**, and follow the steps.
+2. In game, press **K** (Blockflight menu), then **Controller Calibration**, and follow the steps.
    - Your radio is auto-selected if its name looks like a radio. Otherwise pick it from the list.
    - Endpoints: move both sticks in full circles and flip every switch.
    - Centers: let go of the sticks.
@@ -71,7 +71,7 @@ On Linux the radio is read through SDL3 from `/dev/input/event*`. A normal deskt
 
 ## Drone types
 
-Choose the drone type at the top of the FPV menu (**K**), or under *Camera › Fly as*.
+Choose the drone type at the top of the Blockflight menu (**K**), or under *Camera › Fly as*.
 
 | | Drone entity | Freecam |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ The settings screen shows a live preview.
 - *Reset layout* restores the defaults.
 
 Positions are saved relative to the screen size, so they survive window and GUI-scale changes. The OSD settings
-live in `config/fpvmod/osd.json`, so you can share layouts.
+live in `config/blockflight/osd.json`, so you can share layouts.
 
 ## Flying
 
@@ -140,7 +140,7 @@ start recording automatically while the quad is armed (it stops 2 seconds after 
   - *Auto* (default) writes **MP4 (H.264)** if ffmpeg is found, otherwise **MOV**.
   - *MP4* needs [ffmpeg](https://ffmpeg.org/download.html). The mod looks for it on `PATH` and in the usual
     install folders (Homebrew, `/usr/bin`, `C:\ffmpeg\bin`, winget, scoop, Chocolatey). You can also set
-    `recording.ffmpegPath` in `config/fpvmod/client.json`. `recording.ffmpegArgs` sets the encoder options, e.g.
+    `recording.ffmpegPath` in `config/blockflight/client.json`. `recording.ffmpegArgs` sets the encoder options, e.g.
     `-c:v h264_nvenc -cq 20 -pix_fmt yuv420p` for NVIDIA hardware encoding.
   - *MOV* is built in (Motion-JPEG). It needs nothing installed and plays in VLC, QuickTime and editors, but the
     files are big: roughly 1–2 GB per minute at 1080p60. Convert them with ffmpeg if you need them smaller.
@@ -157,7 +157,7 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 
 | Key | Action                          |
 |-----|---------------------------------|
-| K   | FPV menu                        |
+| K   | Blockflight menu                |
 | H   | Goggles on/off                  |
 | B   | Quick deploy                    |
 | N   | Arm (toggle)                    |
@@ -179,19 +179,23 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 
 ## Configuration files
 
-- `config/fpvmod/client.json`: selected controller, active profile, drone type, camera view, recording settings,
+- `config/blockflight/client.json`: selected controller, active profile, drone type, camera view, recording settings,
   Hold/Toggle modes changed from their defaults (`radioModes`, `keyModes`).
-- `config/fpvmod/osd.json`: OSD look and layout.
-- `config/fpvmod/controllers/<guid>.json`: calibration and switch bindings, one file per radio.
-- `config/fpvmod/profiles/*.json`: drone profiles. The presets are 5" Freestyle, 5" Racer, 3" Cinewhoop, Tiny Whoop
+- `config/blockflight/osd.json`: OSD look and layout.
+- `config/blockflight/controllers/<guid>.json`: calibration and switch bindings, one file per radio.
+- `config/blockflight/profiles/*.json`: drone profiles. The presets are 5" Freestyle, 5" Racer, 3" Cinewhoop, Tiny Whoop
   and 7" Long Range.
-- `config/fpvmod-server.json` (server):
+- `config/blockflight-server.json` (server):
   - `quickDeploy`: `CREATIVE_ONLY` / `ALWAYS` / `NEVER`
   - `requireGoggles`
   - `requireRadio`
   - `maxRangeBlocks`
   - `allowFlyingOthersDrones`
   - `allowFreecam`
+
+Versions 0.1.x used the id `fpvmod`. On first launch, `config/fpvmod/` and `config/fpvmod-server.json` are moved to
+the new names, so calibration, bindings and profiles carry over. Drones, goggles and radios in worlds from 0.1.x
+don't.
 
 ## Development
 
@@ -277,12 +281,12 @@ Notes for porting:
 
 ### Layout
 
-- `src/main/java/net/fpvmod/physics`: flight model (pure Java + JOML, unit tested).
-- `src/main/java/net/fpvmod/rc`: calibration, stick modes, switch bindings (pure Java).
-- `src/main/java/net/fpvmod/osd`: OSD layout/style model (pure Java, unit tested).
-- `src/main/java/net/fpvmod/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
-- `src/main/java/net/fpvmod/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions.
-- `src/client/java/net/fpvmod/client`: radio input, session/arming, camera, OSD, screens, mixins, DVR
+- `src/main/java/net/blockflight/physics`: flight model (pure Java + JOML, unit tested).
+- `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).
+- `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
+- `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
+- `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions.
+- `src/client/java/net/blockflight/client`: radio input, session/arming, camera, OSD, screens, mixins, DVR
   (`record/`; `FrameGrabber` holds all of its GPU calls).
 - `src/gametest`: the automated client game test.
 - `versions/<mc>/`: Stonecutter's per-version build output (generated, not committed).

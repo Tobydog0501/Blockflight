@@ -1,0 +1,62 @@
+package net.blockflight.physics;
+
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
+/**
+ * Rigid-body state of a quad. World frame is Minecraft's (X east, Y up, Z south).
+ * Body frame follows Minecraft's camera convention: forward = -Z, up = +Y, right = +X.
+ */
+public final class DroneState {
+	public final Vector3d pos = new Vector3d();
+	public final Vector3d vel = new Vector3d();
+	public final Quaterniond rot = new Quaterniond();
+	/** Body-frame angular velocity in rad/s (x = pitch axis, y = yaw axis, z = roll axis). */
+	public final Vector3d omega = new Vector3d();
+	/** Spooled motor output, 0..1. */
+	public double motor;
+	public boolean armed;
+	public boolean onGround;
+	public boolean inWater;
+	/** Speed of the most recent impact (m/s), for crash detection and effects. */
+	public double lastImpact;
+
+	public DroneState copyFrom(DroneState o) {
+		pos.set(o.pos);
+		vel.set(o.vel);
+		rot.set(o.rot);
+		omega.set(o.omega);
+		motor = o.motor;
+		armed = o.armed;
+		onGround = o.onGround;
+		inWater = o.inWater;
+		lastImpact = o.lastImpact;
+		return this;
+	}
+
+	public Vector3d up(Vector3d dest) {
+		return rot.transform(dest.set(0, 1, 0));
+	}
+
+	public Vector3d forward(Vector3d dest) {
+		return rot.transform(dest.set(0, 0, -1));
+	}
+
+	/** Places the drone level, facing the given Minecraft yaw (degrees). */
+	public void resetAt(double x, double y, double z, float yawDegrees) {
+		pos.set(x, y, z);
+		vel.zero();
+		omega.zero();
+		motor = 0;
+		onGround = false;
+		lastImpact = 0;
+		// Minecraft yaw 0 = facing +Z (south). Body forward is -Z, so rotate by PI - yaw.
+		rot.identity().rotateY(Math.PI - Math.toRadians(yawDegrees));
+	}
+
+	/** Minecraft-style yaw (degrees) of the body's forward vector, for syncing with vanilla fields. */
+	public float yawDegrees() {
+		Vector3d f = forward(new Vector3d());
+		return (float) Math.toDegrees(Math.atan2(-f.x, f.z));
+	}
+}

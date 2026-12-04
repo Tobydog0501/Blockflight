@@ -26,4 +26,4 @@ stonecutter {
 	}
 }
 
-rootProject.name = "fpvmod"
+rootProject.name = "blockflight"

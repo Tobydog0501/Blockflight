@@ -1,13 +1,13 @@
 {
 	"schemaVersion": 1,
-	"id": "fpvmod-gametest",
+	"id": "blockflight-gametest",
 	"version": "1.0.0",
-	"name": "FPV Drones game tests",
+	"name": "Blockflight game tests",
 	"environment": "*",
 	"entrypoints": {
-		"fabric-client-gametest": ["net.fpvmod.gametest.FpvClientGameTest"]
+		"fabric-client-gametest": ["net.blockflight.gametest.FpvClientGameTest"]
 	},
 	"depends": {
-		"fpvmod": "*"
+		"blockflight": "*"
 	}
 }

@@ -4,7 +4,7 @@ import os
 import struct
 import zlib
 
-ROOT = os.path.join("src", "main", "resources", "assets", "fpvmod")
+ROOT = os.path.join("src", "main", "resources", "assets", "blockflight")
 
 
 def write_png(path, pixels):

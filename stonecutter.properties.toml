@@ -1,8 +1,8 @@
 # Shared by every Minecraft version (https://stonecutter.kikugie.dev/wiki/config/properties)
-mod.id = "fpvmod"
-mod.name = "FPV Drones"
+mod.id = "blockflight"
+mod.name = "Blockflight"
 # Release version. A release tag must match: vX.Y.Z
-mod.version = "0.1.1"
+mod.version = "0.2.0"
 
 deps.fabric_loader = "0.20.1"
 deps.junit = "5.11.4"

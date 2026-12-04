@@ -1,0 +1,481 @@
+package net.blockflight.client.render;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import java.util.Random;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.blockflight.Blockflight;
+import net.blockflight.client.config.ClientConfig;
+import net.blockflight.client.config.OsdStore;
+import net.blockflight.client.record.Recorder;
+import net.blockflight.client.session.FpvSession;
+import net.blockflight.osd.OsdConfig;
+import net.blockflight.osd.OsdElement;
+import net.blockflight.osd.Placement;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+//? if >=26.1 {
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+//?} else {
+/*import net.minecraft.client.gui.GuiGraphics;
+*///?}
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+
+/**
+ * Betaflight-style on-screen display. Every element is drawn from an {@link OsdData} snapshot at a configurable
+ * position, so the same code renders the live OSD and the layout editor preview.
+ */
+public final class OsdRenderer implements HudElement {
+	private static final String[] ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
+	private static final String[] CARDINALS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+	private static final Identifier NOISE = Blockflight.id("dynamic/osd_static");
+	private static final int NOISE_SIZE = 256;
+	private final Random noise = new Random();
+	private boolean noiseReady;
+
+	/** Screen-space box of a drawn element, for hit testing in the editor. */
+	public record Box(int x0, int y0, int x1, int y1) {
+		public boolean contains(double x, double y) {
+			return x >= x0 && x < x1 && y >= y0 && y < y1;
+		}
+	}
+
+	@Override
+	//? if >=26.1 {
+	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker deltaTracker) {
+	//?} else {
+	/*public void render(GuiGraphics g, DeltaTracker deltaTracker) {
+	*///?}
+		FpvSession session = FpvSession.get();
+		if (!session.active()) {
+			if (Recorder.get().isRecording()) {
+				Font font = Minecraft.getInstance().font;
+				String rec = recText();
+				//? if >=26.1 {
+				g.text(font, rec, g.guiWidth() - font.width(rec) - 4, 4, 0xFFFF4040, true);
+				//?} else {
+				/*g.drawString(font, rec, g.guiWidth() - font.width(rec) - 4, 4, 0xFFFF4040, true);
+				*///?}
+			}
+			return;
+		}
+		OsdConfig cfg = OsdStore.get();
+		int w = g.guiWidth();
+		int h = g.guiHeight();
+		OsdData data = OsdData.fromSession(session, deltaTracker.getGameTimeDeltaPartialTick(true));
+		boolean fpv = ClientConfig.get().cameraView == ClientConfig.CameraView.FPV;
+
+		if (fpv && cfg.staticStrength > 0) {
+			drawStatic(g, w, h, (1 - data.signal) * cfg.staticStrength);
+		}
+		if (!cfg.enabled) {
+			return;
+		}
+		if (fpv) {
+			drawCrosshair(g, cfg, w / 2, h / 2);
+			drawHorizon(g, cfg, data, w, h);
+		}
+		for (OsdElement e : OsdElement.values()) {
+			if (cfg.placement(e).enabled) {
+				drawElement(g, cfg, data, e, w, h, false, false);
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------ elements
+
+	/**
+	 * Draws one element at its configured place.
+	 *
+	 * @param editor  draw placeholders for things that are normally hidden (e.g. ARM_STATUS while armed)
+	 * @param dimmed  draw faded (disabled elements in the editor)
+	 */
+	//? if >=26.1 {
+	public static Box drawElement(GuiGraphicsExtractor g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean editor, boolean dimmed) {
+	//?} else {
+	/*public static Box drawElement(GuiGraphics g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean editor, boolean dimmed) {
+	*///?}
+		Font font = Minecraft.getInstance().font;
+		boolean blinkOn = !cfg.blinkWarnings || (System.currentTimeMillis() / 400) % 2 == 0;
+		int color = cfg.color;
+		int warn = cfg.warningColor;
+		double big = 1.5;
+		String text;
+		double scale = 1;
+		boolean show = true;
+		switch (e) {
+			case FLIGHT_MODE -> text = d.mode + (d.freecam ? "  FREECAM" : "");
+			case PROFILE_NAME -> text = d.profile;
+			case ARM_STATUS -> {
+				text = "DISARMED";
+				scale = big;
+				show = !d.armed || editor;
+			}
+			case WARNINGS -> {
+				text = d.warning != null ? d.warning : (d.turtle ? "TURTLE" : (editor ? "WARNING" : ""));
+				scale = big;
+				color = d.warning != null || editor ? warn : color;
+				show = !text.isEmpty() && (blinkOn || editor || d.warning == null);
+			}
+			case LINK_QUALITY -> {
+				text = "LQ " + d.linkQuality;
+				if (d.linkQuality < 30) {
+					color = warn;
+					show = blinkOn || editor;
+				}
+			}
+			case RANGE -> text = d.distance + "/" + d.range + "m";
+			case THROTTLE -> text = "THR " + Math.round(d.throttle * 100) + "%";
+			case SPEED -> text = cfg.metric ? Math.round(d.speed * 3.6) + " KM/H" : Math.round(d.speed * 2.237) + " MPH";
+			case VERTICAL_SPEED -> {
+				double vs = cfg.metric ? d.verticalSpeed : d.verticalSpeed * 3.281;
+				text = (vs >= 0 ? "↑" : "↓") + String.format(" %.1f", Math.abs(vs)) + (cfg.metric ? " M/S" : " FT/S");
+			}
+			case ALTITUDE -> text = "ALT " + (cfg.metric ? Math.round(d.altitude) + "m" : Math.round(d.altitude * 3.281) + "ft");
+			case TIMER -> {
+				int secs = (int) d.armedSeconds;
+				text = String.format("%02d:%02d", secs / 60, secs % 60);
+			}
+			case RECORDING -> {
+				text = editor && !Recorder.get().isRecording() ? "● REC 00:00" : recText();
+				color = warn;
+				show = Recorder.get().isRecording() || editor;
+			}
+			case HOME -> text = homeArrow(d) + " " + Math.round(Math.sqrt(d.homeDx * d.homeDx + d.homeDz * d.homeDz)) + "m";
+			case HEADING -> {
+				return drawCompass(g, cfg, d, e, w, h, dimmed);
+			}
+			case STICKS -> {
+				return drawSticksElement(g, cfg, d, e, w, h, dimmed);
+			}
+			default -> text = "";
+		}
+
+		double s = scale * cfg.scale;
+		int tw = (int) Math.ceil(font.width(text) * s);
+		int th = (int) Math.ceil(font.lineHeight * s);
+		Box box = place(cfg.placement(e), e, Math.max(tw, 4), th, w, h);
+		if (show && !text.isEmpty()) {
+			drawText(g, font, cfg, text, box.x0, box.y0, s, color, dimmed);
+		}
+		return box;
+	}
+
+	private static String recText() {
+		int secs = (int) Recorder.get().elapsedSeconds();
+		return String.format("● REC %02d:%02d", secs / 60, secs % 60);
+	}
+
+	/** Positions an element of the given pixel size, keeping it fully on screen. */
+	public static Box place(Placement p, OsdElement e, int width, int height, int screenW, int screenH) {
+		int x = e.left(p.x, width, screenW);
+		int y = (int) Math.round(p.y * screenH);
+		x = Math.max(0, Math.min(screenW - width, x));
+		y = Math.max(0, Math.min(screenH - height, y));
+		return new Box(x, y, x + width, y + height);
+	}
+
+	//? if >=26.1 {
+	public static void drawText(GuiGraphicsExtractor g, Font font, OsdConfig cfg, String text, int x, int y, double scale, int rgb, boolean dimmed) {
+	//?} else {
+	/*public static void drawText(GuiGraphics g, Font font, OsdConfig cfg, String text, int x, int y, double scale, int rgb, boolean dimmed) {
+	*///?}
+		int argb = dimmed ? (0x50 << 24) | (rgb & 0xFFFFFF) : cfg.argb(rgb);
+		int black = argb & 0xFF000000;
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale((float) scale, (float) scale);
+		switch (cfg.textStyle) {
+			//? if >=26.1 {
+			case SHADOW -> g.text(font, text, 0, 0, argb, true);
+			case PLAIN -> g.text(font, text, 0, 0, argb, false);
+			//?} else {
+			/*case SHADOW -> g.drawString(font, text, 0, 0, argb, true);
+			case PLAIN -> g.drawString(font, text, 0, 0, argb, false);
+			*///?}
+			case OUTLINE -> {
+				//? if >=26.1 {
+				g.text(font, text, -1, 0, black, false);
+				g.text(font, text, 1, 0, black, false);
+				g.text(font, text, 0, -1, black, false);
+				g.text(font, text, 0, 1, black, false);
+				g.text(font, text, 0, 0, argb, false);
+				//?} else {
+				/*g.drawString(font, text, -1, 0, black, false);
+				g.drawString(font, text, 1, 0, black, false);
+				g.drawString(font, text, 0, -1, black, false);
+				g.drawString(font, text, 0, 1, black, false);
+				g.drawString(font, text, 0, 0, argb, false);
+				*///?}
+			}
+			case BOXED -> {
+				int bgAlpha = (int) ((argb >>> 24) * 0.55);
+				g.fill(-2, -2, font.width(text) + 1, font.lineHeight, bgAlpha << 24);
+				//? if >=26.1 {
+				g.text(font, text, 0, 0, argb, false);
+				//?} else {
+				/*g.drawString(font, text, 0, 0, argb, false);
+				*///?}
+			}
+		}
+		g.pose().popMatrix();
+	}
+
+	private static String homeArrow(OsdData d) {
+		if (d.homeDx * d.homeDx + d.homeDz * d.homeDz < 4) return "⌂";
+		double bearing = Math.toDegrees(Math.atan2(d.homeDx, -d.homeDz));
+		double rel = ((bearing - d.heading) % 360 + 360) % 360;
+		return ARROWS[(int) Math.round(rel / 45.0) % 8];
+	}
+
+	/** Compass strip: ticks every 15°, letters at cardinal/intercardinal points, heading in the middle. */
+	//? if >=26.1 {
+	private static Box drawCompass(GuiGraphicsExtractor g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean dimmed) {
+	//?} else {
+	/*private static Box drawCompass(GuiGraphics g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean dimmed) {
+	*///?}
+		Font font = Minecraft.getInstance().font;
+		double s = cfg.scale;
+		int width = (int) (120 * s);
+		int height = (int) (20 * s);
+		Box box = place(cfg.placement(e), e, width, height, w, h);
+		int argb = dimmed ? 0x50FFFFFF & (0xFF000000 | cfg.color) : cfg.argb(cfg.color);
+		int cx = (box.x0 + box.x1) / 2;
+		double pxPerDeg = width / 120.0;
+		for (int deg = (int) Math.floor((d.heading - 60) / 15) * 15; deg <= d.heading + 60; deg += 15) {
+			int x = cx + (int) Math.round((deg - d.heading) * pxPerDeg);
+			if (x < box.x0 || x >= box.x1) continue;
+			int norm = ((deg % 360) + 360) % 360;
+			if (norm % 45 == 0) {
+				String label = CARDINALS[norm / 45];
+				drawText(g, font, cfg, label, x - (int) (font.width(label) * s / 2), box.y0, s, cfg.color, dimmed);
+			} else {
+				g.fill(x, box.y0 + (int) (3 * s), x + 1, box.y0 + (int) (7 * s), argb);
+			}
+		}
+		g.fill(cx, box.y0 + (int) (10 * s), cx + 1, box.y0 + (int) (12 * s), argb);
+		String hd = String.format("%03d", Math.round(d.heading) % 360);
+		drawText(g, font, cfg, hd, cx - (int) (font.width(hd) * s / 2), box.y0 + (int) (12 * s), s, cfg.color, dimmed);
+		return box;
+	}
+
+	//? if >=26.1 {
+	private static Box drawSticksElement(GuiGraphicsExtractor g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean dimmed) {
+	//?} else {
+	/*private static Box drawSticksElement(GuiGraphics g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean dimmed) {
+	*///?}
+		int r = (int) Math.round(14 * cfg.scale);
+		int gap = (int) Math.round(10 * cfg.scale);
+		int width = 4 * r + gap + 2;
+		int height = 2 * r + 1;
+		Box box = place(cfg.placement(e), e, width, height, w, h);
+		int argb = dimmed ? (0x50 << 24) | cfg.color : cfg.argb(cfg.color);
+		int cy = box.y0 + r;
+		drawStick(g, box.x0 + r, cy, r, d.leftX, d.leftY, argb);
+		drawStick(g, box.x1 - r - 1, cy, r, d.rightX, d.rightY, argb);
+		return box;
+	}
+
+	/** Draws one gimbal: x and y in -1..1 (y up). */
+	//? if >=26.1 {
+	public static void drawStick(GuiGraphicsExtractor g, int cx, int cy, double x, double y) {
+	//?} else {
+	/*public static void drawStick(GuiGraphics g, int cx, int cy, double x, double y) {
+	*///?}
+		drawStick(g, cx, cy, 14, x, y, 0xFFFFFFFF);
+	}
+
+	//? if >=26.1 {
+	private static void drawStick(GuiGraphicsExtractor g, int cx, int cy, int r, double x, double y, int argb) {
+	//?} else {
+	/*private static void drawStick(GuiGraphics g, int cx, int cy, int r, double x, double y, int argb) {
+	*///?}
+		int frame = (argb & 0x00FFFFFF) | ((int) ((argb >>> 24) * 0.65) << 24);
+		int axis = (argb & 0x00FFFFFF) | ((int) ((argb >>> 24) * 0.25) << 24);
+		//? if >=26.1 {
+		g.outline(cx - r, cy - r, r * 2 + 1, r * 2 + 1, frame);
+		//?} else {
+		/*g.renderOutline(cx - r, cy - r, r * 2 + 1, r * 2 + 1, frame);
+		*///?}
+		g.fill(cx, cy - r, cx + 1, cy + r, axis);
+		g.fill(cx - r, cy, cx + r, cy + 1, axis);
+		int px = cx + (int) Math.round(x * r);
+		int py = cy - (int) Math.round(y * r);
+		g.fill(px - 2, py - 2, px + 3, py + 3, argb);
+	}
+
+	// ------------------------------------------------------------------ center: crosshair + horizon
+
+	//? if >=26.1 {
+	public static void drawCrosshair(GuiGraphicsExtractor g, OsdConfig cfg, int cx, int cy) {
+	//?} else {
+	/*public static void drawCrosshair(GuiGraphics g, OsdConfig cfg, int cx, int cy) {
+	*///?}
+		int c = cfg.argb(cfg.color);
+		int s = Math.max(1, (int) Math.round(cfg.scale));
+		switch (cfg.crosshair) {
+			case BETAFLIGHT -> {
+				g.fill(cx - 6 * s, cy, cx - 2 * s, cy + s, c);
+				g.fill(cx + 2 * s, cy, cx + 6 * s, cy + s, c);
+				g.fill(cx, cy - 2 * s, cx + s, cy + 2 * s, c);
+			}
+			case CROSS -> {
+				g.fill(cx - 7 * s, cy, cx + 8 * s, cy + s, c);
+				g.fill(cx, cy - 7 * s, cx + s, cy + 8 * s, c);
+			}
+			case DOT -> g.fill(cx - s, cy - s, cx + s + 1, cy + s + 1, c);
+			case CIRCLE -> {
+				int r = 5 * s;
+				for (int i = 0; i < 32; i++) {
+					double a = i * Math.PI * 2 / 32;
+					int x = cx + (int) Math.round(Math.cos(a) * r);
+					int y = cy + (int) Math.round(Math.sin(a) * r);
+					g.fill(x, y, x + 1, y + 1, c);
+				}
+				g.fill(cx, cy, cx + 1, cy + 1, c);
+			}
+			case NONE -> {
+			}
+		}
+	}
+
+	//? if >=26.1 {
+	public static void drawHorizon(GuiGraphicsExtractor g, OsdConfig cfg, OsdData d, int w, int h) {
+	//?} else {
+	/*public static void drawHorizon(GuiGraphics g, OsdConfig cfg, OsdData d, int w, int h) {
+	*///?}
+		int c = cfg.argb(cfg.color);
+		if (cfg.horizonSidebars) {
+			int sx = (int) (w * 0.2);
+			int half = (int) (h * 0.14);
+			for (int side = -1; side <= 1; side += 2) {
+				int x = w / 2 + side * sx;
+				g.fill(x, h / 2 - half, x + 1, h / 2 + half, c);
+				for (int t = -2; t <= 2; t++) {
+					int y = h / 2 + t * half / 2;
+					g.fill(side < 0 ? x - 3 : x + 1, y, side < 0 ? x : x + 4, y + 1, c);
+				}
+			}
+		}
+		if (cfg.horizon == OsdConfig.HorizonStyle.OFF) {
+			return;
+		}
+		double camPitch = d.pitch + Math.toRadians(d.cameraAngle);
+		double pxPerRad = h / Math.toRadians(Math.max(10, d.verticalFov));
+		int halfWidth = (int) (60 * cfg.scale);
+		g.pose().pushMatrix();
+		g.pose().translate(w / 2F, h / 2F);
+		g.pose().rotate((float) -d.roll);
+		g.pose().translate(0, (float) (camPitch * pxPerRad));
+		switch (cfg.horizon) {
+			case LINE -> {
+				g.fill(-halfWidth, 0, -8, 1, c);
+				g.fill(8, 0, halfWidth, 1, c);
+			}
+			case DASHED -> {
+				for (int x = -halfWidth; x <= halfWidth - 7; x += 12) {
+					if (Math.abs(x) < 10) continue;
+					g.fill(x, 0, x + 7, 1, c);
+				}
+			}
+			case LADDER -> {
+				g.fill(-halfWidth, 0, -8, 1, c);
+				g.fill(8, 0, halfWidth, 1, c);
+				Font font = Minecraft.getInstance().font;
+				int limit = (int) (h * 0.38);
+				int camOffset = (int) (camPitch * pxPerRad);
+				for (int deg = -60; deg <= 60; deg += 10) {
+					if (deg == 0) continue;
+					int y = -(int) Math.round(Math.toRadians(deg) * pxPerRad);
+					// Only draw rungs near the screen center.
+					if (Math.abs(y + camOffset) > limit) continue;
+					int inner = (int) (14 * cfg.scale);
+					int outer = (int) (34 * cfg.scale);
+					if (deg > 0) {
+						g.fill(-outer, y, -inner, y + 1, c);
+						g.fill(inner, y, outer, y + 1, c);
+					} else {
+						for (int x = inner; x < outer; x += 4) {
+							g.fill(-x - 2, y, -x, y + 1, c);
+							g.fill(x, y, x + 2, y + 1, c);
+						}
+					}
+					String label = String.valueOf(Math.abs(deg));
+					//? if >=26.1 {
+					g.text(font, label, outer + 3, y - 4, c, false);
+					g.text(font, label, -outer - 3 - font.width(label), y - 4, c, false);
+					//?} else {
+					/*g.drawString(font, label, outer + 3, y - 4, c, false);
+					g.drawString(font, label, -outer - 3 - font.width(label), y - 4, c, false);
+					*///?}
+				}
+			}
+			default -> {
+			}
+		}
+		g.pose().popMatrix();
+	}
+
+	// ------------------------------------------------------------------ analog static
+
+	/**
+	 * Analog snow. Drawn as a pre-generated noise texture tiled at a random offset each frame, so a weak signal costs
+	 * a handful of GUI draws. (Drawing every speck and streak as its own {@code fill} made the GUI renderer's overlap
+	 * check quadratic and tanked the frame rate far out or behind terrain.)
+	 */
+	//? if >=26.1 {
+	private void drawStatic(GuiGraphicsExtractor g, int w, int h, double loss) {
+	//?} else {
+	/*private void drawStatic(GuiGraphics g, int w, int h, double loss) {
+	*///?}
+		if (loss < 0.03) return;
+		double n = Math.min(1, loss);
+		if (n > 0.55) {
+			int a = (int) (Math.min(1, (n - 0.55) / 0.45) * 235);
+			g.fill(0, 0, w, h, (a << 24) | 0x202020);
+		}
+		ensureNoiseTexture();
+		int alpha = (int) (255 * Math.min(1, n * 1.4));
+		int layers = n > 0.5 ? 2 : 1;
+		for (int i = 0; i < layers; i++) {
+			g.blit(RenderPipelines.GUI_TEXTURED, NOISE, 0, 0, noise.nextInt(NOISE_SIZE), noise.nextInt(NOISE_SIZE), w, h,
+				NOISE_SIZE, NOISE_SIZE, (alpha << 24) | 0xFFFFFF);
+		}
+		// A few full-width tear lines on top.
+		int lines = (int) Math.ceil(n * 6);
+		for (int i = 0; i < lines; i++) {
+			int y = noise.nextInt(h);
+			int gray = 90 + noise.nextInt(166);
+			int a = (int) (40 + 120 * n * noise.nextDouble());
+			g.fill(0, y, w, y + 1, (a << 24) | (gray << 16) | (gray << 8) | gray);
+		}
+	}
+
+	private void ensureNoiseTexture() {
+		if (noiseReady) return;
+		noiseReady = true;
+		NativeImage img = new NativeImage(NOISE_SIZE, NOISE_SIZE, true);
+		Random r = new Random(0x5EED);
+		for (int y = 0; y < NOISE_SIZE; y++) {
+			for (int x = 0; x < NOISE_SIZE; x++) {
+				if (r.nextInt(100) < 7) {
+					int gray = r.nextBoolean() ? 230 : 30;
+					img.setPixel(x, y, 0xD0000000 | (gray << 16) | (gray << 8) | gray);
+				}
+			}
+		}
+		for (int i = 0; i < 90; i++) {
+			int y = r.nextInt(NOISE_SIZE);
+			int x0 = r.nextInt(NOISE_SIZE);
+			int len = 20 + r.nextInt(120);
+			int gray = 90 + r.nextInt(166);
+			int a = 70 + r.nextInt(120);
+			for (int x = 0; x < len; x++) {
+				img.setPixel((x0 + x) % NOISE_SIZE, y, (a << 24) | (gray << 16) | (gray << 8) | gray);
+			}
+		}
+		Minecraft.getInstance().getTextureManager().register(NOISE, new DynamicTexture(() -> "blockflight osd static", img));
+	}
+}

@@ -1,20 +1,20 @@
 {
 	"schemaVersion": 1,
-	"id": "fpvmod",
+	"id": "blockflight",
 	"version": "${version}",
-	"name": "FPV Drones",
+	"name": "Blockflight",
 	"description": "Fly acro-mode FPV quadcopters with a real RC radio (EdgeTX/OpenTX USB joystick). Calibration wizard, switch bindings and Uncrashed-style physics settings.",
 	"authors": ["tobydog"],
 	"license": "MIT",
-	"icon": "assets/fpvmod/icon.png",
+	"icon": "assets/blockflight/icon.png",
 	"environment": "*",
 	"entrypoints": {
-		"main": ["net.fpvmod.FpvMod"],
-		"client": ["net.fpvmod.client.FpvModClient"]
+		"main": ["net.blockflight.Blockflight"],
+		"client": ["net.blockflight.client.BlockflightClient"]
 	},
 	"mixins": [
 		{
-			"config": "fpvmod.client.mixins.json",
+			"config": "blockflight.client.mixins.json",
 			"environment": "client"
 		}
 	],

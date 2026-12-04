@@ -1,5 +1,5 @@
 # Builds and unit-tests every Minecraft version on each push and pull request; the jars are kept as the
-# "fpvmod-jars" artifact. Pushing a tag vX.Y.Z that matches mod.version in stonecutter.properties.toml also
+# "blockflight-jars" artifact. Pushing a tag vX.Y.Z that matches mod.version in stonecutter.properties.toml also
 # publishes a GitHub Release with one jar per Minecraft version (a tag with "-", e.g. v0.2.0-beta.1, makes a
 # prerelease).
 # The in-game test isn't run here: it's too slow and flaky on free runners. Run it locally before a release
@@ -68,7 +68,7 @@ jobs:
         run: ./gradlew build buildAndCollect $GRADLE_JDKS
       - uses: actions/upload-artifact@v7
         with:
-          name: fpvmod-jars
+          name: blockflight-jars
           path: build/libs/${{ needs.setup.outputs.mod-version }}/*.jar
           if-no-files-found: error
       - name: Upload test reports
@@ -88,7 +88,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: fpvmod-jars
+          name: blockflight-jars
           path: dist
       - name: Keep only the mod jars
         run: |
@@ -96,7 +96,7 @@ jobs:
           ls -l dist
       - uses: softprops/action-gh-release@v3
         with:
-          name: FPV Drones ${{ needs.setup.outputs.mod-version }}
+          name: Blockflight ${{ needs.setup.outputs.mod-version }}
           files: dist/*.jar
           fail_on_unmatched_files: true
           generate_release_notes: true

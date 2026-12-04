@@ -1,0 +1,602 @@
+package net.blockflight.gametest;
+
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+//? if >=26.1 {
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerConnection;
+//?} else {
+/*import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
+*///?}
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.blockflight.client.binding.Action;
+import net.blockflight.client.binding.Bindings;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.blockflight.client.config.ClientConfig;
+import net.blockflight.client.config.OsdStore;
+import net.blockflight.client.screen.OsdEditorScreen;
+import net.blockflight.client.screen.OsdSettingsScreen;
+import net.blockflight.osd.OsdConfig;
+import net.blockflight.osd.OsdElement;
+import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.screen.BindingsScreen;
+import net.blockflight.client.screen.CalibrationScreen;
+import net.blockflight.client.screen.FpvMenuScreen;
+import net.blockflight.client.screen.RatesScreen;
+import net.blockflight.client.screen.SettingsScreens;
+import net.blockflight.client.record.Recorder;
+import net.blockflight.client.session.FpvSession;
+import net.blockflight.physics.DroneState;
+import net.blockflight.rc.SwitchBinding;
+import net.blockflight.rc.SwitchMode;
+
+/**
+ * End-to-end smoke test: quick-deploys a drone in a creative world, flies it with simulated sticks,
+ * and screenshots the FPV / chase / line-of-sight views and the settings screens.
+ * Run with: SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   (26.x, no display needed)
+ *       or: xvfb-run -a ./gradlew :1.21.11:runClientGameTest           (GLFW versions need a virtual X display)
+ * Screenshots end up in versions/<mc>/build/run/clientGameTest/screenshots.
+ */
+public class FpvClientGameTest implements FabricClientGameTest {
+	// AETR: roll, pitch, throttle, yaw
+	private static float[] sticks(float roll, float pitch, float throttle, float yaw) {
+		return new float[] {roll, pitch, throttle, yaw};
+	}
+
+	private static long latestInputTime(net.minecraft.client.Minecraft mc) {
+		try {
+			java.lang.reflect.Field f = mc.getFramerateLimitTracker().getClass().getDeclaredField("latestInputTime");
+			f.setAccessible(true);
+			return f.getLong(mc.getFramerateLimitTracker());
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	private static void setLatestInputTime(net.minecraft.client.Minecraft mc, long value) {
+		try {
+			java.lang.reflect.Field f = mc.getFramerateLimitTracker().getClass().getDeclaredField("latestInputTime");
+			f.setAccessible(true);
+			f.setLong(mc.getFramerateLimitTracker(), value);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	@Override
+	public void runTest(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> {
+			JoystickManager js = JoystickManager.get();
+			js.poll();
+			js.select(js.keyboardDevice());
+			js.setTestAxes(sticks(0, 0, -1, 0));
+			ClientConfig.get().cameraView = ClientConfig.CameraView.FPV;
+			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
+			OsdStore.get().placement(OsdElement.STICKS).enabled = true;
+			OsdStore.get().horizon = OsdConfig.HorizonStyle.DASHED;
+		});
+
+		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+			world.getServer().runCommand("gamemode creative @a");
+			world.getServer().runCommand("time set day");
+			world.getServer().runCommand("gamerule advance_time false");
+			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
+			ctx.waitTicks(40);
+
+			ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
+			//? if >=26.1 {
+			ctx.waitFor(mc -> FpvSession.get().active() && mc.gui.screen() == null, 200);
+			//?} else {
+			/*ctx.waitFor(mc -> FpvSession.get().active() && mc.screen == null, 200);
+			*///?}
+			ctx.waitTicks(20);
+			ctx.takeScreenshot("01-fpv-disarmed");
+
+			// Radio stick movement must count as input, or vanilla's AFK limiter caps the FPS mid-flight.
+			ctx.runOnClient(mc -> setLatestInputTime(mc, 0));
+			ctx.waitTicks(5);
+			assertTrue(ctx.computeOnClient(FpvClientGameTest::latestInputTime) == 0, "resting sticks are not input");
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0.5f, 0, -1, 0)));
+			ctx.waitTicks(2);
+			assertTrue(ctx.computeOnClient(FpvClientGameTest::latestInputTime) > 0, "moving a stick should count as input");
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+			ctx.waitTicks(2);
+
+			// Arm (keyboard toggle) with throttle low, then climb.
+			ctx.getInput().pressKey(Bindings.key(Action.ARM));
+			ctx.waitTicks(2);
+			assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().armed), "drone should arm with throttle low");
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, 0.3f, 0)));
+			ctx.waitTicks(30);
+			double y0 = ctx.computeOnClient(mc -> FpvSession.get().state().pos.y);
+			ctx.waitTicks(20);
+			double y1 = ctx.computeOnClient(mc -> FpvSession.get().state().pos.y);
+			System.out.println("[blockflight-test] climb " + y0 + " -> " + y1);
+			ctx.takeScreenshot("02-fpv-climbing");
+
+			// Roll right briefly: the horizon on screen must tilt.
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0.35f, 0, 0.1f, 0)));
+			ctx.waitTicks(3);
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, 0.1f, 0)));
+			double rightY = ctx.computeOnClient(mc -> FpvSession.get().state().rot.transform(new org.joml.Vector3d(1, 0, 0)).y);
+			System.out.println("[blockflight-test] right-vector y after roll: " + rightY);
+			ctx.takeScreenshot("03-fpv-rolled");
+
+			recording(ctx);
+
+			ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+			ctx.waitTicks(5);
+			ctx.takeScreenshot("04-chase-view");
+			ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+			ctx.waitTicks(5);
+			ctx.takeScreenshot("05-line-of-sight");
+			ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+
+			// Reset back to the launch point (disarms).
+			ctx.getInput().pressKey(Bindings.key(Action.RESET));
+			ctx.waitTicks(3);
+			DroneState s = ctx.computeOnClient(mc -> FpvSession.get().state());
+			assertTrue(!s.armed, "reset must disarm");
+
+			ctx.setScreen(() -> new FpvMenuScreen(null));
+			ctx.waitTicks(3);
+			ctx.takeScreenshot("06-menu");
+			ctx.setScreen(() -> new CalibrationScreen(null));
+			ctx.waitTicks(3);
+			ctx.takeScreenshot("07-calibration");
+			ctx.setScreen(() -> new BindingsScreen(null));
+			ctx.waitTicks(3);
+			ctx.takeScreenshot("08-bindings");
+			ctx.setScreen(() -> new RatesScreen(null));
+			ctx.waitTicks(3);
+			ctx.takeScreenshot("09-rates");
+			ctx.setScreen(() -> SettingsScreens.physics(null));
+			ctx.waitTicks(3);
+			ctx.takeScreenshot("10-physics");
+			ctx.setScreen(() -> null);
+
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+			ctx.waitTicks(5);
+			ctx.takeScreenshot("11-pilot-view-after-exit");
+
+			freecam(ctx, world);
+			signalSettings(ctx);
+			osdEditor(ctx);
+			switchModes(ctx);
+			survival(ctx, world);
+		}
+
+		multiplayer(ctx);
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(null));
+	}
+
+	/** Hold / Toggle for a radio binding. A 5th axis on the keyboard radio stands in for a 2-position switch. */
+	private void switchModes(ClientGameTestContext ctx) {
+		ctx.setScreen(() -> null);
+		ctx.runOnClient(mc -> {
+			JoystickManager.get().profile().bindings.put(Action.ANGLE_MODE.name(), SwitchBinding.axis(4, 0.33, 1.01));
+			Bindings.setRadioMode(Action.ANGLE_MODE, SwitchMode.TOGGLE);
+		});
+		flipSwitch(ctx, -1);
+		assertTrue(!angleOn(ctx), "toggle: starts off");
+		flipSwitch(ctx, 1);
+		assertTrue(angleOn(ctx), "toggle: first flip turns it on");
+		flipSwitch(ctx, -1);
+		assertTrue(angleOn(ctx), "toggle: switching back must not turn it off");
+
+		ctx.setScreen(() -> new BindingsScreen(null));
+		ctx.waitTicks(2);
+		flipSwitch(ctx, 1);
+		ctx.takeScreenshot("08b-bindings-modes");
+		flipSwitch(ctx, -1);
+		ctx.setScreen(() -> null);
+		ctx.waitTicks(2);
+		assertTrue(angleOn(ctx), "toggle: flips while a screen is open are ignored");
+
+		flipSwitch(ctx, 1);
+		assertTrue(!angleOn(ctx), "toggle: second flip turns it off");
+		flipSwitch(ctx, -1);
+		assertTrue(!angleOn(ctx), "toggle: stays off");
+
+		ctx.runOnClient(mc -> Bindings.setRadioMode(Action.ANGLE_MODE, SwitchMode.HOLD));
+		flipSwitch(ctx, 1);
+		assertTrue(angleOn(ctx), "hold: on while the switch is in position");
+		flipSwitch(ctx, -1);
+		assertTrue(!angleOn(ctx), "hold: off when switched back");
+
+		ctx.runOnClient(mc -> {
+			JoystickManager.get().profile().bindings.remove(Action.ANGLE_MODE.name());
+			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
+		});
+		assertTrue(ctx.computeOnClient(mc -> ClientConfig.get().radioModes.isEmpty()), "default modes are not stored");
+		ctx.waitTicks(2);
+	}
+
+	private static void flipSwitch(ClientGameTestContext ctx, float value) {
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(new float[] {0, 0, -1, 0, value}));
+		ctx.waitTicks(3);
+	}
+
+	private static boolean angleOn(ClientGameTestContext ctx) {
+		return ctx.computeOnClient(mc -> Bindings.isOn(Action.ANGLE_MODE));
+	}
+
+	/**
+	 * DVR: records ~3 s clean and ~2 s with OSD while flying (no ffmpeg on the test machine, so AUTO falls
+	 * back to the built-in MOV), checks the files and saves a frame of each as a JPEG next to the screenshots.
+	 */
+	private void recording(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> {
+			ClientConfig.Recording r = ClientConfig.get().recording;
+			r.format = ClientConfig.Recording.Format.AUTO;
+			r.resolution = ClientConfig.Recording.Resolution.P720;
+			r.fps = 30;
+			r.recordOsd = false;
+			r.autoRecordWhenArmed = false;
+		});
+		java.nio.file.Path clean = recordFor(ctx, 60);
+		checkVideo(ctx, clean, "17-dvr-clean-frame.jpg");
+
+		ctx.runOnClient(mc -> ClientConfig.get().recording.recordOsd = true);
+		java.nio.file.Path osd = recordFor(ctx, 40);
+		checkVideo(ctx, osd, "18-dvr-osd-frame.jpg");
+		ctx.runOnClient(mc -> ClientConfig.get().recording.recordOsd = false);
+
+		ctx.setScreen(() -> SettingsScreens.recording(null));
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("19-recording-settings");
+		ctx.setScreen(() -> null);
+	}
+
+	private java.nio.file.Path recordFor(ClientGameTestContext ctx, int ticks) {
+		java.nio.file.Path before = ctx.computeOnClient(mc -> Recorder.get().lastSaved());
+		ctx.getInput().pressKey(Bindings.key(Action.RECORD));
+		ctx.waitFor(mc -> Recorder.get().isRecording(), 40);
+		ctx.waitTicks(ticks / 2);
+		ctx.takeScreenshot("dvr-recording-" + ticks);
+		ctx.waitTicks(ticks - ticks / 2);
+		ctx.getInput().pressKey(Bindings.key(Action.RECORD));
+		ctx.waitFor(mc -> {
+			java.nio.file.Path p = Recorder.get().lastSaved();
+			return p != null && !p.equals(before);
+		}, 400);
+		return ctx.computeOnClient(mc -> Recorder.get().lastSaved());
+	}
+
+	/** Parses the .mov index (just enough to find the samples) and saves the middle frame. */
+	private static void checkVideo(ClientGameTestContext ctx, java.nio.file.Path file, String frameName) {
+		try {
+			byte[] b = java.nio.file.Files.readAllBytes(file);
+			java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(b);
+			int p = 0;
+			int moov = -1;
+			while (p + 8 <= b.length) {
+				long size = Integer.toUnsignedLong(bb.getInt(p));
+				String type = new String(b, p + 4, 4, java.nio.charset.StandardCharsets.US_ASCII);
+				if (size == 1) size = bb.getLong(p + 8);
+				if (type.equals("moov")) moov = p;
+				p += (int) size;
+			}
+			assertTrue(moov > 0 && p == b.length, "video must end with a complete moov box: " + file);
+			String tail = new String(b, moov, b.length - moov, java.nio.charset.StandardCharsets.ISO_8859_1);
+			int stsz = moov + tail.indexOf("stsz") + 4;
+			int co64 = moov + tail.indexOf("co64") + 4;
+			int mdhd = moov + tail.indexOf("mdhd") + 4;
+			int count = bb.getInt(stsz + 8);
+			int timescale = bb.getInt(mdhd + 12);
+			long duration = Integer.toUnsignedLong(bb.getInt(mdhd + 16));
+			System.out.println("[blockflight-test] video " + file.getFileName() + ": " + b.length + " bytes, " + count + " frames, "
+				+ duration + "/" + timescale + " s");
+			assertTrue(count >= 5, "video should have frames, got " + count);
+			assertTrue(timescale == 30 && duration >= 30, "video should be ~2 s at 30 fps, got " + duration + "/" + timescale);
+			int mid = count / 2;
+			int size = bb.getInt(stsz + 12 + mid * 4);
+			long offset = bb.getLong(co64 + 8 + mid * 8);
+			java.nio.file.Path out = ctx.computeOnClient(mc -> mc.gameDirectory.toPath().resolve("screenshots").resolve(frameName));
+			java.nio.file.Files.createDirectories(out.getParent());
+			java.nio.file.Files.write(out, java.util.Arrays.copyOfRange(b, (int) offset, (int) offset + size));
+		} catch (java.io.IOException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	/** Freecam: a client-only rig, nothing on the server; collide vs ghost. */
+	private void freecam(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		int serverDronesBefore = world.getServer().computeOnServer(FpvClientGameTest::droneCount);
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM;
+			ClientConfig.get().freecamGhost = false;
+			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
+		});
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 40);
+		int rigId = ctx.computeOnClient(mc -> FpvSession.get().drone().getId());
+		assertTrue(rigId < 0, "freecam rig must be client-only (negative id), got " + rigId);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().kind() == FpvSession.Kind.FREECAM), "kind should be FREECAM");
+		ctx.waitTicks(40);
+		int serverDrones = world.getServer().computeOnServer(FpvClientGameTest::droneCount);
+		assertTrue(serverDrones == serverDronesBefore, "freecam must not create a server entity");
+		double restY = ctx.computeOnClient(mc -> FpvSession.get().state().pos.y);
+		System.out.println("[blockflight-test] freecam (collide) rests at y=" + restY);
+		assertTrue(restY > -60.5, "colliding freecam should land on the ground");
+
+		// Custom-looking OSD for the screenshot.
+		ctx.runOnClient(mc -> {
+			OsdConfig o = OsdStore.get();
+			o.color = OsdConfig.ColorPreset.GREEN.rgb;
+			o.textStyle = OsdConfig.TextStyle.OUTLINE;
+			o.horizon = OsdConfig.HorizonStyle.LADDER;
+			o.horizonSidebars = true;
+			o.crosshair = OsdConfig.CrosshairStyle.CIRCLE;
+			o.placement(OsdElement.VERTICAL_SPEED).enabled = true;
+		});
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, -0.15f, 0.1f, 0.2f)));
+		ctx.waitTicks(30);
+		ctx.takeScreenshot("14-freecam-custom-osd");
+
+		// Ghost: disarm and park, then arm at idle and sink through the ground.
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().freecamGhost = true;
+			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
+		});
+		ctx.getInput().pressKey(Bindings.key(Action.RESET));
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM)); // off
+		ctx.waitTicks(2);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM)); // on, throttle idle
+		ctx.waitTicks(60);
+		double ghostY = ctx.computeOnClient(mc -> FpvSession.get().state().pos.y);
+		System.out.println("[blockflight-test] freecam (ghost) after sinking y=" + ghostY);
+		assertTrue(ghostY < -62, "ghost freecam should pass through the ground");
+
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		assertTrue(ctx.computeOnClient(mc -> mc.level.getEntity(rigId) == null), "rig must be removed on exit");
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
+			ClientConfig.get().freecamGhost = false;
+			OsdStore.get().placement(OsdElement.VERTICAL_SPEED).enabled = false;
+		});
+	}
+
+	/** Signal loss 0% + "stop at edge": flying past the range limit keeps the drone armed, inside range, LQ 100. */
+	private void signalSettings(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM;
+			ClientConfig.get().signalLoss = 0;
+			ClientConfig.get().rangeEdge = ClientConfig.RangeEdge.WALL;
+			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
+		});
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 40);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		// Acro: a short pitch input tilts the nose ~40 degrees, then centered sticks hold that attitude.
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0.6f, 0.4f, 0)));
+		ctx.waitTicks(2);
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, 0.5f, 0)));
+		ctx.waitTicks(200);
+		double[] r = ctx.computeOnClient(mc -> new double[] {
+			FpvSession.get().signal().distance(), FpvSession.get().signal().range(),
+			FpvSession.get().signal().signal(), FpvSession.get().state().armed ? 1 : 0});
+		System.out.println("[blockflight-test] wall: distance " + r[0] + " / range " + r[1] + ", signal " + r[2] + ", armed " + r[3]);
+		assertTrue(r[0] <= r[1], "stop-at-edge must keep the drone inside range");
+		assertTrue(r[0] > r[1] - 6, "the drone should have reached the edge");
+		assertTrue(r[2] > 0.99, "0% signal loss should keep a perfect link");
+		assertTrue(r[3] == 1, "no failsafe with stop-at-edge");
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
+			ClientConfig.get().signalLoss = 1;
+			ClientConfig.get().rangeEdge = ClientConfig.RangeEdge.FAILSAFE;
+			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
+		});
+	}
+
+	/** Drags the timer in the layout editor and checks the saved placement moved. */
+	private void osdEditor(ClientGameTestContext ctx) {
+		ctx.setScreen(() -> new OsdEditorScreen(null));
+		ctx.waitTicks(3);
+		double beforeX = ctx.computeOnClient(mc -> OsdStore.get().placement(OsdElement.TIMER).x);
+		double beforeY = ctx.computeOnClient(mc -> OsdStore.get().placement(OsdElement.TIMER).y);
+		double[] center = ctx.computeOnClient(mc -> {
+			//? if >=26.1 {
+			OsdEditorScreen screen = (OsdEditorScreen) mc.gui.screen();
+			//?} else {
+			/*OsdEditorScreen screen = (OsdEditorScreen) mc.screen;
+			*///?}
+			var b = screen.boxOf(OsdElement.TIMER);
+			double scale = mc.getWindow().getGuiScale();
+			return new double[] {(b.x0() + b.x1()) / 2.0 * scale, (b.y0() + b.y1()) / 2.0 * scale};
+		});
+		ctx.getInput().setCursorPos(center[0], center[1]);
+		ctx.waitTick();
+		ctx.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		ctx.waitTick();
+		for (int i = 0; i < 10; i++) {
+			ctx.getInput().moveCursor(-30, -20);
+			ctx.waitTick();
+		}
+		ctx.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		ctx.waitTick();
+		double afterX = ctx.computeOnClient(mc -> OsdStore.get().placement(OsdElement.TIMER).x);
+		double afterY = ctx.computeOnClient(mc -> OsdStore.get().placement(OsdElement.TIMER).y);
+		System.out.println("[blockflight-test] editor drag TIMER (" + beforeX + "," + beforeY + ") -> (" + afterX + "," + afterY + ")");
+		assertTrue(afterX < beforeX - 0.1 && afterY < beforeY - 0.05, "dragging should move the element");
+		ctx.takeScreenshot("15-osd-editor");
+		ctx.setScreen(() -> new OsdSettingsScreen(null));
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("16-osd-settings");
+		ctx.setScreen(() -> null);
+		ctx.runOnClient(mc -> {
+			OsdStore.get().resetLayout();
+			OsdStore.save();
+		});
+	}
+
+	private static int droneCount(net.minecraft.server.MinecraftServer s) {
+		int n = 0;
+		for (var level : s.getAllLevels()) {
+			for (var e : level.getAllEntities()) {
+				if (e instanceof net.blockflight.entity.DroneEntity) n++;
+			}
+		}
+		return n;
+	}
+
+	/** Survival rules: quick deploy refused, place the drone item, radio auto-links, goggles required. */
+	private void survival(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		world.getServer().runCommand("gamemode survival @a");
+		world.getServer().runCommand("clear @a");
+		world.getServer().runCommand("give @a blockflight:drone");
+		world.getServer().runCommand("give @a blockflight:radio");
+		ctx.waitTicks(5);
+
+		ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
+		ctx.waitTicks(10);
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "quick deploy must be refused in survival");
+
+		//? if >=26.1 {
+		ctx.getInput().lookAt(0, 70);
+		//?} else {
+		/*ctx.runOnClient(mc -> {
+			mc.player.setYRot(0);
+			mc.player.setXRot(70);
+		});
+		*///?}
+		ctx.waitTicks(2);
+		ctx.getInput().pressKey(options -> options.keyUse);
+		ctx.waitTicks(10);
+		ctx.takeScreenshot("13-survival-placed");
+
+		// No goggles yet: refused.
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitTicks(10);
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "goggles are required in survival");
+
+		world.getServer().runCommand("item replace entity @a armor.head with blockflight:goggles");
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		java.util.UUID flying = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		java.util.UUID linked = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+				var stack = player.getInventory().getItem(i);
+				if (stack.has(net.blockflight.registry.ModComponents.LINKED_DRONE)) return stack.get(net.blockflight.registry.ModComponents.LINKED_DRONE);
+			}
+			return null;
+		});
+		System.out.println("[blockflight-test] survival: flying " + flying + ", radio linked to " + linked);
+		assertTrue(flying.equals(linked), "goggles should fly the drone the radio was linked to");
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+	}
+
+	/** Same loop against a dedicated server: real packet encoding, server validation and entity tracking. */
+	private void multiplayer(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		try (TestDedicatedServerContext server = ctx.worldBuilder().createServer();
+			//? if >=26.1 {
+			TestDedicatedServerConnection conn = server.connect()) {
+			//?} else {
+			/*TestServerConnection conn = server.connect()) {
+			*///?}
+			server.runCommand("gamemode creative @a");
+			//? if >=26.1 {
+			conn.waitForChunksRender();
+			//?} else {
+			/*conn.getClientWorld().waitForChunksRender();
+			*///?}
+			ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
+			ctx.waitFor(mc -> FpvSession.get().active(), 100);
+			//? if >=26.1 {
+			ctx.waitFor(mc -> mc.gui.screen() == null, 200);
+			//?} else {
+			/*ctx.waitFor(mc -> mc.screen == null, 200);
+			*///?}
+			System.out.println("[blockflight-test] mp diag: " + ctx.computeOnClient(mc -> "paused=" + mc.isPaused()
+				+ " active=" + FpvSession.get().active() + " thr=" + FpvSession.get().input().throttle
+				+ " axes=" + java.util.Arrays.toString(JoystickManager.get().axes())
+				//? if >=26.1 {
+				+ " device=" + JoystickManager.get().active() + " screen=" + mc.gui.screen()));
+				//?} else {
+				/*+ " device=" + JoystickManager.get().active() + " screen=" + mc.screen));
+				*///?}
+			double startY = server.computeOnServer(s -> droneY(s));
+			ctx.getInput().pressKey(Bindings.key(Action.ARM));
+			ctx.waitTicks(2);
+			assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().armed),
+				"should arm on the server too, warning: " + ctx.computeOnClient(mc -> FpvSession.get().warning()));
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, 0.2f, 0)));
+			ctx.waitTicks(40);
+			//? if >=26.1 {
+			conn.waitForServerboundPackets();
+			//?} else {
+			/*ctx.waitTicks(5);
+			*///?}
+			double serverY = server.computeOnServer(s -> droneY(s));
+			double clientY = ctx.computeOnClient(mc -> FpvSession.get().state().pos.y);
+			System.out.println("[blockflight-test] dedicated server drone y " + startY + " -> " + serverY + " (client " + clientY + ")");
+			assertTrue(serverY > startY + 3, "server should follow the pilot's drone");
+			assertTrue(Math.abs(serverY - clientY) < 8, "server and client positions should roughly agree");
+			ctx.takeScreenshot("12-dedicated-server-fpv");
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+			ctx.waitTicks(60);
+			boolean piloted = server.computeOnServer(s -> anyPiloted(s));
+			assertTrue(!piloted, "drone must be released when the pilot exits");
+
+			// Freecam on a server: nothing new appears server-side.
+			int before = server.computeOnServer(FpvClientGameTest::droneCount);
+			ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM);
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitFor(mc -> FpvSession.get().active(), 40);
+			ctx.waitTicks(20);
+			assertTrue(server.computeOnServer(FpvClientGameTest::droneCount) == before, "freecam must stay client-side on servers");
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+
+			// Server opts out of freecam.
+			server.runOnServer(s -> {
+				for (var p : s.getPlayerList().getPlayers()) {
+					net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new net.blockflight.network.ModPayloads.ServerRulesS2C(false));
+				}
+			});
+			//? if >=26.1 {
+			conn.waitForClientboundPackets();
+			//?} else {
+			/*ctx.waitTicks(5);
+			*///?}
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitTicks(10);
+			assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "freecam must be refused when the server disallows it");
+			ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY);
+		}
+	}
+
+	private static double droneY(net.minecraft.server.MinecraftServer s) {
+		for (var level : s.getAllLevels()) {
+			for (var e : level.getAllEntities()) {
+				if (e instanceof net.blockflight.entity.DroneEntity d) return d.getY();
+			}
+		}
+		return Double.NaN;
+	}
+
+	private static boolean anyPiloted(net.minecraft.server.MinecraftServer s) {
+		for (var level : s.getAllLevels()) {
+			for (var e : level.getAllEntities()) {
+				if (e instanceof net.blockflight.entity.DroneEntity d && d.getPilot() != null) return true;
+			}
+		}
+		return false;
+	}
+
+	private static void assertTrue(boolean cond, String msg) {
+		if (!cond) throw new AssertionError(msg);
+	}
+}

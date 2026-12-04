@@ -1,0 +1,377 @@
+package net.blockflight.entity;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Predicate;
+import net.blockflight.physics.DronePhysics;
+import net.blockflight.physics.DroneProfile;
+import net.blockflight.physics.DroneState;
+import net.blockflight.physics.FlightInput;
+import net.blockflight.registry.ModComponents;
+import net.blockflight.registry.ModItems;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.InterpolationHandler;
+//? if >=26.1 {
+import net.minecraft.world.entity.LinearInterpolationHandler;
+//?}
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaterniond;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A quadcopter in the world.
+ *
+ * <p>While someone pilots it, the pilot's client runs the physics and is authoritative over the motion; the server
+ * relays it to everyone else. While nobody pilots it, the server simulates it as an unpowered body (it falls,
+ * tumbles and settles).
+ */
+public class DroneEntity extends Entity {
+	public static final float WIDTH = 0.3F;
+	public static final float HEIGHT = 0.12F;
+	/** Entity position is the bottom of the box; physics position is its center. */
+	public static final double CENTER_OFFSET = HEIGHT / 2.0;
+
+	private static final EntityDataAccessor<Quaternionfc> DATA_ROTATION = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.QUATERNION);
+	private static final EntityDataAccessor<Float> DATA_MOTOR = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Boolean> DATA_ARMED = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> DATA_PILOTED = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
+
+	/** Set by the client entrypoint: true for the drone the local player is flying. */
+	public static Predicate<DroneEntity> localPilotCheck = d -> false;
+
+	private @Nullable UUID owner;
+	private @Nullable UUID pilot;
+
+	// Server-side unpowered simulation.
+	private final DroneState sim = new DroneState();
+	private final DronePhysics physics = new DronePhysics();
+	private final DroneProfile fallProfile = new DroneProfile();
+	private boolean simInitialized;
+	private boolean resting;
+
+	// Client-side render interpolation of the synced orientation.
+	public final Quaternionf rotO = new Quaternionf();
+	public final Quaternionf rot = new Quaternionf();
+	public float propAngle;
+	public float propAngleO;
+
+	public DroneEntity(EntityType<? extends DroneEntity> type, Level level) {
+		super(type, level);
+	}
+
+	@Override
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		builder.define(DATA_ROTATION, new Quaternionf());
+		builder.define(DATA_MOTOR, 0F);
+		builder.define(DATA_ARMED, false);
+		builder.define(DATA_PILOTED, false);
+	}
+
+	//? if <26.1 {
+	/*private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
+
+	*///?}
+	@Override
+	//? if >=26.1 {
+	protected InterpolationHandler createInterpolationHandler() {
+		return LinearInterpolationHandler.create(this, 2);
+	//?} else {
+	/*public InterpolationHandler getInterpolation() {
+		return interpolation;
+	*///?}
+	}
+
+	// ------------------------------------------------------------------ authority
+
+	@Override
+	protected boolean isLocalClientAuthoritative() {
+		return localPilotCheck.test(this);
+	}
+
+	@Override
+	public boolean isClientAuthoritative() {
+		return pilot != null;
+	}
+
+	// ------------------------------------------------------------------ tick
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (level().isClientSide()) {
+			clientTick();
+		} else {
+			serverTick((ServerLevel) level());
+		}
+	}
+
+	private void clientTick() {
+		rotO.set(rot);
+		rot.set(getEntityData().get(DATA_ROTATION));
+		propAngleO = propAngle;
+		propAngle += getMotor() * 2.4F;
+	}
+
+	private void serverTick(ServerLevel level) {
+		if (pilot != null) {
+			simInitialized = false;
+			return;
+		}
+		if (!simInitialized) {
+			sim.pos.set(getX(), getY() + CENTER_OFFSET, getZ());
+			Vec3 v = getDeltaMovement();
+			sim.vel.set(v.x * 20, v.y * 20, v.z * 20);
+			Quaternionfc q = getEntityData().get(DATA_ROTATION);
+			sim.rot.set(q.x(), q.y(), q.z(), q.w());
+			sim.armed = false;
+			sim.motor = getMotor();
+			simInitialized = true;
+			resting = false;
+		}
+		if (resting) {
+			return;
+		}
+		LevelCollider collider = new LevelCollider(level);
+		FlightInput idle = new FlightInput();
+		for (int i = 0; i < 25; i++) {
+			physics.step(sim, idle, fallProfile, collider);
+		}
+		if (sim.pos.y < level.getMinY() - 64) {
+			discard();
+			return;
+		}
+		applyState(sim.pos.x, sim.pos.y, sim.pos.z, sim.vel.x, sim.vel.y, sim.vel.z, sim.rot, (float) sim.motor, false);
+		if (sim.onGround && sim.vel.lengthSquared() < 1e-4 && sim.omega.lengthSquared() < 1e-3 && sim.motor < 0.01) {
+			resting = true;
+		}
+	}
+
+	/** Applies a physics state (center position, m/s velocity) to the entity and its synced data. */
+	public void applyState(double x, double y, double z, double vx, double vy, double vz, Quaterniond q, float motor, boolean armed) {
+		setPos(x, y - CENTER_OFFSET, z);
+		setDeltaMovement(vx / 20.0, vy / 20.0, vz / 20.0);
+		Quaternionf qf = new Quaternionf((float) q.x, (float) q.y, (float) q.z, (float) q.w);
+		getEntityData().set(DATA_ROTATION, qf);
+		getEntityData().set(DATA_MOTOR, motor);
+		getEntityData().set(DATA_ARMED, armed);
+		setYRot(yawOf(q));
+	}
+
+	private static float yawOf(Quaterniond q) {
+		org.joml.Vector3d f = q.transform(new org.joml.Vector3d(0, 0, -1));
+		return (float) Math.toDegrees(Math.atan2(-f.x, f.z));
+	}
+
+	// ------------------------------------------------------------------ pilot / owner
+
+	public @Nullable UUID getOwner() {
+		return owner;
+	}
+
+	public void setOwner(@Nullable UUID owner) {
+		this.owner = owner;
+	}
+
+	public @Nullable UUID getPilot() {
+		return pilot;
+	}
+
+	public void setPilot(@Nullable UUID pilot) {
+		this.pilot = pilot;
+		getEntityData().set(DATA_PILOTED, pilot != null);
+		if (pilot == null) {
+			getEntityData().set(DATA_ARMED, false);
+			simInitialized = false;
+		}
+	}
+
+	public boolean isPiloted() {
+		return getEntityData().get(DATA_PILOTED);
+	}
+
+	public float getMotor() {
+		return getEntityData().get(DATA_MOTOR);
+	}
+
+	public boolean isArmed() {
+		return getEntityData().get(DATA_ARMED);
+	}
+
+	public Quaternionfc syncedRotation() {
+		return getEntityData().get(DATA_ROTATION);
+	}
+
+	/** Orients a freshly placed drone level, facing the given yaw. */
+	public void setInitialYaw(float yaw) {
+		DroneState s = new DroneState();
+		s.resetAt(0, 0, 0, yaw);
+		getEntityData().set(DATA_ROTATION, new Quaternionf((float) s.rot.x, (float) s.rot.y, (float) s.rot.z, (float) s.rot.w));
+		setYRot(yaw);
+		Quaternionf q = new Quaternionf(getEntityData().get(DATA_ROTATION));
+		rot.set(q);
+		rotO.set(q);
+	}
+
+	public boolean canBeFlownBy(Player player) {
+		return owner == null || owner.equals(player.getUUID()) || player.isCreative();
+	}
+
+	// ------------------------------------------------------------------ interaction
+
+	@Override
+	//? if >=26.1 {
+	public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
+	//?} else {
+	/*public InteractionResult interact(Player player, InteractionHand hand) {
+	*///?}
+		ItemStack held = player.getItemInHand(hand);
+		if (held.is(ModItems.RADIO)) {
+			if (!level().isClientSide()) {
+				if (!canBeFlownBy(player)) {
+					//? if >=26.1 {
+					player.sendOverlayMessage(Component.translatable("message.blockflight.not_your_drone"));
+					//?} else {
+					/*player.displayClientMessage(Component.translatable("message.blockflight.not_your_drone"), true);
+					*///?}
+					return InteractionResult.FAIL;
+				}
+				held.set(ModComponents.LINKED_DRONE, getUUID());
+				//? if >=26.1 {
+				player.sendOverlayMessage(Component.translatable("message.blockflight.radio_linked"));
+				//?} else {
+				/*player.displayClientMessage(Component.translatable("message.blockflight.radio_linked"), true);
+				*///?}
+				level().playSound(null, getX(), getY(), getZ(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.NEUTRAL, 0.6F, 1.6F);
+			}
+			return InteractionResult.SUCCESS;
+		}
+		if (held.isEmpty() && player.isShiftKeyDown() && !isPiloted()) {
+			if (!level().isClientSide()) {
+				if (!canBeFlownBy(player)) {
+					//? if >=26.1 {
+					player.sendOverlayMessage(Component.translatable("message.blockflight.not_your_drone"));
+					//?} else {
+					/*player.displayClientMessage(Component.translatable("message.blockflight.not_your_drone"), true);
+					*///?}
+					return InteractionResult.FAIL;
+				}
+				pickUp(player);
+			}
+			return InteractionResult.SUCCESS;
+		}
+		return InteractionResult.PASS;
+	}
+
+	private void pickUp(Player player) {
+		if (!player.getAbilities().instabuild || !player.getInventory().contains(new ItemStack(ModItems.DRONE))) {
+			ItemStack stack = new ItemStack(ModItems.DRONE);
+			if (!player.getInventory().add(stack) && level() instanceof ServerLevel serverLevel) {
+				spawnAtLocation(serverLevel, stack);
+			}
+		}
+		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 1.2F);
+		discard();
+	}
+
+	@Override
+	public boolean isPickable() {
+		return !isRemoved();
+	}
+
+	@Override
+	public boolean canBeCollidedWith(@Nullable Entity other) {
+		return false;
+	}
+
+	@Override
+	public boolean hurtClient(DamageSource source) {
+		return !isInvulnerableToBase(source);
+	}
+
+	@Override
+	public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
+		if (isInvulnerableToBase(source) || isRemoved()) {
+			return false;
+		}
+		boolean byPlayer = source.getEntity() instanceof Player;
+		if (!byPlayer && !source.is(DamageTypeTags.IS_EXPLOSION) && !source.is(DamageTypeTags.IS_PROJECTILE)) {
+			return false;
+		}
+		if (isPiloted() && byPlayer && source.getEntity().getUUID().equals(pilot)) {
+			return false;
+		}
+		if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
+			spawnAtLocation(level, new ItemStack(ModItems.DRONE));
+		}
+		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.6F, 1.4F);
+		discard();
+		return true;
+	}
+
+	@Override
+	public @Nullable ItemStack getPickResult() {
+		return new ItemStack(ModItems.DRONE);
+	}
+
+	@Override
+	public boolean shouldRenderAtSqrDistance(double distance) {
+		return distance < 160 * 160;
+	}
+
+	@Override
+	protected double getDefaultGravity() {
+		return 0;
+	}
+
+	@Override
+	protected Entity.MovementEmission getMovementEmission() {
+		return Entity.MovementEmission.NONE;
+	}
+
+	// ------------------------------------------------------------------ persistence
+
+	@Override
+	protected void addAdditionalSaveData(ValueOutput output) {
+		output.storeNullable("owner", UUIDUtil.CODEC, owner);
+		Quaternionfc q = getEntityData().get(DATA_ROTATION);
+		output.store("rotation", net.minecraft.util.ExtraCodecs.QUATERNIONF, new Quaternionf(q));
+	}
+
+	@Override
+	protected void readAdditionalSaveData(ValueInput input) {
+		owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
+		input.read("rotation", net.minecraft.util.ExtraCodecs.QUATERNIONF).ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
+	}
+
+	/** All drones in a level owned by the player, for quick deploy. */
+	public static List<DroneEntity> ownedBy(ServerLevel level, UUID player) {
+		List<DroneEntity> out = new java.util.ArrayList<>();
+		level.getEntities(net.blockflight.registry.ModEntities.DRONE, d -> player.equals(d.owner), out);
+		return out;
+	}
+
+	public static boolean isPilotedBy(DroneEntity drone, ServerPlayer player) {
+		return player.getUUID().equals(drone.pilot);
+	}
+}
