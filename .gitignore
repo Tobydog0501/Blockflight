@@ -8,6 +8,7 @@ remappedSrc/
 
 # fabric / minecraft dev runs
 run/
+logs/
 
 # eclipse
 *.launch
