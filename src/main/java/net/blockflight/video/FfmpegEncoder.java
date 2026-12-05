@@ -10,23 +10,26 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Pipes raw RGBA frames into an ffmpeg process, which encodes them live (H.264 .mp4 by default; see
- * {@link HwEncoder} for the hardware encoders). ffmpeg runs at below-normal priority so it yields to the game.
- * If the game dies, ffmpeg sees the end of its input and still finishes the file.
+ * Pipes raw frames (RGBA, or NV12 already converted on the GPU) into an ffmpeg process, which encodes them live
+ * (H.264 .mp4 by default; see {@link HwEncoder} for the hardware encoders). ffmpeg runs at below-normal priority so
+ * it yields to the game. If the game dies, ffmpeg sees the end of its input and still finishes the file.
  */
 public final class FfmpegEncoder extends VideoEncoder<byte[]> {
 	/** Software (libx264) output options, used when there is no working hardware encoder. */
 	public static final String DEFAULT_ARGS = "-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -movflags +faststart";
+	/** How {@link PixelFormat#NV12} input is encoded; also tagged on the output so players show the right colors. */
+	private static final List<String> NV12_COLOR = List.of(
+		"-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709");
 
 	private final Process process;
 	private final OutputStream stdin;
 	private final long finishTimeoutMs;
 
-	public FfmpegEncoder(String ffmpeg, String args, int width, int height, int fps, Path file, Path log, long finishTimeoutMs,
-		Consumer<byte[]> recycle) throws IOException {
+	public FfmpegEncoder(String ffmpeg, String args, int width, int height, int fps, PixelFormat input, Path file, Path log,
+		long finishTimeoutMs, Consumer<byte[]> recycle) throws IOException {
 		super(width, height, fps, file, recycle, 4, null);
 		this.finishTimeoutMs = finishTimeoutMs;
-		ProcessBuilder pb = new ProcessBuilder(command(ffmpeg, args, width, height, fps, file));
+		ProcessBuilder pb = new ProcessBuilder(command(ffmpeg, args, width, height, fps, input, file));
 		pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
 		pb.redirectError(ProcessBuilder.Redirect.to(log.toFile()));
 		this.process = pb.start();
@@ -35,7 +38,7 @@ public final class FfmpegEncoder extends VideoEncoder<byte[]> {
 		start();
 	}
 
-	public static List<String> command(String ffmpeg, String args, int width, int height, int fps, Path file) {
+	public static List<String> command(String ffmpeg, String args, int width, int height, int fps, PixelFormat input, Path file) {
 		List<String> cmd = new ArrayList<>();
 		cmd.add(ffmpeg);
 		cmd.add("-hide_banner");
@@ -43,13 +46,16 @@ public final class FfmpegEncoder extends VideoEncoder<byte[]> {
 		cmd.add("-f");
 		cmd.add("rawvideo");
 		cmd.add("-pix_fmt");
-		cmd.add("rgba");
+		cmd.add(input.ffmpegName);
 		cmd.add("-video_size");
 		cmd.add(width + "x" + height);
 		cmd.add("-framerate");
 		cmd.add(Integer.toString(fps));
+		if (input == PixelFormat.NV12) cmd.addAll(NV12_COLOR);
 		cmd.add("-i");
 		cmd.add("-");
+		// Before the user's options, so theirs win.
+		if (input == PixelFormat.NV12) cmd.addAll(NV12_COLOR);
 		cmd.addAll(splitArgs(args == null || args.isBlank() ? DEFAULT_ARGS : args));
 		cmd.add(file.toAbsolutePath().toString());
 		return cmd;
@@ -85,23 +91,23 @@ public final class FfmpegEncoder extends VideoEncoder<byte[]> {
 	}
 
 	@Override
-	protected byte[] prepare(byte[] rgba) {
-		return rgba;
+	protected byte[] prepare(byte[] frame) {
+		return frame;
 	}
 
 	@Override
-	protected void write(byte[] rgba, int slots) throws IOException {
+	protected void write(byte[] frame, int slots) throws IOException {
 		if (!process.isAlive()) {
 			throw new IOException("ffmpeg exited with code " + process.exitValue());
 		}
 		for (int i = 0; i < slots; i++) {
-			stdin.write(rgba);
+			stdin.write(frame);
 		}
 	}
 
 	@Override
-	protected void release(byte[] rgba) {
-		recycle.accept(rgba);
+	protected void release(byte[] frame) {
+		recycle.accept(frame);
 	}
 
 	@Override

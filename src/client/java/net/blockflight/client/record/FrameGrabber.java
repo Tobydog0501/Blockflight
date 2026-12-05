@@ -2,6 +2,8 @@ package net.blockflight.client.record;
 
 //? if <26.1 {
 /*import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.DepthTestFunction;
 *///?}
 import com.mojang.blaze3d.pipeline.RenderTarget;
 //? if <26.1 {
@@ -10,6 +12,10 @@ import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderPass;
 *///?}
 import com.mojang.blaze3d.systems.RenderSystem;
+//? if <26.1 {
+/*import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+*///?}
 //? if >=26.1 {
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -17,6 +23,9 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -38,23 +47,34 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import net.blockflight.Blockflight;
+import net.blockflight.video.PixelFormat;
+//? if >=26.1 {
+import net.minecraft.client.renderer.BindGroupLayouts;
+//?}
 import net.minecraft.client.renderer.RenderPipelines;
 
 /**
- * Copies frames from the GPU without stalling: each frame is scaled into our own RGBA8 texture (the same
- * blit vanilla uses for Tracy frame capture), then copied into one of a few read-back buffers. The copy
- * finishes a frame or two later, when {@code RenderSystem.executePendingTasks()} runs our callback; the
- * callback maps the buffer and a worker thread reads the pixels out, so the render thread never touches them.
- * The mapping stays open until the worker is done and is closed again on the render thread ({@link #pump}).
+ * Copies frames from the GPU without stalling: each frame is drawn scaled into our own textures, then copied into
+ * one of a few read-back buffers. The copy finishes a frame or two later, when {@code RenderSystem.executePendingTasks()}
+ * runs our callback; the callback maps the buffer and a worker thread reads the pixels out, so the render thread never
+ * touches them. The mapping stays open until the worker is done and is closed again on the render thread ({@link #pump}).
+ *
+ * <p>{@link PixelFormat#NV12} frames are converted by a shader (dvr_nv12.fsh) into a Y and a UV texture, already
+ * top-down: 1.5 bytes per pixel instead of 4 to read back and pipe to the encoder, and nothing left for the CPU to
+ * convert. {@link PixelFormat#RGBA} frames use vanilla's Tracy blit and come out bottom row first.
  *
  * <p>All GPU API calls of the recorder live here (this is the only class that differs between game versions).
  * Render thread only, except where noted.
  */
 final class FrameGrabber {
+	/** One texture we draw the frame into and copy out at {@code offset} in the read-back buffer. */
+	private record Plane(GpuTexture texture, GpuTextureView view, RenderPipeline pipeline, long offset) {
+	}
+
 	private final int width;
 	private final int height;
-	private final GpuTexture texture;
-	private final GpuTextureView view;
+	private final PixelFormat format;
+	private final Plane[] planes;
 	private final GpuBuffer[] buffers;
 	private final boolean[] busy;
 	//? if >=26.1 {
@@ -74,17 +94,35 @@ final class FrameGrabber {
 	private boolean closing;
 	private boolean destroyed;
 
-	FrameGrabber(int width, int height, int slots) {
+	/**
+	 * @throws RuntimeException if the GPU objects can't be made, e.g. the NV12 shader doesn't compile on this driver
+	 *     (nothing is left allocated then)
+	 */
+	FrameGrabber(int width, int height, int slots, PixelFormat format) {
+		if (format == PixelFormat.NV12 && ((width | height) & 1) != 0) {
+			throw new IllegalArgumentException("NV12 needs an even size, got " + width + "x" + height);
+		}
 		this.width = width;
 		this.height = height;
+		this.format = format;
 		GpuDevice device = RenderSystem.getDevice();
-		//? if >=26.1 {
-		texture = device.createTexture("FPV recorder", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_SRC, GpuFormat.RGBA8_UNORM,
-		//?} else {
-		/*texture = device.createTexture("FPV recorder", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_SRC, TextureFormat.RGBA8,
-		*///?}
-			width, height, 1, 1);
-		view = device.createTextureView(texture);
+		if (format == PixelFormat.NV12) {
+			// Before allocating anything: these throw if the shader doesn't work here.
+			Nv12.check(Nv12.LUMA);
+			Nv12.check(Nv12.CHROMA);
+			Plane luma = plane(device, "FPV recorder Y", width, height, true, Nv12.LUMA, 0);
+			Plane chroma;
+			try {
+				chroma = plane(device, "FPV recorder UV", width, height / 2, true, Nv12.CHROMA, (long) width * height);
+			} catch (RuntimeException e) {
+				luma.view.close();
+				luma.texture.close();
+				throw e;
+			}
+			planes = new Plane[] {luma, chroma};
+		} else {
+			planes = new Plane[] {plane(device, "FPV recorder", width, height, false, RenderPipelines.TRACY_BLIT, 0)};
+		}
 		buffers = new GpuBuffer[slots];
 		busy = new boolean[slots];
 		//? if >=26.1 {
@@ -92,11 +130,12 @@ final class FrameGrabber {
 		//?} else {
 		/*mapped = new GpuBuffer.MappedView[slots];
 		*///?}
+		long size = format.frameBytes(width, height);
 		for (int i = 0; i < slots; i++) {
 			int n = i;
 			// CLIENT_STORAGE: the CPU reads these, so the driver should keep them in (cached) system memory.
 			buffers[i] = device.createBuffer(() -> "FPV recorder readback " + n,
-				GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, (long) width * height * 4);
+				GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, size);
 		}
 		worker = Executors.newSingleThreadExecutor(r -> {
 			Thread t = new Thread(r, "FPV recorder readback");
@@ -105,9 +144,20 @@ final class FrameGrabber {
 		});
 	}
 
+	private static Plane plane(GpuDevice device, String label, int w, int h, boolean oneByte, RenderPipeline pipeline, long offset) {
+		int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_SRC;
+		//? if >=26.1 {
+		GpuTexture texture = device.createTexture(label, usage, oneByte ? GpuFormat.R8_UNORM : GpuFormat.RGBA8_UNORM, w, h, 1, 1);
+		//?} else {
+		/*GpuTexture texture = device.createTexture(label, usage, oneByte ? TextureFormat.RED8 : TextureFormat.RGBA8, w, h, 1, 1);
+		*///?}
+		return new Plane(texture, device.createTextureView(texture), pipeline, offset);
+	}
+
 	/**
-	 * Starts copying the current contents of {@code source}. {@code onReady} later receives the pixels on the
-	 * worker thread, in grab order: RGBA, bottom row first, {@code width * height * 4} bytes, valid only during the call.
+	 * Starts copying the current contents of {@code source}. {@code onReady} later receives the frame on the worker
+	 * thread, in grab order, valid only during the call: {@link PixelFormat#frameBytes} bytes, NV12 top row first,
+	 * RGBA bottom row first.
 	 *
 	 * @return false if every read-back buffer is still busy (the frame is skipped)
 	 */
@@ -135,25 +185,38 @@ final class FrameGrabber {
 		if (slot < 0) return false;
 
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-		//? if >=26.1 {
-		try (RenderPass pass = encoder.createRenderPass(() -> "FPV recorder blit", view, Optional.empty())) {
-			RenderSystem.bindDefaultUniforms(pass);
-			pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT));
-			pass.setUniform("InSampler", src, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-			pass.draw(3, 1, 0, 0);
-		//?} else {
-		/*try (RenderPass pass = encoder.createRenderPass(() -> "FPV recorder blit", view, OptionalInt.empty())) {
-			pass.setPipeline(RenderPipelines.TRACY_BLIT);
-			pass.bindTexture("InSampler", src, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-			pass.draw(0, 3);
-		*///?}
+		for (Plane p : planes) {
+			draw(encoder, p, src);
 		}
 		int s = slot;
 		busy[s] = true;
 		inFlight++;
 		grabbed++;
-		encoder.copyTextureToBuffer(texture, buffers[s], 0L, () -> copied(s, onReady), 0);
+		for (int i = 0; i < planes.length; i++) {
+			// The GPU runs the copies in order, so the last one's fence covers them all.
+			Runnable done = i == planes.length - 1 ? () -> copied(s, onReady) : () -> {
+			};
+			encoder.copyTextureToBuffer(planes[i].texture, buffers[s], planes[i].offset, done, 0);
+		}
 		return true;
+	}
+
+	/** Draws {@code src} scaled over the whole plane with the plane's pipeline. */
+	private static void draw(CommandEncoder encoder, Plane plane, GpuTextureView src) {
+		//? if >=26.1 {
+		try (RenderPass pass = encoder.createRenderPass(() -> "FPV recorder blit", plane.view, Optional.empty())) {
+			RenderSystem.bindDefaultUniforms(pass);
+			pass.setPipeline(RenderSystem.getCompiledPipeline(plane.pipeline));
+			pass.setUniform("InSampler", src, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+			pass.draw(3, 1, 0, 0);
+		}
+		//?} else {
+		/*try (RenderPass pass = encoder.createRenderPass(() -> "FPV recorder blit", plane.view, OptionalInt.empty())) {
+			pass.setPipeline(plane.pipeline);
+			pass.bindTexture("InSampler", src, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+			pass.draw(0, 3);
+		}
+		*///?}
 	}
 
 	/** Fence callback (render thread): the GPU copy has landed; map it and let the worker read it. */
@@ -242,6 +305,10 @@ final class FrameGrabber {
 		return height;
 	}
 
+	PixelFormat format() {
+		return format;
+	}
+
 	/** Stops grabbing; GPU objects are freed (by {@link #pump}) once the copies still in flight are done. */
 	void close() {
 		closing = true;
@@ -276,8 +343,50 @@ final class FrameGrabber {
 				mapped[i] = null;
 			}
 		}
-		view.close();
-		texture.close();
+		for (Plane p : planes) {
+			p.view.close();
+			p.texture.close();
+		}
 		for (GpuBuffer b : buffers) b.close();
+	}
+
+	/** The two passes of the GPU NV12 conversion (built once; compiled on first use, again after resource reloads). */
+	private static final class Nv12 {
+		static final RenderPipeline LUMA = pipeline("dvr_nv12_luma", false);
+		static final RenderPipeline CHROMA = pipeline("dvr_nv12_chroma", true);
+
+		private static RenderPipeline pipeline(String name, boolean chroma) {
+			//? if >=26.1 {
+			RenderPipeline.Builder b = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+				.withLocation(Blockflight.id("pipeline/" + name))
+				.withVertexShader("core/screenquad")
+				.withFragmentShader(Blockflight.id("core/dvr_nv12"))
+				.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+				.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+				.withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.R8_UNORM, ColorTargetState.WRITE_ALL));
+			//?} else {
+			/*RenderPipeline.Builder b = RenderPipeline.builder()
+				.withLocation(Blockflight.id("pipeline/" + name))
+				.withVertexShader("core/screenquad")
+				.withFragmentShader(Blockflight.id("core/dvr_nv12_legacy"))
+				.withSampler("InSampler")
+				.withDepthWrite(false)
+				.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+				.withVertexFormat(DefaultVertexFormat.EMPTY, VertexFormat.Mode.TRIANGLES);
+			*///?}
+			if (chroma) b.withShaderDefine("CHROMA");
+			return b.build();
+		}
+
+		/** Compiles the pipeline now if needed; throws if this driver can't. */
+		static void check(RenderPipeline pipeline) {
+			//? if >=26.1 {
+			RenderSystem.getCompiledPipeline(pipeline);
+			//?} else {
+			/*if (!RenderSystem.getDevice().precompilePipeline(pipeline).isValid()) {
+				throw new IllegalStateException("shader " + pipeline.getLocation() + " did not compile");
+			}
+			*///?}
+		}
 	}
 }

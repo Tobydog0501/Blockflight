@@ -38,6 +38,8 @@
   "message.blockflight.quick_deploy_disabled": "Quick deploy is disabled here (creative only by default).",
   "message.blockflight.pilot_down": "Pilot down! Drone disarmed.",
   "message.blockflight.drone_lost": "Drone lost.",
+  "message.blockflight.shot_down": "Shot down!",
+  "message.blockflight.drone_destroyed": "Drone destroyed.",
   "message.blockflight.freecam_fallback": "This server doesn't have Blockflight - flying in Freecam mode.",
   "message.blockflight.freecam_disabled": "Freecam is disabled on this server.",
   "message.blockflight.detonated": "Payload detonated."

@@ -90,6 +90,10 @@ Choose the drone type at the top of the Blockflight menu (**K**), or under *Came
 - Both types use the same physics, rates, OSD, arming and range model. The range limit still applies in freecam,
   because the client only has chunks loaded around you.
 - A [kamikaze drone](#kamikaze-drone) always flies as the real entity, even if Freecam is selected.
+- A drone entity can be **shot down**, also mid-air while someone flies it: arrows, crossbow bolts, tridents, snowballs
+  and other thrown things, and other mods' bullets (any projectile entity, e.g. TaCZ guns). Explosions and a player's
+  hit destroy it too. It drops as an item, and the pilot gets *Shot down!* and is back in their body. You can't hit
+  the drone you're flying yourself.
 
 ## Kamikaze drone
 
@@ -113,8 +117,9 @@ like any drone entity: the radio links to it, and **H** puts the goggles on.
     Landing, backing or sliding into something, and glancing scrapes don't set it off;
   - you press **Detonate** (radio button, or **U**).
 - Taking the goggles off makes the payload safe. A kamikaze drone nobody is flying never explodes by itself.
-- The blast is creeper-sized and breaks blocks. Kills count as the pilot's. Servers can change both (see
-  [Configuration files](#configuration-files)).
+- The blast is as strong as a charged creeper's (power 6: it hurts mobs and players up to 12 blocks away) and breaks
+  blocks. Kills count as the pilot's. Servers can change both (see [Configuration files](#configuration-files)).
+- A kamikaze drone can be shot down before it gets there; that destroys it without setting off the payload.
 - Quick deploy (**B**) always uses a regular drone.
 
 ## OSD
@@ -173,8 +178,10 @@ start recording automatically while the quad is armed (it stops 2 seconds after 
     `recording.ffmpegPath` in `config/blockflight/client.json`.
   - **GPU encoder** (on by default): MP4 uses the graphics card's H.264 encoder (NVIDIA NVENC, AMD AMF, Intel
     QuickSync or Apple VideoToolbox) when ffmpeg supports it, checked with a short test encode at startup. It needs
-    almost no CPU, so the game keeps its frame rate. Without one, the mod falls back to libx264, which runs on the
-    CPU at lower priority. *K → Recording (DVR)* shows which encoder will be used. `recording.ffmpegArgs` overrides
+    almost no CPU, so the game keeps its frame rate. Frames are converted to the encoder's format (NV12, BT.709) on
+    the graphics card before they leave it, so the mod reads back and pipes 1.5 bytes per pixel instead of 4 and
+    ffmpeg has nothing to convert. Without a hardware encoder, the mod falls back to libx264, which runs on the CPU at
+    lower priority. *K → Recording (DVR)* shows which encoder will be used. `recording.ffmpegArgs` overrides
     the encoder options entirely, e.g. `-c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p`.
   - *MOV* is built in (Motion-JPEG). It needs nothing installed and plays in VLC, QuickTime and editors, but the
     files are big: roughly 1–2 GB per minute at 1080p60. Convert them with ffmpeg if you need them smaller.
@@ -229,8 +236,9 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
   - `maxRangeBlocks`
   - `allowFlyingOthersDrones`
   - `allowFreecam`
-  - `kamikazeExplosionPower`: blast strength of a kamikaze payload (default `3.0`, like a creeper; TNT is `4.0`;
-    `0` = no blast)
+  - `kamikazeExplosionPower`: blast strength of a kamikaze payload (default `6.0`, like a charged creeper; a creeper
+    is `3.0`, TNT `4.0`; `0` = no blast; at most `10.0`). Entities are hurt up to twice this many blocks away. Files
+    from before 0.3.2 that still have the old default `3.0` are moved to `6.0`.
   - `kamikazeBreaksBlocks`: whether that blast breaks blocks (default `true`)
 
 Versions 0.1.x used the id `fpvmod`. On first launch, `config/fpvmod/` and `config/fpvmod-server.json` are moved to
@@ -292,7 +300,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.1 && git push origin v0.3.1`.
+  2. Tag the commit: `git tag v0.3.2 && git push origin v0.3.2`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 

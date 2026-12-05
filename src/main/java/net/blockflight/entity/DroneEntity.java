@@ -9,6 +9,7 @@ import net.blockflight.physics.DroneState;
 import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.registry.ModItems;
+import net.blockflight.server.PilotSessions;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -29,6 +30,7 @@ import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LinearInterpolationHandler;
 //?}
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -49,10 +51,15 @@ import org.jspecify.annotations.Nullable;
  * tumbles and settles).
  */
 public class DroneEntity extends Entity {
-	public static final float WIDTH = 0.3F;
-	public static final float HEIGHT = 0.12F;
-	/** Entity position is the bottom of the box; physics position is its center. */
-	public static final double CENTER_OFFSET = HEIGHT / 2.0;
+	/**
+	 * Hitbox for being hit, picked and shot at (blocks don't use it: they collide with the profile's physics box).
+	 * A bit larger than the quad itself so arrows and bullets can bring it down; it reaches above the frame, where the
+	 * props and camera are.
+	 */
+	public static final float WIDTH = 0.5F;
+	public static final float HEIGHT = 0.25F;
+	/** The entity position is the bottom of the frame; the physics position is its center, this far above. */
+	public static final double CENTER_OFFSET = 0.06;
 
 	private static final EntityDataAccessor<Quaternionfc> DATA_ROTATION = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.QUATERNION);
 	private static final EntityDataAccessor<Float> DATA_MOTOR = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
@@ -326,22 +333,33 @@ public class DroneEntity extends Entity {
 		return !isInvulnerableToBase(source);
 	}
 
+	/**
+	 * Destroyed (dropped as an item) by a player's hit, an explosion, or anything shot or thrown at it: arrows, tridents,
+	 * snowballs, and other mods' bullets (e.g. TaCZ), whatever damage type they use, as long as they are projectiles.
+	 * A piloted drone is shot down mid-air the same way; the pilot is told and returns to their body. The pilot can't
+	 * hit their own drone.
+	 */
 	@Override
 	public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
 		if (isInvulnerableToBase(source) || isRemoved()) {
 			return false;
 		}
-		boolean byPlayer = source.getEntity() instanceof Player;
-		if (!byPlayer && !source.is(DamageTypeTags.IS_EXPLOSION) && !source.is(DamageTypeTags.IS_PROJECTILE)) {
+		Entity attacker = source.getEntity();
+		boolean byPlayer = attacker instanceof Player;
+		boolean shot = source.is(DamageTypeTags.IS_PROJECTILE) || source.getDirectEntity() instanceof Projectile;
+		if (!byPlayer && !shot && !source.is(DamageTypeTags.IS_EXPLOSION)) {
 			return false;
 		}
-		if (isPiloted() && byPlayer && source.getEntity().getUUID().equals(pilot)) {
+		if (pilot != null && attacker != null && attacker.getUUID().equals(pilot)) {
 			return false;
 		}
-		if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
+		if (pilot != null) {
+			PilotSessions.droneDestroyed(level, this, pilot, shot);
+		}
+		if (!(attacker instanceof Player p && p.getAbilities().instabuild)) {
 			spawnAtLocation(level, new ItemStack(droneItem()));
 		}
-		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.6F, 1.4F);
+		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.8F, 1.4F);
 		discard();
 		return true;
 	}

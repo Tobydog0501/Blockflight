@@ -138,6 +138,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ctx.waitTicks(3);
 			DroneState s = ctx.computeOnClient(mc -> FpvSession.get().state());
 			assertTrue(!s.armed, "reset must disarm");
+			ctx.waitTicks(10);
+			recordingNv12(ctx);
 
 			ctx.setScreen(() -> new FpvMenuScreen(null));
 			ctx.waitTicks(3);
@@ -166,6 +168,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			osdEditor(ctx);
 			switchModes(ctx);
 			kamikaze(ctx, world);
+			shootDown(ctx, world);
 			survival(ctx, world);
 		}
 
@@ -264,6 +267,143 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			return p != null && !p.equals(before);
 		}, 400);
 		return ctx.computeOnClient(mc -> Recorder.get().lastSaved());
+	}
+
+	/**
+	 * MP4 path with frames converted to NV12 on the GPU. A stand-in "ffmpeg" (a shell script) answers the version
+	 * probe and saves the piped frames, which are decoded here and compared with a screenshot of the same (still) view:
+	 * catches a flipped picture, swapped U/V or a wrong color matrix. Needs a POSIX shell.
+	 */
+	private void recordingNv12(ClientGameTestContext ctx) {
+		if (java.io.File.separatorChar != '/') {
+			System.out.println("[blockflight-test] skipping the NV12 recording check (no /bin/sh)");
+			return;
+		}
+		java.nio.file.Path script = ctx.computeOnClient(mc -> mc.gameDirectory.toPath().resolve("fake-ffmpeg.sh"));
+		try {
+			java.nio.file.Files.writeString(script, String.join("\n",
+				"#!/bin/sh",
+				"for a in \"$@\"; do last=\"$a\"; done",
+				"case \"$*\" in",
+				"  *-version*) echo 'ffmpeg version 0.0-blockflight-test'; exit 0 ;;",
+				"  *-encoders*) exit 0 ;;",
+				"esac",
+				"printf '%s\\n' \"$@\" > \"$last.args\"",
+				"exec cat > \"$last\"",
+				""));
+			java.nio.file.Files.setPosixFilePermissions(script, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+		} catch (java.io.IOException e) {
+			throw new AssertionError(e);
+		}
+		ctx.runOnClient(mc -> {
+			ClientConfig.Recording r = ClientConfig.get().recording;
+			r.format = ClientConfig.Recording.Format.MP4_FFMPEG;
+			r.ffmpegPath = script.toString();
+			r.resolution = ClientConfig.Recording.Resolution.P720;
+			r.fps = 30;
+			r.recordOsd = true; // like the screenshot
+			r.autoRecordWhenArmed = false;
+		});
+		java.nio.file.Path before = ctx.computeOnClient(mc -> Recorder.get().lastSaved());
+		ctx.getInput().pressKey(Bindings.key(Action.RECORD));
+		ctx.waitFor(mc -> Recorder.get().isRecording(), 200);
+		ctx.waitTicks(20);
+		java.nio.file.Path reference = ctx.takeScreenshot("12-nv12-reference");
+		ctx.waitTicks(20);
+		ctx.getInput().pressKey(Bindings.key(Action.RECORD));
+		ctx.waitFor(mc -> {
+			java.nio.file.Path p = Recorder.get().lastSaved();
+			return p != null && !p.equals(before);
+		}, 400);
+		java.nio.file.Path file = ctx.computeOnClient(mc -> Recorder.get().lastSaved());
+		ctx.runOnClient(mc -> {
+			ClientConfig.Recording r = ClientConfig.get().recording;
+			r.format = ClientConfig.Recording.Format.AUTO;
+			r.ffmpegPath = "";
+			r.recordOsd = false;
+		});
+		try {
+			java.util.List<String> args = java.nio.file.Files.readAllLines(java.nio.file.Path.of(file + ".args"));
+			System.out.println("[blockflight-test] ffmpeg args: " + String.join(" ", args));
+			assertTrue(args.get(args.indexOf("-pix_fmt") + 1).equals("nv12"), "ffmpeg should get NV12: " + args);
+			assertTrue(args.contains("bt709"), "NV12 input should be tagged BT.709: " + args);
+			String[] size = args.get(args.indexOf("-video_size") + 1).split("x");
+			int w = Integer.parseInt(size[0]);
+			int h = Integer.parseInt(size[1]);
+			assertTrue(h == 720 && w % 8 == 0, "unexpected video size " + w + "x" + h);
+			byte[] raw = java.nio.file.Files.readAllBytes(file);
+			int frameBytes = w * h * 3 / 2;
+			int frames = raw.length / frameBytes;
+			System.out.println("[blockflight-test] NV12 stream: " + raw.length + " bytes = " + frames + " frames of " + w + "x" + h);
+			assertTrue(raw.length % frameBytes == 0 && frames >= 20, "expected whole NV12 frames, got " + raw.length + " bytes");
+
+			java.awt.image.BufferedImage frame = decodeNv12(raw, (frames / 2) * frameBytes, w, h);
+			java.nio.file.Path out = reference.resolveSibling("12b-dvr-nv12-frame.png");
+			javax.imageio.ImageIO.write(frame, "png", out.toFile());
+			java.awt.image.BufferedImage ref = javax.imageio.ImageIO.read(reference.toFile());
+			double diff = meanBlockDifference(frame, ref, false);
+			double flipped = meanBlockDifference(frame, ref, true);
+			System.out.printf(java.util.Locale.ROOT, "[blockflight-test] NV12 frame vs screenshot: %.1f (upside down: %.1f)%n", diff, flipped);
+			assertTrue(diff < 12, "the recorded frame should look like the screenshot, mean difference " + diff);
+			assertTrue(flipped > diff * 2, "the frame should be the right way up");
+		} catch (java.io.IOException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	/** NV12, BT.709 limited range -> RGB. */
+	private static java.awt.image.BufferedImage decodeNv12(byte[] b, int offset, int w, int h) {
+		java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+		int uv = offset + w * h;
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) {
+				double luma = ((b[offset + y * w + x] & 0xFF) - 16) / 219.0;
+				int c = uv + (y / 2) * w + (x & ~1);
+				double cb = ((b[c] & 0xFF) - 128) / 224.0;
+				double cr = ((b[c + 1] & 0xFF) - 128) / 224.0;
+				int r = clamp255(luma + 1.5748 * cr);
+				int g = clamp255(luma - 0.18732 * cb - 0.46812 * cr);
+				int bl = clamp255(luma + 1.8556 * cb);
+				img.setRGB(x, y, (r << 16) | (g << 8) | bl);
+			}
+		}
+		return img;
+	}
+
+	private static int clamp255(double v) {
+		return (int) Math.round(Math.max(0, Math.min(1, v)) * 255);
+	}
+
+	/** Mean absolute difference (0..255) of the two pictures' 16x9 block averages, optionally with b upside down. */
+	private static double meanBlockDifference(java.awt.image.BufferedImage a, java.awt.image.BufferedImage b, boolean flipB) {
+		double[] ma = blockMeans(a, false);
+		double[] mb = blockMeans(b, flipB);
+		double sum = 0;
+		for (int i = 0; i < ma.length; i++) sum += Math.abs(ma[i] - mb[i]);
+		return sum / ma.length;
+	}
+
+	private static double[] blockMeans(java.awt.image.BufferedImage img, boolean flip) {
+		int bw = 16;
+		int bh = 9;
+		double[] out = new double[bw * bh * 3];
+		int[] count = new int[bw * bh];
+		for (int y = 0; y < img.getHeight(); y++) {
+			int by = Math.min(bh - 1, (flip ? img.getHeight() - 1 - y : y) * bh / img.getHeight());
+			for (int x = 0; x < img.getWidth(); x++) {
+				int bx = Math.min(bw - 1, x * bw / img.getWidth());
+				int rgb = img.getRGB(x, y);
+				int i = by * bw + bx;
+				out[i * 3] += (rgb >> 16) & 0xFF;
+				out[i * 3 + 1] += (rgb >> 8) & 0xFF;
+				out[i * 3 + 2] += rgb & 0xFF;
+				count[i]++;
+			}
+		}
+		for (int i = 0; i < count.length; i++) {
+			for (int c = 0; c < 3; c++) out[i * 3 + c] /= Math.max(1, count[i]);
+		}
+		return out;
 	}
 
 	/** Parses the .mov index (just enough to find the samples) and saves the middle frame. */
@@ -520,6 +660,47 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.takeScreenshot("23-kamikaze-crater");
 
 		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY);
+	}
+
+	/**
+	 * An arrow shot at a piloted drone hovering in mid-air destroys it and sends the pilot back to their body. The drone
+	 * is pinned in place from the client every tick (as if hovering) so the arrow can be aimed at it.
+	 */
+	private void shootDown(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		ctx.waitTicks(5);
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		net.minecraft.world.phys.Vec3 hover = ctx.computeOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			return new net.minecraft.world.phys.Vec3(st.pos.x, st.pos.y + 3, st.pos.z);
+		});
+		Runnable pin = () -> ctx.runOnClient(mc -> {
+			if (FpvSession.get().active()) FpvSession.get().state().resetAt(hover.x, hover.y, hover.z, 0);
+		});
+		for (int i = 0; i < 10; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		net.minecraft.world.phys.Vec3 seen = world.getServer().computeOnServer(srv -> {
+			var d = srv.overworld().getEntity(id);
+			return d == null ? null : d.position();
+		});
+		assertTrue(seen != null && Math.abs(seen.y + net.blockflight.entity.DroneEntity.CENTER_OFFSET - hover.y) < 0.2,
+			"the server should see the drone hovering at " + hover + ", saw " + seen);
+		ctx.takeScreenshot("24-before-shot");
+		// From 4 blocks west, level with the frame, at 3 blocks/tick.
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "summon minecraft:arrow %.3f %.3f %.3f {Motion:[3.0d,0.0d,0.0d]}",
+			hover.x - 4, hover.y + 0.05, hover.z));
+		for (int i = 0; i < 20 && ctx.computeOnClient(mc -> FpvSession.get().active()); i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "the pilot should be back in their body after the drone was shot down");
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "a drone hit by an arrow must be destroyed");
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("25-shot-down");
 	}
 
 	private static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {

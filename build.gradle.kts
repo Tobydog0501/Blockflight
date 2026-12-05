@@ -4,7 +4,7 @@ plugins {
 	id("dev.kikugie.loom-back-compat")
 }
 
-// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.3.1+26.3.jar
+// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.3.2+26.3.jar
 version = "${sc.properties["mod.version"]}+${sc.current.version}"
 base.archivesName = sc.properties["mod.id"]
 

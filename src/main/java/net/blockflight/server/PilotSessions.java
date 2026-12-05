@@ -263,6 +263,20 @@ public final class PilotSessions {
 		end(player, "message.blockflight.detonated");
 	}
 
+	/** A piloted drone was destroyed (shot down, blown up, hit): end the session with a message and forget the link. */
+	public static void droneDestroyed(ServerLevel level, DroneEntity drone, UUID pilot, boolean shot) {
+		ServerPlayer player = level.getServer().getPlayerList().getPlayer(pilot);
+		if (player == null) {
+			return;
+		}
+		Session session = SESSIONS.get(pilot);
+		if (session == null || !session.droneUuid.equals(drone.getUUID())) {
+			return;
+		}
+		RadioItem.unlinkAll(player, drone.getUUID());
+		end(player, shot ? "message.blockflight.shot_down" : "message.blockflight.drone_destroyed");
+	}
+
 	private static void beep(ServerPlayer player) {
 		Session session = SESSIONS.get(player.getUUID());
 		Entity drone = null;

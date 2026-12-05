@@ -21,6 +21,7 @@ import net.blockflight.client.session.FpvSession;
 import net.blockflight.video.FfmpegEncoder;
 import net.blockflight.video.FfmpegLocator;
 import net.blockflight.video.MjpegMovEncoder;
+import net.blockflight.video.PixelFormat;
 import net.blockflight.video.VideoEncoder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -172,7 +173,21 @@ public final class Recorder {
 			String ext = ffmpeg != null ? "mp4" : "mov";
 			Path file = uniqueFile(dir, Util.getFilenameFormattedDateTime(), ext);
 			fps = cfg.fps;
-			frameBytes = w * h * 4;
+			// ffmpeg gets NV12 made on the GPU (3/8 of the bytes, no CPU color conversion); the built-in
+			// MJPEG encoder needs RGBA. RGBA is also the fallback if the conversion shader doesn't work here.
+			grabber = null;
+			if (ffmpeg != null) {
+				try {
+					grabber = new FrameGrabber(w, h, READBACK_SLOTS, PixelFormat.NV12);
+				} catch (RuntimeException e) {
+					Blockflight.LOGGER.warn("FPV recorder: GPU color conversion unavailable, sending RGBA to ffmpeg", e);
+				}
+			}
+			if (grabber == null) {
+				grabber = new FrameGrabber(w, h, READBACK_SLOTS, PixelFormat.RGBA);
+			}
+			PixelFormat pixels = grabber.format();
+			frameBytes = pixels.frameBytes(w, h);
 			poolMax = (int) Math.max(4, Math.min(16, FRAME_POOL_BYTES / frameBytes));
 			pool.clear();
 			pooled.set(0);
@@ -188,17 +203,17 @@ public final class Recorder {
 					args = FfmpegEncoder.DEFAULT_ARGS;
 					formatLabel = "MP4 x264";
 				}
-				encoder = new FfmpegEncoder(ffmpeg.path(), args, w, h, fps, file, dir.resolve("ffmpeg.log"), 60_000, this::recycle);
+				encoder = new FfmpegEncoder(ffmpeg.path(), args, w, h, fps, pixels, file, dir.resolve("ffmpeg.log"), 60_000, this::recycle);
 			} else {
 				MjpegMovEncoder.checkAvailable();
 				encoder = new MjpegMovEncoder(w, h, fps, file, (float) cfg.jpegQuality, MjpegMovEncoder.defaultThreads(), this::recycle);
 				formatLabel = "MOV";
 			}
-			grabber = new FrameGrabber(w, h, READBACK_SLOTS);
 		} catch (Exception | LinkageError e) {
 			Blockflight.LOGGER.warn("FPV recorder: could not start", e);
 			if (encoder != null) encoder.close(0, 5000);
 			encoder = null;
+			if (grabber != null) grabber.close();
 			grabber = null;
 			failStart(e.getMessage() == null ? e.toString() : e.getMessage());
 			return;
@@ -210,7 +225,7 @@ public final class Recorder {
 		stopFrames = 0;
 		state = State.RECORDING;
 		String info = formatLabel + " " + grabber.width() + "x" + grabber.height() + " " + fps + "fps";
-		Blockflight.LOGGER.info("FPV recorder: recording {} to {}", info, encoder.file);
+		Blockflight.LOGGER.info("FPV recorder: recording {} ({} frames) to {}", info, grabber.format().ffmpegName, encoder.file);
 		if (!FpvSession.get().active()) {
 			// In the goggles the OSD shows REC instead (an action-bar line would end up in OSD recordings).
 			//? if >=26.1 {
@@ -255,13 +270,14 @@ public final class Recorder {
 		VideoEncoder<?> enc = encoder;
 		FrameGrabber g = grabber;
 		if (enc == null || g == null) return;
-		if (!g.grab(target, data -> deliver(enc, data, slot))) {
+		PixelFormat pixels = g.format();
+		if (!g.grab(target, data -> deliver(enc, pixels, data, slot))) {
 			dropped.incrementAndGet();
 		}
 	}
 
-	/** Read-back callback (worker thread): flips the rows into a pooled buffer and hands it to the encoder. */
-	private void deliver(VideoEncoder<?> enc, ByteBuffer data, long slot) {
+	/** Read-back callback (worker thread): copies the frame into a pooled buffer (top row first) and hands it to the encoder. */
+	private void deliver(VideoEncoder<?> enc, PixelFormat pixels, ByteBuffer data, long slot) {
 		if (enc != encoder) return;
 		byte[] frame = pool.poll();
 		if (frame == null) {
@@ -272,10 +288,15 @@ public final class Recorder {
 			pooled.incrementAndGet();
 			frame = new byte[frameBytes];
 		}
-		int row = enc.width * 4;
-		int h = enc.height;
-		for (int y = 0; y < h; y++) {
-			data.get((h - 1 - y) * row, frame, y * row, row);
+		if (pixels == PixelFormat.NV12) {
+			// Already top-down (the shader flipped it).
+			data.get(0, frame, 0, frame.length);
+		} else {
+			int row = enc.width * 4;
+			int h = enc.height;
+			for (int y = 0; y < h; y++) {
+				data.get((h - 1 - y) * row, frame, y * row, row);
+			}
 		}
 		if (!enc.offer(frame, slot)) {
 			recycle(frame);
@@ -375,7 +396,10 @@ public final class Recorder {
 
 	// ------------------------------------------------------------------ helpers
 
-	/** Video size for the chosen resolution: even numbers, same aspect ratio as the window. */
+	/**
+	 * Video size for the chosen resolution, same aspect ratio as the window. The width is a multiple of 8 so rows of
+	 * the one-byte NV12 planes need no padding on read-back; the height is even (NV12 halves it).
+	 */
 	static int[] outputSize(int windowW, int windowH, ClientConfig.Recording.Resolution res) {
 		int w = Math.max(2, windowW);
 		int h = Math.max(2, windowH);
@@ -387,7 +411,7 @@ public final class Recorder {
 			h = (int) Math.round(h * 4096.0 / w);
 			w = 4096;
 		}
-		return new int[] {w & ~1, h & ~1};
+		return new int[] {Math.max(8, w & ~7), h & ~1};
 	}
 
 	private static Path uniqueFile(Path dir, String base, String ext) {

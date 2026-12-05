@@ -14,8 +14,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Each frame is tagged with the frame slot it starts at (slot = seconds * fps). A frame lasts until
  * the next frame's slot, so slots that had no frame (game FPS below the video FPS, or a dropped frame)
- * repeat the previous image. Frames are top-down RGBA, {@code width * height * 4} bytes; the buffer is
- * handed back through {@code recycle} once the encoder no longer needs it.
+ * repeat the previous image. Frames are top-down, in the {@link PixelFormat} the encoder was made for (RGBA unless
+ * it says otherwise); the buffer is handed back through {@code recycle} once the encoder no longer needs it.
  *
  * @param <T> the per-frame data after {@link #prepare} (e.g. a JPEG), written in order by one thread
  */

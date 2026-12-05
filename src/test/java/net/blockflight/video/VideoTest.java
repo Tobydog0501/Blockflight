@@ -98,12 +98,36 @@ class VideoTest {
 
 	@Test
 	void ffmpegCommandLine() {
-		List<String> cmd = FfmpegEncoder.command("/x/ffmpeg", "-c:v libx264 -metadata title=\"My flight\"", 1920, 1080, 60, Path.of("/v/out.mp4"));
+		List<String> cmd = FfmpegEncoder.command("/x/ffmpeg", "-c:v libx264 -metadata title=\"My flight\"", 1920, 1080, 60,
+			PixelFormat.RGBA, Path.of("/v/out.mp4"));
 		assertEquals("/x/ffmpeg", cmd.get(0));
 		assertTrue(cmd.containsAll(List.of("-video_size", "1920x1080", "-framerate", "60", "-pix_fmt", "rgba")));
 		assertEquals(List.of("-c:v", "libx264", "-metadata", "title=My flight", "/v/out.mp4"), cmd.subList(cmd.size() - 5, cmd.size()));
-		assertEquals(FfmpegEncoder.splitArgs(FfmpegEncoder.DEFAULT_ARGS), FfmpegEncoder.command("f", " ", 2, 2, 30, Path.of("o.mp4"))
+		assertEquals(FfmpegEncoder.splitArgs(FfmpegEncoder.DEFAULT_ARGS), FfmpegEncoder.command("f", " ", 2, 2, 30, PixelFormat.RGBA, Path.of("o.mp4"))
 			.subList(13, 13 + FfmpegEncoder.splitArgs(FfmpegEncoder.DEFAULT_ARGS).size()));
+		assertTrue(!cmd.contains("bt709"), "RGBA input is converted by ffmpeg, which picks the matrix");
+	}
+
+	@Test
+	void ffmpegCommandLineForGpuConvertedFrames() {
+		List<String> cmd = FfmpegEncoder.command("ffmpeg", HwEncoder.NVENC.args, 1920, 1080, 60, PixelFormat.NV12, Path.of("o.mp4"));
+		int input = cmd.indexOf("-i");
+		List<String> in = cmd.subList(0, input);
+		List<String> out = cmd.subList(input + 2, cmd.size());
+		assertEquals("nv12", in.get(in.indexOf("-pix_fmt") + 1));
+		// The raw frames are BT.709 limited range: say so for the input, and tag the output (before the user's args).
+		for (List<String> side : List.of(in, out)) {
+			assertTrue(String.join(" ", side).contains("-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709"), side.toString());
+		}
+		assertTrue(out.indexOf("-colorspace") < out.indexOf("-c:v"), "user args come last so they can override");
+		assertEquals(Path.of("o.mp4").toAbsolutePath().toString(), cmd.get(cmd.size() - 1));
+	}
+
+	@Test
+	void frameSizes() {
+		assertEquals(1920 * 1080 * 4, PixelFormat.RGBA.frameBytes(1920, 1080));
+		assertEquals(1920 * 1080 * 3 / 2, PixelFormat.NV12.frameBytes(1920, 1080));
+		assertEquals(8 * 2 + 8, PixelFormat.NV12.frameBytes(8, 2));
 	}
 
 	@Test
@@ -132,7 +156,7 @@ class VideoTest {
 		assertEquals(List.of("-f", "null", "-"), test.subList(test.size() - 3, test.size()));
 		assertTrue(!test.contains("-movflags"), "the null muxer has no movflags");
 		for (HwEncoder e : HwEncoder.values()) {
-			List<String> cmd = FfmpegEncoder.command("ffmpeg", e.args, 1920, 1080, 60, Path.of("o.mp4"));
+			List<String> cmd = FfmpegEncoder.command("ffmpeg", e.args, 1920, 1080, 60, PixelFormat.NV12, Path.of("o.mp4"));
 			assertTrue(cmd.containsAll(List.of("-c:v", e.codec, "-movflags", "+faststart")), e + ": " + cmd);
 		}
 	}
