@@ -9,8 +9,11 @@ import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.input.JoystickManager;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.KamikazeDroneEntity;
 import net.blockflight.entity.LevelCollider;
+import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads;
+import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.physics.Collider;
 import net.blockflight.physics.DronePhysics;
@@ -18,6 +21,7 @@ import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.FlightMode;
+import net.blockflight.physics.ImpactFuse;
 import net.blockflight.rc.Channel;
 import net.blockflight.rc.ControllerProfile;
 import net.minecraft.client.Minecraft;
@@ -25,6 +29,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Quaternionfc;
@@ -94,6 +100,13 @@ public final class FpvSession {
 	private float lastHealth = -1;
 	private @Nullable Warning refused;
 
+	// Kamikaze payload. Armed by its own switch, independent of the motors.
+	private boolean payloadArmed;
+	private boolean payloadNeedsCycle;
+	private boolean detonationSent;
+	private int detonationTicks;
+	private final Vector3d frameStart = new Vector3d();
+
 	public static FpvSession get() {
 		return INSTANCE;
 	}
@@ -142,8 +155,11 @@ public final class FpvSession {
 		}
 	}
 
-	/** Freecam if chosen, or as a fallback when the server doesn't have the mod. */
+	/** Freecam if chosen, or as a fallback when the server doesn't have the mod. Never for a kamikaze drone. */
 	private boolean useFreecam() {
+		if (serverHasMod() && radioLinkedToKamikaze()) {
+			return false; // kamikaze drones only exist as the real entity
+		}
 		if (ClientConfig.get().droneType == ClientConfig.DroneType.FREECAM) {
 			return true;
 		}
@@ -156,6 +172,14 @@ public final class FpvSession {
 			return true;
 		}
 		return false;
+	}
+
+	/** Whether the radio we'd fly with is linked to a kamikaze drone. */
+	private static boolean radioLinkedToKamikaze() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) return false;
+		ItemStack radio = RadioItem.activeRadio(mc.player);
+		return radio != null && radio.has(ModComponents.LINKED_KAMIKAZE);
 	}
 
 	public void requestExit() {
@@ -259,6 +283,10 @@ public final class FpvSession {
 		needSwitchCycle = armSwitchPrev;
 		refused = null;
 		lastHealth = mc.player != null ? mc.player.getHealth() : -1;
+		Bindings.clearToggle(Action.ARM_PAYLOAD);
+		payloadArmed = false;
+		payloadNeedsCycle = Bindings.isOn(Action.ARM_PAYLOAD);
+		detonationSent = false;
 		// Read the sticks now so arming checks never see stale values from a previous flight.
 		JoystickManager.get().poll();
 		readSticks();
@@ -279,6 +307,10 @@ public final class FpvSession {
 		input.set(0, 0, 0, 0);
 		input.turtle = false;
 		Bindings.clearToggle(Action.ARM);
+		payloadArmed = false;
+		payloadNeedsCycle = false;
+		detonationSent = false;
+		Bindings.clearToggle(Action.ARM_PAYLOAD);
 		if (was && mc.player != null) {
 			mc.setCameraEntity(mc.player);
 		}
@@ -299,6 +331,12 @@ public final class FpvSession {
 			return;
 		}
 		long now = System.nanoTime();
+		if (detonationSent) {
+			// Frozen where the payload went off until the server ends the session.
+			lastFrameNanos = now;
+			syncEntity();
+			return;
+		}
 		if (mc.isPaused() || lastFrameNanos == 0) {
 			lastFrameNanos = now;
 			syncEntity();
@@ -324,15 +362,27 @@ public final class FpvSession {
 		boolean wall = ClientConfig.get().rangeEdge == ClientConfig.RangeEdge.WALL && mc.player != null;
 		Vec3 pilot = wall ? mc.player.getEyePosition() : null;
 		double wallRadius = wall ? SignalModel.rangeFor(serverRange) - 1.5 : 0;
+		frameStart.set(state.pos);
 		while (accumulator >= DronePhysics.DT && steps < 50) {
 			prev.copyFrom(state);
 			DronePhysics.Event ev = physics.step(state, input, profile, collider);
+			if (payloadArmed && ImpactFuse.triggers(state.impactVelocity, state.rot, profile.cameraAngle)
+				&& detonate(state.pos.x, state.pos.y, state.pos.z)) {
+				break;
+			}
 			handleEvent(ev);
 			if (wall) {
 				keepInsideRange(pilot, wallRadius);
 			}
 			accumulator -= DronePhysics.DT;
 			steps++;
+		}
+		if (detonationSent) {
+			syncEntity();
+			return;
+		}
+		if (payloadArmed) {
+			checkEntityHit(mc, profile);
 		}
 		if (steps == 50) accumulator = 0;
 		alpha = accumulator / DronePhysics.DT;
@@ -341,6 +391,74 @@ public final class FpvSession {
 			reset(); // fell out of the world
 		}
 		syncEntity();
+	}
+
+	/**
+	 * Kamikaze: did the drone fly nose-first into an entity this frame? The drone still passes through entities
+	 * (only blocks are solid to it), so sweep its box from where the frame started to where it is now.
+	 */
+	private void checkEntityHit(Minecraft mc, DroneProfile profile) {
+		double hw = profile.hitboxSize / 2.0;
+		double hh = profile.hitboxHeight() / 2.0;
+		Vec3 from = new Vec3(frameStart.x, frameStart.y, frameStart.z);
+		Vec3 to = new Vec3(state.pos.x, state.pos.y, state.pos.z);
+		AABB area = new AABB(from.x - hw, from.y - hh, from.z - hw, from.x + hw, from.y + hh, from.z + hw)
+			.expandTowards(to.subtract(from)).inflate(0.05);
+		Entity target = null;
+		Vec3 hitAt = null;
+		double best = Double.MAX_VALUE;
+		for (Entity e : mc.level.getEntities(drone, area, e -> e != mc.player && e.isPickable() && !e.isSpectator())) {
+			AABB box = e.getBoundingBox().inflate(hw, hh, hw);
+			Vec3 hit = box.contains(from) ? from : box.clip(from, to).orElse(null);
+			if (hit != null && hit.distanceToSqr(from) < best) {
+				best = hit.distanceToSqr(from);
+				target = e;
+				hitAt = hit;
+			}
+		}
+		if (target == null) {
+			return;
+		}
+		Vec3 ev = target.getDeltaMovement();
+		Vector3d closing = new Vector3d(state.vel).sub(ev.x * 20, ev.y * 20, ev.z * 20);
+		if (ImpactFuse.triggers(closing, state.rot, profile.cameraAngle)) {
+			detonate(hitAt.x, hitAt.y, hitAt.z);
+		}
+	}
+
+	/** Asks the server to set off the payload here; the drone freezes until the session ends. Returns whether it was sent. */
+	private boolean detonate(double x, double y, double z) {
+		if (detonationSent || kind != Kind.ENTITY || drone == null || !ClientPlayNetworking.canSend(ModPayloads.DetonateC2S.TYPE)) {
+			return false;
+		}
+		detonationSent = true;
+		detonationTicks = 0;
+		payloadArmed = false;
+		state.armed = false;
+		state.pos.set(x, y, z);
+		state.vel.zero();
+		state.omega.zero();
+		state.motor = 0;
+		prev.copyFrom(state);
+		accumulator = 0;
+		alpha = 0;
+		ClientPlayNetworking.send(new ModPayloads.DetonateC2S(drone.getId(), x, y, z));
+		return true;
+	}
+
+	/** Payload switch: arms when switched on (after a cycle if it was already on), safe when off. */
+	private void updatePayload() {
+		boolean on = Bindings.isOn(Action.ARM_PAYLOAD);
+		if (!on) {
+			payloadNeedsCycle = false;
+			if (payloadArmed) {
+				payloadArmed = false;
+				DroneSounds.playLocal(SoundEvents.TRIPWIRE_CLICK_OFF, state.pos, 0.8F, 1.2F);
+			}
+		} else if (!payloadArmed && !payloadNeedsCycle) {
+			payloadArmed = true;
+			DroneSounds.playLocal(SoundEvents.TRIPWIRE_CLICK_ON, state.pos, 0.8F, 1.6F);
+		}
 	}
 
 	/** "Stop at edge": an invisible cylinder around the pilot that the drone slides along instead of leaving. */
@@ -433,6 +551,13 @@ public final class FpvSession {
 		if (!active()) {
 			return;
 		}
+		if (detonationSent) {
+			// Waiting for the server to end the session; give up if it never does.
+			if (++detonationTicks > PENDING_TIMEOUT_TICKS) {
+				requestExit();
+			}
+			return;
+		}
 
 		JoystickManager js = JoystickManager.get();
 		boolean radioOk = js.isConnected();
@@ -445,6 +570,13 @@ public final class FpvSession {
 		failsafe = failsafeAtEdge && signal.lost();
 
 		updateArming(radioOk);
+		if (isKamikaze()) {
+			updatePayload();
+			if (Bindings.fired(Action.DETONATE) && payloadArmed) {
+				detonate(state.pos.x, state.pos.y, state.pos.z);
+				return;
+			}
+		}
 
 		if (Bindings.fired(Action.RESET)) {
 			reset();
@@ -534,6 +666,9 @@ public final class FpvSession {
 		disarm(Bindings.isOn(Action.ARM));
 		armedSeconds = 0;
 		signal.reset();
+		Bindings.clearToggle(Action.ARM_PAYLOAD);
+		payloadArmed = false;
+		payloadNeedsCycle = Bindings.isOn(Action.ARM_PAYLOAD);
 	}
 
 	// ------------------------------------------------------------------ queries for camera / OSD / renderer
@@ -580,5 +715,23 @@ public final class FpvSession {
 
 	public FlightMode flightMode() {
 		return input.mode;
+	}
+
+	/** Flying a kamikaze drone (which has an explosive payload). */
+	public boolean isKamikaze() {
+		return active() && drone instanceof KamikazeDroneEntity;
+	}
+
+	public boolean payloadArmed() {
+		return payloadArmed;
+	}
+
+	/** The payload switch was on when the session started (or after a reset) and must be flipped off first. */
+	public boolean payloadNeedsCycle() {
+		return payloadNeedsCycle;
+	}
+
+	public boolean detonationSent() {
+		return detonationSent;
 	}
 }

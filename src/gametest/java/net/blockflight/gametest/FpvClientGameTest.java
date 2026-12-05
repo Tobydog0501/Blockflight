@@ -164,6 +164,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			signalSettings(ctx);
 			osdEditor(ctx);
 			switchModes(ctx);
+			kamikaze(ctx, world);
 			survival(ctx, world);
 		}
 
@@ -443,6 +444,99 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			for (var e : level.getAllEntities()) {
 				if (e instanceof net.blockflight.entity.DroneEntity) n++;
 			}
+		}
+		return n;
+	}
+
+	/** Kamikaze drone: always the real entity (even with Freecam selected), payload switch, Detonate, impact fuse. */
+	private void kamikaze(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		world.getServer().runCommand("clear @a");
+		world.getServer().runCommand("give @a blockflight:radio");
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM;
+			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
+		});
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
+		// Clear the way east of the pilot and put up a stone wall 5-6 blocks out.
+		world.getServer().runCommand(String.format("fill %d %d %d %d %d %d minecraft:air",
+			base.getX() + 1, base.getY(), base.getZ() - 3, base.getX() + 8, base.getY() + 4, base.getZ() + 3));
+		world.getServer().runCommand(String.format("fill %d %d %d %d %d %d minecraft:stone",
+			base.getX() + 5, base.getY(), base.getZ() - 2, base.getX() + 6, base.getY() + 3, base.getZ() + 2));
+
+		// Detonate button.
+		java.util.UUID first = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base));
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().kind() == FpvSession.Kind.ENTITY && FpvSession.get().isKamikaze()),
+			"a kamikaze drone must fly as the real entity even with Freecam selected");
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(first), "should fly the linked kamikaze");
+		ctx.waitTicks(10);
+		ctx.takeScreenshot("20-kamikaze-fpv-safe");
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.waitTicks(5);
+		ctx.takeScreenshot("21-kamikaze-chase");
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+
+		ctx.getInput().pressKey(Bindings.key(Action.DETONATE));
+		ctx.waitTicks(5);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().active() && !FpvSession.get().detonationSent()),
+			"Detonate must do nothing while the payload is safe");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
+		ctx.waitTicks(2);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().payloadArmed()), "payload should arm");
+		ctx.takeScreenshot("22-kamikaze-payload-armed");
+		ctx.getInput().pressKey(Bindings.key(Action.DETONATE));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(first) == null), "detonated drone must be gone");
+		assertTrue(world.getServer().computeOnServer(srv -> {
+			var radio = net.blockflight.item.RadioItem.activeRadio(srv.getPlayerList().getPlayers().get(0));
+			return radio != null && !radio.has(net.blockflight.registry.ModComponents.LINKED_DRONE);
+		}), "the radio should forget a detonated drone");
+
+		// Impact fuse: nose-first into the wall at 15 m/s.
+		int stoneBefore = world.getServer().computeOnServer(srv -> countStone(srv, base));
+		java.util.UUID second = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base));
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(second), "should fly the second kamikaze");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
+		ctx.waitTicks(2);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().payloadArmed()), "payload should arm again");
+		ctx.runOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			st.resetAt(st.pos.x, base.getY() + 1.5, st.pos.z, -90); // facing east, at the wall
+			st.vel.set(15, 0, 0);
+		});
+		ctx.waitFor(mc -> !FpvSession.get().active(), 60);
+		int stoneAfter = world.getServer().computeOnServer(srv -> countStone(srv, base));
+		System.out.println("[blockflight-test] kamikaze impact: stone " + stoneBefore + " -> " + stoneAfter);
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(second) == null), "impact must detonate the drone");
+		assertTrue(stoneAfter < stoneBefore, "the blast should break part of the wall");
+		ctx.waitTicks(5);
+		ctx.takeScreenshot("23-kamikaze-crater");
+
+		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY);
+	}
+
+	private static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {
+		var player = srv.getPlayerList().getPlayers().get(0);
+		var level = player.level();
+		var drone = net.blockflight.registry.ModEntities.KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+		drone.setPos(base.getX() + 2.5, base.getY() + 1.0, base.getZ() + 0.5);
+		drone.setInitialYaw(-90);
+		drone.setOwner(player.getUUID());
+		level.addFreshEntity(drone);
+		net.blockflight.item.RadioItem.link(net.blockflight.item.RadioItem.activeRadio(player), drone);
+		return drone.getUUID();
+	}
+
+	private static int countStone(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {
+		int n = 0;
+		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(base.offset(5, 0, -2), base.offset(6, 3, 2))) {
+			if (srv.overworld().getBlockState(p).is(net.minecraft.world.level.block.Blocks.STONE)) n++;
 		}
 		return n;
 	}

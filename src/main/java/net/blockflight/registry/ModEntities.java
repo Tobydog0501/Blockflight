@@ -2,6 +2,7 @@ package net.blockflight.registry;
 
 import net.blockflight.Blockflight;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.KamikazeDroneEntity;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -19,6 +20,17 @@ public final class ModEntities {
 			.clientTrackingRange(16)
 			.updateInterval(1)
 			.build(DRONE_KEY)
+	);
+
+	public static final ResourceKey<EntityType<?>> KAMIKAZE_DRONE_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Blockflight.id("kamikaze_drone"));
+	public static final EntityType<KamikazeDroneEntity> KAMIKAZE_DRONE = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		KAMIKAZE_DRONE_KEY,
+		EntityType.Builder.<KamikazeDroneEntity>of(KamikazeDroneEntity::new, MobCategory.MISC)
+			.sized(DroneEntity.WIDTH, DroneEntity.HEIGHT)
+			.clientTrackingRange(16)
+			.updateInterval(1)
+			.build(KAMIKAZE_DRONE_KEY)
 	);
 
 	private ModEntities() {

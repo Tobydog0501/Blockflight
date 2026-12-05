@@ -97,6 +97,28 @@ public final class ModPayloads {
 		}
 	}
 
+	/**
+	 * Kamikaze drone: the pilot's client says the armed payload went off (impact fuse or Detonate), at the given
+	 * physics-center position.
+	 */
+	public record DetonateC2S(int droneId, double x, double y, double z) implements CustomPacketPayload {
+		public static final Type<DetonateC2S> TYPE = new Type<>(Blockflight.id("detonate"));
+		public static final StreamCodec<FriendlyByteBuf, DetonateC2S> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeVarInt(p.droneId);
+				buf.writeDouble(p.x);
+				buf.writeDouble(p.y);
+				buf.writeDouble(p.z);
+			},
+			buf -> new DetonateC2S(buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble())
+		);
+
+		@Override
+		public Type<DetonateC2S> type() {
+			return TYPE;
+		}
+	}
+
 	/** The server accepted a pilot; the client switches its camera to the drone. */
 	public record SessionStartS2C(int droneId, double homeX, double homeY, double homeZ, float homeYaw, int maxRange) implements CustomPacketPayload {
 		public static final Type<SessionStartS2C> TYPE = new Type<>(Blockflight.id("session_start"));
@@ -153,6 +175,7 @@ public final class ModPayloads {
 		c2s.register(QuickDeployC2S.TYPE, QuickDeployC2S.CODEC);
 		c2s.register(BeepC2S.TYPE, BeepC2S.CODEC);
 		c2s.register(DroneStateC2S.TYPE, DroneStateC2S.CODEC);
+		c2s.register(DetonateC2S.TYPE, DetonateC2S.CODEC);
 
 		//? if >=26.1 {
 		PayloadTypeRegistry<RegistryFriendlyByteBuf> s2c = PayloadTypeRegistry.clientboundPlay();

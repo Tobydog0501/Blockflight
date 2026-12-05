@@ -6,8 +6,9 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 - **Calibration wizard.** It records stick endpoints and centers, auto-detects which axis is throttle, yaw, pitch
   and roll (and their directions), and detects your stick mode (Mode 1/2/3/4).
 - **Switch bindings.** Flip a switch to bind it, as in Betaflight's Modes tab. Actions: arm, angle/horizon mode,
-  turtle mode, beeper, reset, goggles, quick deploy, camera view, OSD and DVR recording. Every action also has a keyboard key in
-  *Options › Controls › Key Binds › Blockflight*. Each on/off action (arm, modes, turtle, beeper, recording) can be
+  turtle mode, beeper, reset, goggles, quick deploy, camera view, OSD, DVR recording, and arm payload / detonate for
+  kamikaze drones. Every action also has a keyboard key in
+  *Options › Controls › Key Binds › Blockflight*. Each on/off action (arm, modes, turtle, beeper, recording, payload) can be
   set to **Hold** (on while the switch is in position or the button/key is held) or **Toggle** (each press turns it
   on or off), separately for the radio and the key.
 - **Uncrashed-style physics settings**, saved as drone profiles:
@@ -24,6 +25,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   - **Drone entity:** a real, synced drone that other players see. Needs the mod on the server.
   - **Freecam:** a client-only camera rig with the same physics. It needs nothing on the server, so it works on
     vanilla servers too, and can optionally ghost through blocks.
+- **Kamikaze drone** with an explosive payload. It goes off when it hits something nose-first, or when you press
+  Detonate, while its payload is armed. See [Kamikaze drone](#kamikaze-drone).
 - **Real FPV view.** The camera has full 3D orientation (rolls, flips, no gimbal lock) and uptilt. There are also
   chase and line-of-sight views.
 - **DVR recording** to MP4 (via ffmpeg, if installed) or a built-in MOV that needs nothing installed, from a radio
@@ -86,6 +89,30 @@ Choose the drone type at the top of the Blockflight menu (**K**), or under *Came
   told this, because freecam never talks to the server.
 - Both types use the same physics, rates, OSD, arming and range model. The range limit still applies in freecam,
   because the client only has chunks loaded around you.
+- A [kamikaze drone](#kamikaze-drone) always flies as the real entity, even if Freecam is selected.
+
+## Kamikaze drone
+
+A drone carrying an explosive payload. Craft a *Kamikaze Drone* from an *FPV Drone* and *TNT*. Place it and fly it
+like any drone entity: the radio links to it, and **H** puts the goggles on.
+
+- **No Freecam.** A kamikaze is always the real entity, so the server needs the mod. If your radio is linked to a
+  kamikaze drone, **H** flies it even when *Fly as* is set to Freecam.
+- **Arm payload** (radio switch, or **Y**) makes the payload live. It's separate from arming the motors:
+  - On the radio it's *Hold* by default (a 2-position switch); the key toggles.
+  - If the switch is already on when you put the goggles on (or after a reset), flip it off and on again.
+  - A crash disarms the motors but leaves the payload armed.
+  - The OSD shows `PAYLOAD SAFE`, a blinking `PAYLOAD ARMED`, or `PAYLOAD SWITCH` when it needs that off/on flip.
+    You can move it in the layout editor.
+- While the payload is armed, the drone explodes when:
+  - it **hits something with its front**: a block, or a mob, player or other drone (never your own body). "Front" is
+    the camera's direction: the hit must come from within 60° of where the FPV camera looks, at 2 m/s or more.
+    Landing, backing or sliding into something, and glancing scrapes don't set it off;
+  - you press **Detonate** (radio button, or **U**).
+- Taking the goggles off makes the payload safe. A kamikaze drone nobody is flying never explodes by itself.
+- The blast is creeper-sized and breaks blocks. Kills count as the pilot's. Servers can change both (see
+  [Configuration files](#configuration-files)).
+- Quick deploy (**B**) always uses a regular drone.
 
 ## OSD
 
@@ -168,6 +195,8 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 | R   | Reset drone                     |
 | V   | Camera view                     |
 | J   | Record video (toggle)           |
+| Y   | Arm payload (toggle, kamikaze)  |
+| U   | Detonate payload (kamikaze)     |
 
 **Keyboard (debug) radio.** Selectable in the calibration screen, in Mode 2:
 
@@ -180,6 +209,7 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 - **FPV Drone**: phantom membranes, iron, an eye of ender and redstone.
 - **FPV Goggles**: string, leather, glass panes and redstone.
 - **Radio Transmitter**: copper, levers, redstone and iron.
+- **Kamikaze Drone**: an FPV Drone and TNT (shapeless).
 
 ## Configuration files
 
@@ -196,6 +226,9 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
   - `maxRangeBlocks`
   - `allowFlyingOthersDrones`
   - `allowFreecam`
+  - `kamikazeExplosionPower`: blast strength of a kamikaze payload (default `3.0`, like a creeper; TNT is `4.0`;
+    `0` = no blast)
+  - `kamikazeBreaksBlocks`: whether that blast breaks blocks (default `true`)
 
 Versions 0.1.x used the id `fpvmod`. On first launch, `config/fpvmod/` and `config/fpvmod-server.json` are moved to
 the new names, so calibration, bindings and profiles carry over. Drones, goggles and radios in worlds from 0.1.x
@@ -256,7 +289,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.2.1 && git push origin v0.2.1`.
+  2. Tag the commit: `git tag v0.3.0 && git push origin v0.3.0`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -267,6 +300,8 @@ The game test covers:
 - DVR: a clean and an OSD recording (built-in MOV), checked and with a frame saved as a JPEG;
 - freecam: a client-only rig, collide vs ghost, refused when the server disallows it;
 - a drag in the OSD layout editor;
+- the kamikaze drone: entity even with Freecam selected, payload switch, Detonate, and the impact fuse breaking a
+  stone wall;
 - the survival rules (goggles, radio linking, quick deploy refused);
 - a dedicated-server round trip.
 

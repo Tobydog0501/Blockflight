@@ -1,25 +1,40 @@
 package net.blockflight.item;
 
+import java.util.function.Consumer;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.Vec3;
 
 /** Places a drone on the clicked block, owned by (and linked to the radio of) the placing player. */
 public class DroneItem extends Item {
-	public DroneItem(Properties properties) {
+	private final EntityType<? extends DroneEntity> type;
+
+	public DroneItem(Properties properties, EntityType<? extends DroneEntity> type) {
 		super(properties);
+		this.type = type;
+	}
+
+	@Override
+	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag flag) {
+		if (type == ModEntities.KAMIKAZE_DRONE) {
+			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone").withStyle(ChatFormatting.GRAY));
+		}
 	}
 
 	@Override
@@ -34,7 +49,7 @@ public class DroneItem extends Item {
 		double z = context.getClickedFace().getAxis().isHorizontal() ? pos.getZ() + 0.5 : hit.z;
 		double y = context.getClickedFace() == net.minecraft.core.Direction.UP ? hit.y : pos.getY();
 
-		DroneEntity drone = ModEntities.DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
+		DroneEntity drone = type.create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
 		if (drone == null) {
 			return InteractionResult.FAIL;
 		}
@@ -68,7 +83,7 @@ public class DroneItem extends Item {
 			if (fallback == null) fallback = s;
 		}
 		if (fallback != null) {
-			fallback.set(ModComponents.LINKED_DRONE, drone.getUUID());
+			RadioItem.link(fallback, drone);
 			//? if >=26.1 {
 			player.sendOverlayMessage(Component.translatable("message.blockflight.radio_linked"));
 			//?} else {

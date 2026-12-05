@@ -30,6 +30,10 @@ public final class ServerConfig {
 	 * since freecam never talks to the server.
 	 */
 	public boolean allowFreecam = true;
+	/** Blast strength of a kamikaze drone's payload (creeper = 3, TNT = 4, 0 = no blast). Clamped to 0..10. */
+	public float kamikazeExplosionPower = 3.0F;
+	/** Kamikaze blasts break blocks, like TNT. */
+	public boolean kamikazeBreaksBlocks = true;
 
 	public static ServerConfig get() {
 		return instance;
@@ -42,6 +46,8 @@ public final class ServerConfig {
 				ServerConfig loaded = GSON.fromJson(Files.readString(path), ServerConfig.class);
 				if (loaded != null) {
 					if (loaded.quickDeploy == null) loaded.quickDeploy = QuickDeploy.CREATIVE_ONLY;
+					loaded.kamikazeExplosionPower = Float.isFinite(loaded.kamikazeExplosionPower)
+						? Math.max(0, Math.min(10, loaded.kamikazeExplosionPower)) : 3.0F;
 					instance = loaded;
 				}
 			}

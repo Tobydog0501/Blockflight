@@ -6,8 +6,8 @@ import java.util.function.Predicate;
 import net.blockflight.physics.DronePhysics;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
+import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
-import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
@@ -29,8 +29,10 @@ import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LinearInterpolationHandler;
 //?}
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
@@ -256,7 +258,7 @@ public class DroneEntity extends Entity {
 					*///?}
 					return InteractionResult.FAIL;
 				}
-				held.set(ModComponents.LINKED_DRONE, getUUID());
+				RadioItem.link(held, this);
 				//? if >=26.1 {
 				player.sendOverlayMessage(Component.translatable("message.blockflight.radio_linked"));
 				//?} else {
@@ -283,9 +285,14 @@ public class DroneEntity extends Entity {
 		return InteractionResult.PASS;
 	}
 
+	/** The item this drone is placed from, picked up as and dropped as. */
+	protected Item droneItem() {
+		return ModItems.DRONE;
+	}
+
 	private void pickUp(Player player) {
-		if (!player.getAbilities().instabuild || !player.getInventory().contains(new ItemStack(ModItems.DRONE))) {
-			ItemStack stack = new ItemStack(ModItems.DRONE);
+		if (!player.getAbilities().instabuild || !player.getInventory().contains(new ItemStack(droneItem()))) {
+			ItemStack stack = new ItemStack(droneItem());
 			if (!player.getInventory().add(stack) && level() instanceof ServerLevel serverLevel) {
 				spawnAtLocation(serverLevel, stack);
 			}
@@ -322,7 +329,7 @@ public class DroneEntity extends Entity {
 			return false;
 		}
 		if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
-			spawnAtLocation(level, new ItemStack(ModItems.DRONE));
+			spawnAtLocation(level, new ItemStack(droneItem()));
 		}
 		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.6F, 1.4F);
 		discard();
@@ -331,7 +338,7 @@ public class DroneEntity extends Entity {
 
 	@Override
 	public @Nullable ItemStack getPickResult() {
-		return new ItemStack(ModItems.DRONE);
+		return new ItemStack(droneItem());
 	}
 
 	@Override
@@ -364,10 +371,10 @@ public class DroneEntity extends Entity {
 		input.read("rotation", net.minecraft.util.ExtraCodecs.QUATERNIONF).ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
 	}
 
-	/** All drones in a level owned by the player, for quick deploy. */
+	/** All drones (of every kind) in a level owned by the player. */
 	public static List<DroneEntity> ownedBy(ServerLevel level, UUID player) {
 		List<DroneEntity> out = new java.util.ArrayList<>();
-		level.getEntities(net.blockflight.registry.ModEntities.DRONE, d -> player.equals(d.owner), out);
+		level.getEntities(EntityTypeTest.forClass(DroneEntity.class), d -> player.equals(d.owner), out);
 		return out;
 	}
 

@@ -1,10 +1,14 @@
 {
   "item.blockflight.drone": "FPV Drone",
+  "item.blockflight.kamikaze_drone": "Kamikaze Drone",
   "item.blockflight.goggles": "FPV Goggles",
   "item.blockflight.radio": "Radio Transmitter",
   "entity.blockflight.drone": "FPV Drone",
+  "entity.blockflight.kamikaze_drone": "Kamikaze Drone",
+  "tooltip.blockflight.kamikaze_drone": "Explodes on a nose-first hit or Detonate while its payload is armed",
   "tooltip.blockflight.radio.linked": "Linked to a drone",
   "tooltip.blockflight.radio.unlinked": "Right-click a drone to link it",
+  "tooltip.blockflight.radio.linked_kamikaze": "Linked to a kamikaze drone",
 
   "key.category.blockflight.fpv": "Blockflight",
   "key.blockflight.menu": "Open Blockflight menu",
@@ -19,6 +23,8 @@
   "key.blockflight.camera_view": "Camera view",
   "key.blockflight.osd": "Toggle OSD",
   "key.blockflight.record": "Record video (DVR)",
+  "key.blockflight.arm_payload": "Arm payload (kamikaze)",
+  "key.blockflight.detonate": "Detonate payload (kamikaze)",
 
   "screen.blockflight.menu": "Blockflight",
 
@@ -33,5 +39,6 @@
   "message.blockflight.pilot_down": "Pilot down! Drone disarmed.",
   "message.blockflight.drone_lost": "Drone lost.",
   "message.blockflight.freecam_fallback": "This server doesn't have Blockflight - flying in Freecam mode.",
-  "message.blockflight.freecam_disabled": "Freecam is disabled on this server."
+  "message.blockflight.freecam_disabled": "Freecam is disabled on this server.",
+  "message.blockflight.detonated": "Payload detonated."
 }

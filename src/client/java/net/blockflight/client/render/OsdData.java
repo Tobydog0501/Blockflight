@@ -15,6 +15,10 @@ import org.joml.Vector3d;
 public final class OsdData {
 	public String mode = "ACRO";
 	public boolean freecam;
+	/** Flying a kamikaze drone: show the payload state. */
+	public boolean kamikaze;
+	public boolean payloadArmed;
+	public boolean payloadNeedsCycle;
 	public String profile = "";
 	public boolean armed;
 	public String warning;
@@ -52,6 +56,9 @@ public final class OsdData {
 		DroneState s = session.state();
 		d.mode = session.flightMode().osdName;
 		d.freecam = session.kind() == FpvSession.Kind.FREECAM;
+		d.kamikaze = session.isKamikaze();
+		d.payloadArmed = session.payloadArmed();
+		d.payloadNeedsCycle = session.payloadNeedsCycle();
 		d.profile = ProfileStore.active().name;
 		d.armed = s.armed;
 		FpvSession.Warning w = session.warning();
@@ -102,6 +109,7 @@ public final class OsdData {
 	public static OsdData sample() {
 		OsdData d = new OsdData();
 		d.profile = "5\" Freestyle";
+		d.kamikaze = true;
 		d.armed = false;
 		d.warning = "THROTTLE";
 		d.linkQuality = 87;

@@ -10,7 +10,10 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.KamikazeDroneEntity;
+import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads.BeepC2S;
+import net.blockflight.network.ModPayloads.DetonateC2S;
 import net.blockflight.network.ModPayloads.DroneStateC2S;
 import net.blockflight.network.ModPayloads.EnterFpvC2S;
 import net.blockflight.network.ModPayloads.ExitFpvC2S;
@@ -43,6 +46,8 @@ public final class PilotSessions {
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
 	/** Extra slack on top of the range limit before the server forces a failsafe. */
 	private static final int RANGE_SLACK = 24;
+	/** How far (blocks) a reported detonation point may be from where the server last saw the drone. */
+	private static final double DETONATE_SLACK = 16;
 
 	private PilotSessions() {
 	}
@@ -53,6 +58,7 @@ public final class PilotSessions {
 		ServerPlayNetworking.registerGlobalReceiver(QuickDeployC2S.TYPE, (p, ctx) -> quickDeploy(ctx.player()));
 		ServerPlayNetworking.registerGlobalReceiver(BeepC2S.TYPE, (p, ctx) -> beep(ctx.player()));
 		ServerPlayNetworking.registerGlobalReceiver(DroneStateC2S.TYPE, (p, ctx) -> state(ctx.player(), p));
+		ServerPlayNetworking.registerGlobalReceiver(DetonateC2S.TYPE, (p, ctx) -> detonate(ctx.player(), p));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> end(handler.player, null));
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			if (ServerPlayNetworking.canSend(handler.player, ServerRulesS2C.TYPE)) {
@@ -113,7 +119,7 @@ public final class PilotSessions {
 			if (cfg.requireGoggles && !player.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.GOGGLES)) {
 				return "message.blockflight.need_goggles";
 			}
-			if (cfg.requireRadio && findRadio(player) == null) {
+			if (cfg.requireRadio && RadioItem.activeRadio(player) == null) {
 				return "message.blockflight.need_radio";
 			}
 		}
@@ -123,23 +129,10 @@ public final class PilotSessions {
 		return null;
 	}
 
-	private static @Nullable ItemStack findRadio(ServerPlayer player) {
-		var inv = player.getInventory();
-		ItemStack any = null;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			ItemStack s = inv.getItem(i);
-			if (s.is(ModItems.RADIO)) {
-				if (s.has(ModComponents.LINKED_DRONE)) return s;
-				if (any == null) any = s;
-			}
-		}
-		return any;
-	}
-
 	/** The drone linked to the player's radio, else the nearest drone they own within range. */
 	private static @Nullable DroneEntity findDefaultDrone(ServerPlayer player) {
 		ServerLevel level = player.level();
-		ItemStack radio = findRadio(player);
+		ItemStack radio = RadioItem.activeRadio(player);
 		if (radio != null && radio.has(ModComponents.LINKED_DRONE)
 			&& level.getEntity(radio.get(ModComponents.LINKED_DRONE)) instanceof DroneEntity linked) {
 			return linked;
@@ -175,7 +168,8 @@ public final class PilotSessions {
 		ServerLevel level = player.level();
 		DroneEntity drone = null;
 		for (DroneEntity d : DroneEntity.ownedBy(level, player.getUUID())) {
-			if (d.getPilot() == null) {
+			// Only regular drones: quick deploy never recalls a kamikaze drone.
+			if (d.getType() == ModEntities.DRONE && d.getPilot() == null) {
 				drone = d;
 				break;
 			}
@@ -239,6 +233,34 @@ public final class PilotSessions {
 		}
 		q.normalize();
 		drone.applyState(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), q, Math.max(0, Math.min(1, p.motor())), p.armed());
+	}
+
+	/** A kamikaze pilot's payload went off: blow up the drone and end the session. */
+	private static void detonate(ServerPlayer player, DetonateC2S p) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session == null || session.droneId != p.droneId()) {
+			return;
+		}
+		if (!(player.level().getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone) || drone.isRemoved()) {
+			return;
+		}
+		double x = drone.getX();
+		double y = drone.getY() + DroneEntity.CENTER_OFFSET;
+		double z = drone.getZ();
+		if (Double.isFinite(p.x()) && Double.isFinite(p.y()) && Double.isFinite(p.z())) {
+			double dx = p.x() - x;
+			double dy = p.y() - y;
+			double dz = p.z() - z;
+			if (dx * dx + dy * dy + dz * dz <= DETONATE_SLACK * DETONATE_SLACK) {
+				x = p.x();
+				y = p.y();
+				z = p.z();
+			}
+		}
+		// Explosion first, so the pilot's client gets it before the session ends.
+		drone.detonate(player.level(), player, x, y, z);
+		RadioItem.unlinkAll(player, drone.getUUID());
+		end(player, "message.blockflight.detonated");
 	}
 
 	private static void beep(ServerPlayer player) {

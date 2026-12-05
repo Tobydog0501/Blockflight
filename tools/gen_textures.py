@@ -57,6 +57,27 @@ DRONE = [
 DRONE_PAL = {".": T, "r": hexc("e8463a"), "M": hexc("bdbdbd"), "A": hexc("2a2a2a"), "B": hexc("1a1a1a"),
              "C": hexc("101010"), "Y": hexc("2f6fd6")}
 
+# The drone frame carrying a TNT-style payload where the body was.
+KAMIKAZE = [
+    "................",
+    ".rrr........rrr.",
+    "rrrrr......rrrrr",
+    "rrMrr......rrMrr",
+    "rrrAr......rArrr",
+    ".rrrAA....AArrr.",
+    "......AYYA......",
+    ".....TTTTTT.....",
+    ".....WWWWWW.....",
+    ".....TTTTTT.....",
+    ".rrrAATTTTAArrr.",
+    "rrrAr..ff..rArrr",
+    "rrMrr......rrMrr",
+    "rrrrr......rrrrr",
+    ".rrr........rrr.",
+    "................",
+]
+KAMIKAZE_PAL = dict(DRONE_PAL, T=hexc("c8352b"), W=hexc("eeeeee"), f=hexc("d6a531"))
+
 GOGGLES = [
     "................",
     "................",
@@ -100,6 +121,7 @@ RADIO_PAL = {".": T, "a": hexc("2b2b2b"), "H": hexc("1a1a1a"), "B": hexc("4a4f57
              "K": hexc("d9d9d9"), "S": hexc("111111"), "g": hexc("6cf08a")}
 
 write_png(os.path.join(ROOT, "textures", "item", "drone.png"), from_art(DRONE, DRONE_PAL))
+write_png(os.path.join(ROOT, "textures", "item", "kamikaze_drone.png"), from_art(KAMIKAZE, KAMIKAZE_PAL))
 write_png(os.path.join(ROOT, "textures", "item", "goggles.png"), from_art(GOGGLES, GOGGLES_PAL))
 write_png(os.path.join(ROOT, "textures", "item", "radio.png"), from_art(RADIO, RADIO_PAL))
 
@@ -126,6 +148,9 @@ rect(40, 16, 4, 6, hexc("e8463a"))                   # antenna
 rect(0, 28, 28, 14, hexc("222222"), hexc("333333"))  # arms
 rect(0, 44, 30, 3, hexc("e8463a"))                   # prop blade A
 rect(0, 48, 30, 15, hexc("e8463a"))                  # prop blade B
+rect(32, 28, 28, 14, hexc("c8352b"), hexc("a82a22"))  # kamikaze payload tube (TNT red)
+rect(32, 34, 28, 2, hexc("eeeeee"))                  # white band around the tube
+rect(32, 44, 6, 3, hexc("d6a531"))                   # brass impact fuse
 write_png(os.path.join(ROOT, "textures", "entity", "drone.png"), tex)
 
 # ---------------------------------------------------------------- mod icon (128x128, scaled drone)

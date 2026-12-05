@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.blockflight.Blockflight;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.KamikazeDroneEntity;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -17,7 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.joml.Quaterniond;
 
-public class DroneRenderer extends EntityRenderer<DroneEntity, DroneRenderState> {
+public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, DroneRenderState> {
 	private static final Identifier TEXTURE = Blockflight.id("textures/entity/drone.png");
 	private static final float SCALE = 0.16F;
 	private final DroneModel model;
@@ -34,8 +35,9 @@ public class DroneRenderer extends EntityRenderer<DroneEntity, DroneRenderState>
 	}
 
 	@Override
-	public void extractRenderState(DroneEntity entity, DroneRenderState state, float partialTicks) {
+	public void extractRenderState(T entity, DroneRenderState state, float partialTicks) {
 		super.extractRenderState(entity, state, partialTicks);
+		state.kamikaze = entity instanceof KamikazeDroneEntity;
 		FpvSession session = FpvSession.get();
 		if (session.active() && session.drone() == entity) {
 			Quaterniond q = session.interpolatedRot(new Quaterniond());

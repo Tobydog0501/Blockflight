@@ -20,6 +20,11 @@ public final class DroneState {
 	public boolean inWater;
 	/** Speed of the most recent impact (m/s), for crash detection and effects. */
 	public double lastImpact;
+	/**
+	 * Velocity (m/s, world frame) into whatever the quad hit during the last step: the pre-collision velocity on the
+	 * blocked axes, zero if nothing was hit. Used by the kamikaze impact fuse.
+	 */
+	public final Vector3d impactVelocity = new Vector3d();
 
 	public DroneState copyFrom(DroneState o) {
 		pos.set(o.pos);
@@ -31,6 +36,7 @@ public final class DroneState {
 		onGround = o.onGround;
 		inWater = o.inWater;
 		lastImpact = o.lastImpact;
+		impactVelocity.set(o.impactVelocity);
 		return this;
 	}
 
@@ -50,6 +56,7 @@ public final class DroneState {
 		motor = 0;
 		onGround = false;
 		lastImpact = 0;
+		impactVelocity.zero();
 		// Minecraft yaw 0 = facing +Z (south). Body forward is -Z, so rotate by PI - yaw.
 		rot.identity().rotateY(Math.PI - Math.toRadians(yawDegrees));
 	}

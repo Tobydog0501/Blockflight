@@ -143,6 +143,12 @@ public final class OsdRenderer implements HudElement {
 				color = warn;
 				show = Recorder.get().isRecording() || editor;
 			}
+			case PAYLOAD -> {
+				text = d.payloadArmed ? "PAYLOAD ARMED" : d.payloadNeedsCycle ? "PAYLOAD SWITCH" : "PAYLOAD SAFE";
+				boolean alert = d.payloadArmed || d.payloadNeedsCycle;
+				color = alert ? warn : color;
+				show = (d.kamikaze || editor) && (!d.payloadArmed || blinkOn || editor);
+			}
 			case HOME -> text = homeArrow(d) + " " + Math.round(Math.sqrt(d.homeDx * d.homeDx + d.homeDz * d.homeDz)) + "m";
 			case HEADING -> {
 				return drawCompass(g, cfg, d, e, w, h, dimmed);

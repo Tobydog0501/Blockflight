@@ -18,7 +18,8 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 
 public final class ModItems {
-	public static final Item DRONE = register("drone", DroneItem::new, new Item.Properties().stacksTo(1));
+	public static final Item DRONE = register("drone", p -> new DroneItem(p, ModEntities.DRONE), new Item.Properties().stacksTo(1));
+	public static final Item KAMIKAZE_DRONE = register("kamikaze_drone", p -> new DroneItem(p, ModEntities.KAMIKAZE_DRONE), new Item.Properties().stacksTo(1));
 	public static final Item GOGGLES = register("goggles", Item::new, new Item.Properties().stacksTo(1).equippable(EquipmentSlot.HEAD));
 	public static final Item RADIO = register("radio", RadioItem::new, new Item.Properties().stacksTo(1));
 
@@ -37,6 +38,7 @@ public final class ModItems {
 		/*ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(output -> {
 		*///?}
 			output.accept(DRONE);
+			output.accept(KAMIKAZE_DRONE);
 			output.accept(GOGGLES);
 			output.accept(RADIO);
 		});

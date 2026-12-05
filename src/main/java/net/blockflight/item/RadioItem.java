@@ -1,13 +1,19 @@
 package net.blockflight.item;
 
 import java.util.function.Consumer;
+import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.KamikazeDroneEntity;
 import net.blockflight.registry.ModComponents;
+import net.blockflight.registry.ModItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Unit;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
+import org.jspecify.annotations.Nullable;
 
 /** The pilot's transmitter. Right-click a drone to link it. */
 public class RadioItem extends Item {
@@ -15,9 +21,47 @@ public class RadioItem extends Item {
 		super(properties);
 	}
 
+	/** Links a radio to a drone, remembering whether it is a kamikaze drone. */
+	public static void link(ItemStack radio, DroneEntity drone) {
+		radio.set(ModComponents.LINKED_DRONE, drone.getUUID());
+		if (drone instanceof KamikazeDroneEntity) {
+			radio.set(ModComponents.LINKED_KAMIKAZE, Unit.INSTANCE);
+		} else {
+			radio.remove(ModComponents.LINKED_KAMIKAZE);
+		}
+	}
+
+	/** Forgets a drone that no longer exists (e.g. a detonated kamikaze) on all of the player's radios. */
+	public static void unlinkAll(Player player, java.util.UUID drone) {
+		var inv = player.getInventory();
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			ItemStack s = inv.getItem(i);
+			if (s.is(ModItems.RADIO) && drone.equals(s.get(ModComponents.LINKED_DRONE))) {
+				s.remove(ModComponents.LINKED_DRONE);
+				s.remove(ModComponents.LINKED_KAMIKAZE);
+			}
+		}
+	}
+
+	/** The radio a player flies with: the first linked one, else the first one. Same choice on server and client. */
+	public static @Nullable ItemStack activeRadio(Player player) {
+		var inv = player.getInventory();
+		ItemStack any = null;
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			ItemStack s = inv.getItem(i);
+			if (s.is(ModItems.RADIO)) {
+				if (s.has(ModComponents.LINKED_DRONE)) return s;
+				if (any == null) any = s;
+			}
+		}
+		return any;
+	}
+
 	@Override
 	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag flag) {
-		if (stack.has(ModComponents.LINKED_DRONE)) {
+		if (stack.has(ModComponents.LINKED_KAMIKAZE)) {
+			builder.accept(Component.translatable("tooltip.blockflight.radio.linked_kamikaze").withStyle(ChatFormatting.RED));
+		} else if (stack.has(ModComponents.LINKED_DRONE)) {
 			builder.accept(Component.translatable("tooltip.blockflight.radio.linked").withStyle(ChatFormatting.GREEN));
 		} else {
 			builder.accept(Component.translatable("tooltip.blockflight.radio.unlinked").withStyle(ChatFormatting.GRAY));

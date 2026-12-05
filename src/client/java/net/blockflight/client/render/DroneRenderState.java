@@ -8,4 +8,5 @@ public class DroneRenderState extends EntityRenderState {
 	public float propAngle;
 	public float motor;
 	public boolean armed;
+	public boolean kamikaze;
 }

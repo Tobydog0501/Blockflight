@@ -19,7 +19,9 @@ public enum OsdElement {
 	ALTITUDE("Altitude", 0.98, 0.89, Align.RIGHT, true),
 	TIMER("Flight timer", 0.98, 0.94, Align.RIGHT, true),
 	STICKS("Stick overlay", 0.50, 0.74, Align.CENTER, false),
-	RECORDING("DVR (REC)", 0.98, 0.13, Align.RIGHT, true);
+	RECORDING("DVR (REC)", 0.98, 0.13, Align.RIGHT, true),
+	/** Kamikaze drones only: payload safe / armed. */
+	PAYLOAD("Payload", 0.02, 0.13, Align.LEFT, true);
 
 	public enum Align { LEFT, CENTER, RIGHT }
 

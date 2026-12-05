@@ -57,6 +57,7 @@ public class BlockflightClient implements ClientModInitializer {
 		/*EntityModelLayerRegistry.registerModelLayer(DroneModel.LAYER, DroneModel::createLayer);
 		*///?}
 		EntityRendererRegistry.register(ModEntities.DRONE, DroneRenderer::new);
+		EntityRendererRegistry.register(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
 
 		HudElementRegistry.addLast(Blockflight.id("osd"), new OsdRenderer());
 		for (Identifier id : HIDDEN_IN_FPV) {

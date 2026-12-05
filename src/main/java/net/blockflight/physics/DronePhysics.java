@@ -112,6 +112,7 @@ public final class DronePhysics {
 		boolean hitY = Math.abs(allowed.y - delta.y) > 1e-7;
 		boolean hitZ = Math.abs(allowed.z - delta.z) > 1e-7;
 		s.onGround = hitY && delta.y < 0;
+		s.impactVelocity.set(hitX ? s.vel.x : 0, hitY ? s.vel.y : 0, hitZ ? s.vel.z : 0);
 
 		double impact = 0;
 		if (hitX) impact = Math.max(impact, resolveAxis(s, 0, p));

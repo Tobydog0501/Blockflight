@@ -23,7 +23,11 @@ public enum Action {
 	CAMERA_VIEW("camera_view", InputConstants.KEY_V),
 	TOGGLE_OSD("osd", InputConstants.UNKNOWN.getValue()),
 	/** DVR: by default a press starts recording and the next one stops it. */
-	RECORD("record", InputConstants.KEY_J, SwitchMode.TOGGLE, SwitchMode.TOGGLE);
+	RECORD("record", InputConstants.KEY_J, SwitchMode.TOGGLE, SwitchMode.TOGGLE),
+	/** Kamikaze drones: makes the payload live (impact fuse and Detonate). Independent of motor arming. */
+	ARM_PAYLOAD("arm_payload", InputConstants.KEY_Y, SwitchMode.HOLD, SwitchMode.TOGGLE),
+	/** Kamikaze drones: sets off an armed payload. */
+	DETONATE("detonate", InputConstants.KEY_U);
 
 	public enum Kind { ON_OFF, TRIGGER }
 
