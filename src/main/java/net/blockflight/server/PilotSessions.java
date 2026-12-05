@@ -12,6 +12,7 @@ import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.KamikazeDroneEntity;
 import net.blockflight.item.RadioItem;
+import net.blockflight.network.ModPayloads.ArmPayloadC2S;
 import net.blockflight.network.ModPayloads.BeepC2S;
 import net.blockflight.network.ModPayloads.DetonateC2S;
 import net.blockflight.network.ModPayloads.DroneStateC2S;
@@ -59,6 +60,7 @@ public final class PilotSessions {
 		ServerPlayNetworking.registerGlobalReceiver(BeepC2S.TYPE, (p, ctx) -> beep(ctx.player()));
 		ServerPlayNetworking.registerGlobalReceiver(DroneStateC2S.TYPE, (p, ctx) -> state(ctx.player(), p));
 		ServerPlayNetworking.registerGlobalReceiver(DetonateC2S.TYPE, (p, ctx) -> detonate(ctx.player(), p));
+		ServerPlayNetworking.registerGlobalReceiver(ArmPayloadC2S.TYPE, (p, ctx) -> armPayload(ctx.player(), p));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> end(handler.player, null));
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			if (ServerPlayNetworking.canSend(handler.player, ServerRulesS2C.TYPE)) {
@@ -263,8 +265,22 @@ public final class PilotSessions {
 		end(player, "message.blockflight.detonated");
 	}
 
-	/** A piloted drone was destroyed (shot down, blown up, hit): end the session with a message and forget the link. */
-	public static void droneDestroyed(ServerLevel level, DroneEntity drone, UUID pilot, boolean shot) {
+	/** A kamikaze pilot armed the payload or made it safe. */
+	private static void armPayload(ServerPlayer player, ArmPayloadC2S p) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session == null || session.droneId != p.droneId()) {
+			return;
+		}
+		if (player.level().getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone && !drone.isRemoved()) {
+			drone.setPayloadArmed(p.armed());
+		}
+	}
+
+	/**
+	 * A piloted drone was destroyed (shot down, blown up, hit): end the session with the given message and forget the
+	 * link. Called after the drone was removed (and its payload went off, if it did), so the pilot sees that first.
+	 */
+	public static void droneDestroyed(ServerLevel level, DroneEntity drone, UUID pilot, String reason) {
 		ServerPlayer player = level.getServer().getPlayerList().getPlayer(pilot);
 		if (player == null) {
 			return;
@@ -274,7 +290,7 @@ public final class PilotSessions {
 			return;
 		}
 		RadioItem.unlinkAll(player, drone.getUUID());
-		end(player, shot ? "message.blockflight.shot_down" : "message.blockflight.drone_destroyed");
+		end(player, reason);
 	}
 
 	private static void beep(ServerPlayer player) {

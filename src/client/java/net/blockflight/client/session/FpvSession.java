@@ -104,6 +104,8 @@ public final class FpvSession {
 
 	// Kamikaze payload. Armed by its own switch, independent of the motors.
 	private boolean payloadArmed;
+	/** What the server was last told about {@link #payloadArmed} (it starts every flight safe). */
+	private boolean payloadArmedSent;
 	private boolean payloadNeedsCycle;
 	private boolean detonationSent;
 	private int detonationTicks;
@@ -288,6 +290,7 @@ public final class FpvSession {
 		lastHealth = mc.player != null ? mc.player.getHealth() : -1;
 		Bindings.clearToggle(Action.ARM_PAYLOAD);
 		payloadArmed = false;
+		payloadArmedSent = false;
 		payloadNeedsCycle = Bindings.isOn(Action.ARM_PAYLOAD);
 		detonationSent = false;
 		// Read the sticks now so arming checks never see stale values from a previous flight.
@@ -311,6 +314,7 @@ public final class FpvSession {
 		input.turtle = false;
 		Bindings.clearToggle(Action.ARM);
 		payloadArmed = false;
+		payloadArmedSent = false;
 		payloadNeedsCycle = false;
 		detonationSent = false;
 		Bindings.clearToggle(Action.ARM_PAYLOAD);
@@ -628,6 +632,11 @@ public final class FpvSession {
 
 		if (kind != Kind.ENTITY || !ClientPlayNetworking.canSend(ModPayloads.DroneStateC2S.TYPE)) {
 			return; // freecam: nothing to tell the server
+		}
+		if (isKamikaze() && payloadArmed != payloadArmedSent && ClientPlayNetworking.canSend(ModPayloads.ArmPayloadC2S.TYPE)) {
+			// So the server can set the payload off if the drone gets shot down.
+			ClientPlayNetworking.send(new ModPayloads.ArmPayloadC2S(drone.getId(), payloadArmed));
+			payloadArmedSent = payloadArmed;
 		}
 		ClientPlayNetworking.send(new ModPayloads.DroneStateC2S(
 			drone.getId(), state.pos.x, state.pos.y, state.pos.z,

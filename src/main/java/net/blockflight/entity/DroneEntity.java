@@ -334,10 +334,10 @@ public class DroneEntity extends Entity {
 	}
 
 	/**
-	 * Destroyed (dropped as an item) by a player's hit, an explosion, or anything shot or thrown at it: arrows, tridents,
-	 * snowballs, and other mods' bullets (e.g. TaCZ), whatever damage type they use, as long as they are projectiles.
-	 * A piloted drone is shot down mid-air the same way; the pilot is told and returns to their body. The pilot can't
-	 * hit their own drone.
+	 * Destroyed (see {@link #destroy}) by a player's hit, an explosion, or anything shot or thrown at it: arrows,
+	 * tridents, snowballs, and other mods' bullets (e.g. TaCZ), whatever damage type they use, as long as they are
+	 * projectiles. A piloted drone is shot down mid-air the same way; the pilot is told and returns to their body. The
+	 * pilot can't hit their own drone.
 	 */
 	@Override
 	public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
@@ -353,15 +353,27 @@ public class DroneEntity extends Entity {
 		if (pilot != null && attacker != null && attacker.getUUID().equals(pilot)) {
 			return false;
 		}
-		if (pilot != null) {
-			PilotSessions.droneDestroyed(level, this, pilot, shot);
+		UUID pilotId = pilot;
+		String reason = destroy(level, source, shot);
+		if (pilotId != null) {
+			PilotSessions.droneDestroyed(level, this, pilotId, reason);
 		}
-		if (!(attacker instanceof Player p && p.getAbilities().instabuild)) {
+		return true;
+	}
+
+	/**
+	 * Breaks the drone: drops it as an item (unless a creative player broke it) and removes it.
+	 *
+	 * @param shot whether a projectile did it
+	 * @return the message for the pilot, if someone was flying it
+	 */
+	protected String destroy(ServerLevel level, DamageSource source, boolean shot) {
+		if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
 			spawnAtLocation(level, new ItemStack(droneItem()));
 		}
 		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.8F, 1.4F);
 		discard();
-		return true;
+		return shot ? "message.blockflight.shot_down" : "message.blockflight.drone_destroyed";
 	}
 
 	@Override

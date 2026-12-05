@@ -120,6 +120,26 @@ public final class ModPayloads {
 	}
 
 	/** The server accepted a pilot; the client switches its camera to the drone. */
+	/**
+	 * Kamikaze drone: the pilot armed the payload or made it safe. Lets the server set the payload off if the drone is
+	 * shot down while armed.
+	 */
+	public record ArmPayloadC2S(int droneId, boolean armed) implements CustomPacketPayload {
+		public static final Type<ArmPayloadC2S> TYPE = new Type<>(Blockflight.id("arm_payload"));
+		public static final StreamCodec<FriendlyByteBuf, ArmPayloadC2S> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeVarInt(p.droneId);
+				buf.writeBoolean(p.armed);
+			},
+			buf -> new ArmPayloadC2S(buf.readVarInt(), buf.readBoolean())
+		);
+
+		@Override
+		public Type<ArmPayloadC2S> type() {
+			return TYPE;
+		}
+	}
+
 	public record SessionStartS2C(int droneId, double homeX, double homeY, double homeZ, float homeYaw, int maxRange) implements CustomPacketPayload {
 		public static final Type<SessionStartS2C> TYPE = new Type<>(Blockflight.id("session_start"));
 		public static final StreamCodec<FriendlyByteBuf, SessionStartS2C> CODEC = StreamCodec.of(
@@ -176,6 +196,7 @@ public final class ModPayloads {
 		c2s.register(BeepC2S.TYPE, BeepC2S.CODEC);
 		c2s.register(DroneStateC2S.TYPE, DroneStateC2S.CODEC);
 		c2s.register(DetonateC2S.TYPE, DetonateC2S.CODEC);
+		c2s.register(ArmPayloadC2S.TYPE, ArmPayloadC2S.CODEC);
 
 		//? if >=26.1 {
 		PayloadTypeRegistry<RegistryFriendlyByteBuf> s2c = PayloadTypeRegistry.clientboundPlay();

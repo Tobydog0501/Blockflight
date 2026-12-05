@@ -40,6 +40,8 @@
   "message.blockflight.drone_lost": "Drone lost.",
   "message.blockflight.shot_down": "Shot down!",
   "message.blockflight.drone_destroyed": "Drone destroyed.",
+  "message.blockflight.shot_down_detonated": "Shot down! The payload went off.",
+  "message.blockflight.drone_destroyed_detonated": "Drone hit! The payload went off.",
   "message.blockflight.freecam_fallback": "This server doesn't have Blockflight - flying in Freecam mode.",
   "message.blockflight.freecam_disabled": "Freecam is disabled on this server.",
   "message.blockflight.detonated": "Payload detonated."

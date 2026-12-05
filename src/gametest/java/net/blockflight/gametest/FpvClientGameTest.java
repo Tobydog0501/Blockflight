@@ -701,6 +701,88 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "a drone hit by an arrow must be destroyed");
 		ctx.waitTicks(3);
 		ctx.takeScreenshot("25-shot-down");
+
+		shootKamikaze(ctx, world, false);
+		shootKamikaze(ctx, world, true);
+	}
+
+	/**
+	 * Shoots a kamikaze drone hovering in mid-air over a 3x3 stone pad. With the payload armed it must go off (stone
+	 * breaks, no item); safe, it must just break and drop as an item.
+	 */
+	private void shootKamikaze(ClientGameTestContext ctx, TestSingleplayerContext world, boolean armed) {
+		String what = armed ? "armed kamikaze" : "safe kamikaze";
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base));
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id), "should fly the " + what);
+		net.minecraft.world.phys.Vec3 hover = ctx.computeOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			return new net.minecraft.world.phys.Vec3(st.pos.x, st.pos.y + 3, st.pos.z);
+		});
+		Runnable pin = () -> ctx.runOnClient(mc -> {
+			if (FpvSession.get().active()) FpvSession.get().state().resetAt(hover.x, hover.y, hover.z, -90);
+		});
+		for (int i = 0; i < 10; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		net.minecraft.core.BlockPos pad = net.minecraft.core.BlockPos.containing(hover.x, hover.y - 2, hover.z);
+		String padBox = String.format("%d %d %d %d %d %d", pad.getX() - 1, pad.getY(), pad.getZ() - 1, pad.getX() + 1, pad.getY(), pad.getZ() + 1);
+		world.getServer().runCommand("fill " + padBox + " minecraft:stone");
+		world.getServer().runCommand("kill @e[type=item]");
+		if (armed) {
+			ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
+			for (int i = 0; i < 20 && !serverPayloadArmed(world, id); i++) {
+				pin.run();
+				ctx.waitTicks(1);
+			}
+			assertTrue(serverPayloadArmed(world, id), "the server should learn that the payload is armed");
+		} else {
+			pin.run();
+			ctx.waitTicks(1);
+			assertTrue(!serverPayloadArmed(world, id), "the payload should be safe");
+		}
+		int stoneBefore = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "summon minecraft:arrow %.3f %.3f %.3f {Motion:[3.0d,0.0d,0.0d]}",
+			hover.x - 4, hover.y + 0.05, hover.z));
+		for (int i = 0; i < 20 && ctx.computeOnClient(mc -> FpvSession.get().active()); i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "the pilot should be back in their body after the " + what + " was shot down");
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "a shot " + what + " must be gone");
+		int stoneAfter = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
+		int drops = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
+			net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
+			e -> e.getItem().is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)).size());
+		System.out.println("[blockflight-test] shot " + what + ": stone " + stoneBefore + " -> " + stoneAfter + ", dropped items " + drops);
+		if (armed) {
+			assertTrue(stoneAfter < stoneBefore, "an armed payload must go off when shot down");
+			assertTrue(drops == 0, "a kamikaze that went off must not drop as an item");
+		} else {
+			assertTrue(stoneAfter == stoneBefore, "a safe payload must not go off");
+			assertTrue(drops == 1, "a safe kamikaze should drop as an item, got " + drops);
+		}
+		ctx.waitTicks(3);
+		ctx.takeScreenshot(armed ? "27-armed-kamikaze-shot" : "26-safe-kamikaze-shot");
+		world.getServer().runCommand("kill @e[type=item]");
+		world.getServer().runCommand("fill " + padBox + " minecraft:air");
+	}
+
+	private static boolean serverPayloadArmed(TestSingleplayerContext world, java.util.UUID id) {
+		return world.getServer().computeOnServer(srv ->
+			srv.overworld().getEntity(id) instanceof net.blockflight.entity.KamikazeDroneEntity k && k.isPayloadArmed());
+	}
+
+	private static int countStoneAround(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos center) {
+		int n = 0;
+		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(center.offset(-1, 0, -1), center.offset(1, 0, 1))) {
+			if (srv.overworld().getBlockState(p).is(net.minecraft.world.level.block.Blocks.STONE)) n++;
+		}
+		return n;
 	}
 
 	private static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {

@@ -119,7 +119,9 @@ like any drone entity: the radio links to it, and **H** puts the goggles on.
 - Taking the goggles off makes the payload safe. A kamikaze drone nobody is flying never explodes by itself.
 - The blast is as strong as a charged creeper's (power 6: it hurts mobs and players up to 12 blocks away) and breaks
   blocks. Kills count as the pilot's. Servers can change both (see [Configuration files](#configuration-files)).
-- A kamikaze drone can be shot down before it gets there; that destroys it without setting off the payload.
+- A kamikaze drone can be shot down before it gets there. If its payload is armed, the payload goes off where the drone
+  is hit (this also happens if another blast or a player's hit destroys it), and kills count for whoever shot it. With
+  the payload safe, it just breaks and drops as an item.
 - Quick deploy (**B**) always uses a regular drone.
 
 ## OSD
@@ -300,7 +302,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.2 && git push origin v0.3.2`.
+  2. Tag the commit: `git tag v0.3.3 && git push origin v0.3.3`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
