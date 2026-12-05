@@ -5,7 +5,7 @@
   "item.blockflight.radio": "Radio Transmitter",
   "entity.blockflight.drone": "FPV Drone",
   "entity.blockflight.kamikaze_drone": "Kamikaze Drone",
-  "tooltip.blockflight.kamikaze_drone": "Explodes on a nose-first hit or Detonate while its payload is armed",
+  "tooltip.blockflight.kamikaze_drone": "Carries a 600 g payload that explodes on a nose-first hit or Detonate while armed",
   "tooltip.blockflight.radio.linked": "Linked to a drone",
   "tooltip.blockflight.radio.unlinked": "Right-click a drone to link it",
   "tooltip.blockflight.radio.linked_kamikaze": "Linked to a kamikaze drone",

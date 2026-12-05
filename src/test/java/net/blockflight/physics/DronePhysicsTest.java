@@ -170,6 +170,31 @@ class DronePhysicsTest {
 	}
 
 	@Test
+	void kamikazePayloadIsHeavier() {
+		DroneProfile base = calm();
+		DroneProfile loaded = base.withPayload(DroneProfile.KAMIKAZE_PAYLOAD_GRAMS);
+		assertTrue(Presets.freestyle5().withPayload(DroneProfile.KAMIKAZE_PAYLOAD_GRAMS).massGrams > 1000,
+			"a kamikaze on the default profile must weigh over 1 kg");
+		assertEquals(650, base.massGrams, 1e-9, "the flown profile itself is unchanged");
+		assertEquals(28, base.angularResponseMs, 1e-9);
+		assertTrue(loaded.angularResponseMs > base.angularResponseMs, "extra inertia slows rotation");
+		assertTrue(DronePhysics.hoverMotorFraction(loaded) > DronePhysics.hoverMotorFraction(base) + 0.1);
+
+		// At the unloaded hover throttle the loaded quad sinks.
+		DronePhysics phys = new DronePhysics();
+		DroneState s = new DroneState();
+		s.resetAt(0, 100, 0, 0);
+		s.armed = true;
+		double hover = DronePhysics.hoverMotorFraction(base);
+		s.motor = hover;
+		FlightInput in = new FlightInput().set(0, 0, 0, stickFor(hover));
+		for (int i = 0; i < 500; i++) {
+			phys.step(s, in, loaded, Collider.NONE);
+		}
+		assertTrue(s.vel.y < -1, "should sink with the payload, vy=" + s.vel.y);
+	}
+
+	@Test
 	void angleModeSelfLevels() {
 		DroneProfile p = calm();
 		DronePhysics phys = new DronePhysics();

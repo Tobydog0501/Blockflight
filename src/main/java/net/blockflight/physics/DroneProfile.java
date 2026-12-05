@@ -6,6 +6,9 @@ package net.blockflight.physics;
  * Units: SI, 1 block = 1 meter.
  */
 public final class DroneProfile {
+	/** The kamikaze drone's explosive payload, carried on top of whatever profile it is flown with. */
+	public static final double KAMIKAZE_PAYLOAD_GRAMS = 600;
+
 	public int version = 1;
 	public String name = "5\" Freestyle";
 
@@ -106,6 +109,19 @@ public final class DroneProfile {
 		hitboxSize = Rates.clamp(hitboxSize, 0.05, 1.0);
 		throttleMid = Rates.clamp(throttleMid, 0.05, 0.95);
 		return this;
+	}
+
+	/**
+	 * A copy carrying {@code grams} of extra mass: heavier, and slower to rotate because of the added inertia.
+	 * This profile is left unchanged.
+	 */
+	public DroneProfile withPayload(double grams) {
+		DroneProfile p = copy();
+		if (grams > 0) {
+			p.angularResponseMs = angularResponseMs * Math.sqrt((massGrams + grams) / massGrams);
+			p.massGrams = massGrams + grams;
+		}
+		return p;
 	}
 
 	public DroneProfile copy() {

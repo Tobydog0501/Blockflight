@@ -14,6 +14,7 @@ import net.blockflight.client.binding.Bindings;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.OsdStore;
+import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.screen.OsdEditorScreen;
 import net.blockflight.client.screen.OsdSettingsScreen;
 import net.blockflight.osd.OsdConfig;
@@ -572,9 +573,32 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "goggles are required in survival");
 
 		world.getServer().runCommand("item replace entity @a armor.head with blockflight:goggles");
+		// A hitbox taller than the entity's used to start inside the ground and sink through it.
+		double placedY = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+				var stack = player.getInventory().getItem(i);
+				if (stack.has(net.blockflight.registry.ModComponents.LINKED_DRONE)
+					&& player.level().getEntity(stack.get(net.blockflight.registry.ModComponents.LINKED_DRONE)) instanceof net.blockflight.entity.DroneEntity d) {
+					return d.getY();
+				}
+			}
+			return Double.NaN;
+		});
+		double hitboxBefore = ctx.computeOnClient(mc -> ProfileStore.active().hitboxSize);
+		ctx.runOnClient(mc -> ProfileStore.active().hitboxSize = 0.5);
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		ctx.waitTicks(20);
+		double[] rest = ctx.computeOnClient(mc -> new double[] {
+			FpvSession.get().state().pos.y - ProfileStore.active().hitboxHeight() / 2, FpvSession.get().state().onGround ? 1 : 0
+		});
+		System.out.println("[blockflight-test] survival: placed at y " + placedY + ", box bottom after goggles " + rest[0]);
+		ctx.takeScreenshot("13b-survival-goggles-on-ground");
+		assertTrue(rest[0] > placedY - 0.02 && rest[0] < placedY + 0.1, "the drone must stay on the ground, not sink into it");
+		assertTrue(rest[1] == 1, "the drone should be resting on the ground");
+		ctx.runOnClient(mc -> ProfileStore.active().hitboxSize = hitboxBefore);
 		java.util.UUID flying = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
 		java.util.UUID linked = world.getServer().computeOnServer(srv -> {
 			var player = srv.getPlayerList().getPlayers().get(0);

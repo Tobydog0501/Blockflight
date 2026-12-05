@@ -98,6 +98,9 @@ like any drone entity: the radio links to it, and **H** puts the goggles on.
 
 - **No Freecam.** A kamikaze is always the real entity, so the server needs the mod. If your radio is linked to a
   kamikaze drone, **H** flies it even when *Fly as* is set to Freecam.
+- **It's heavy.** The payload adds 600 g to whatever profile you fly, so the default 5" Freestyle weighs 1.25 kg.
+  It needs more throttle to hover (about 44% instead of 32%), keeps its momentum longer, and turns a little more
+  slowly. Small profiles struggle: a 3" Cinewhoop needs about 67% throttle to hover, and a Tiny Whoop can't take off.
 - **Arm payload** (radio switch, or **Y**) makes the payload live. It's separate from arming the motors:
   - On the radio it's *Hold* by default (a 2-position switch); the key toggles.
   - If the switch is already on when you put the goggles on (or after a reset), flip it off and on again.
@@ -289,7 +292,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.0 && git push origin v0.3.0`.
+  2. Tag the commit: `git tag v0.3.1 && git push origin v0.3.1`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 

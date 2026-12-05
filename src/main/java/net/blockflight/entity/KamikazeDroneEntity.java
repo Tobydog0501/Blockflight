@@ -1,6 +1,7 @@
 package net.blockflight.entity;
 
 import net.blockflight.config.ServerConfig;
+import net.blockflight.physics.DroneProfile;
 import net.blockflight.registry.ModItems;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -24,6 +25,11 @@ public class KamikazeDroneEntity extends DroneEntity {
 	@Override
 	protected Item droneItem() {
 		return ModItems.KAMIKAZE_DRONE;
+	}
+
+	@Override
+	public double payloadGrams() {
+		return DroneProfile.KAMIKAZE_PAYLOAD_GRAMS;
 	}
 
 	/** Blows up the payload at the given point. Kills are credited to the pilot. */

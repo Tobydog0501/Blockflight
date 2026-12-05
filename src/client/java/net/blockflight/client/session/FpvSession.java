@@ -88,6 +88,8 @@ public final class FpvSession {
 	private double accumulator;
 	private long lastFrameNanos;
 	private double alpha;
+	/** Hitbox size the drone was last lifted clear of the ground with (see {@link #unstick}). */
+	private double unstuckHitbox = -1;
 
 	private boolean armSwitchPrev;
 	private boolean needSwitchCycle;
@@ -269,6 +271,7 @@ public final class FpvSession {
 		Vec3 v = d.getDeltaMovement();
 		state.vel.set(v.x * 20, v.y * 20, v.z * 20);
 		state.armed = false;
+		unstick();
 		prev.copyFrom(state);
 		accumulator = 0;
 		lastFrameNanos = 0;
@@ -346,8 +349,11 @@ public final class FpvSession {
 		lastFrameNanos = now;
 
 		readSticks();
-		DroneProfile profile = ProfileStore.active();
-		boolean ghost = kind == Kind.FREECAM && ClientConfig.get().freecamGhost;
+		DroneProfile profile = flightProfile();
+		if (profile.hitboxSize != unstuckHitbox) {
+			unstick(); // the hitbox was edited mid-flight: a bigger box must not start inside the ground
+		}
+		boolean ghost = isGhost();
 		Collider collider = ghost ? Collider.NONE : new LevelCollider(mc.level);
 		accumulator += frameDt;
 		int steps = 0;
@@ -506,6 +512,31 @@ public final class FpvSession {
 		disarm(true);
 	}
 
+	/** The active profile, plus the payload's weight when flying a drone that carries one. */
+	private DroneProfile flightProfile() {
+		DroneProfile base = ProfileStore.active();
+		double payload = drone != null ? drone.payloadGrams() : 0;
+		return payload > 0 ? base.withPayload(payload) : base;
+	}
+
+	private boolean isGhost() {
+		return kind == Kind.FREECAM && ClientConfig.get().freecamGhost;
+	}
+
+	/**
+	 * Lifts the drone out of any block its box starts inside. The start position comes from the synced entity, which
+	 * can sit a hair inside the ground (network rounding, or a taller hitbox than the one it last rested with), and
+	 * vanilla collision ignores blocks a box already overlaps, so the drone would sink straight through them.
+	 */
+	private void unstick() {
+		DroneProfile p = flightProfile();
+		unstuckHitbox = p.hitboxSize;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level != null && !isGhost()) {
+			new LevelCollider(mc.level).depenetrate(state.pos, p.hitboxSize / 2.0, p.hitboxHeight() / 2.0);
+		}
+	}
+
 	/** Keeps the client-side entity exactly where the local simulation is, every frame. */
 	private void syncEntity() {
 		Vector3d p = interpolatedPos(new Vector3d());
@@ -660,6 +691,7 @@ public final class FpvSession {
 	/** Back to the launch point, disarmed. */
 	public void reset() {
 		state.resetAt(home.x, home.y, home.z, homeYaw);
+		unstick();
 		prev.copyFrom(state);
 		crashed = false;
 		wentInWater = false;

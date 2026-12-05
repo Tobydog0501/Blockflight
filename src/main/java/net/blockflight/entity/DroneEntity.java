@@ -68,7 +68,7 @@ public class DroneEntity extends Entity {
 	// Server-side unpowered simulation.
 	private final DroneState sim = new DroneState();
 	private final DronePhysics physics = new DronePhysics();
-	private final DroneProfile fallProfile = new DroneProfile();
+	private @Nullable DroneProfile fallProfile;
 	private boolean simInitialized;
 	private boolean resting;
 
@@ -140,8 +140,14 @@ public class DroneEntity extends Entity {
 			simInitialized = false;
 			return;
 		}
+		if (fallProfile == null) {
+			fallProfile = new DroneProfile().withPayload(payloadGrams());
+		}
+		LevelCollider collider = new LevelCollider(level);
 		if (!simInitialized) {
 			sim.pos.set(getX(), getY() + CENTER_OFFSET, getZ());
+			// The pilot's profile may have had a smaller hitbox than ours: don't start inside the ground.
+			collider.depenetrate(sim.pos, fallProfile.hitboxSize / 2.0, fallProfile.hitboxHeight() / 2.0);
 			Vec3 v = getDeltaMovement();
 			sim.vel.set(v.x * 20, v.y * 20, v.z * 20);
 			Quaternionfc q = getEntityData().get(DATA_ROTATION);
@@ -154,7 +160,6 @@ public class DroneEntity extends Entity {
 		if (resting) {
 			return;
 		}
-		LevelCollider collider = new LevelCollider(level);
 		FlightInput idle = new FlightInput();
 		for (int i = 0; i < 25; i++) {
 			physics.step(sim, idle, fallProfile, collider);
@@ -283,6 +288,11 @@ public class DroneEntity extends Entity {
 			return InteractionResult.SUCCESS;
 		}
 		return InteractionResult.PASS;
+	}
+
+	/** Extra mass (grams) this drone carries on top of the profile it is flown with. */
+	public double payloadGrams() {
+		return 0;
 	}
 
 	/** The item this drone is placed from, picked up as and dropped as. */
