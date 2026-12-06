@@ -21,6 +21,7 @@ import net.blockflight.osd.OsdConfig;
 import net.blockflight.osd.OsdElement;
 import net.blockflight.client.input.JoystickManager;
 import net.blockflight.client.screen.BindingsScreen;
+import net.blockflight.client.screen.BlastPowerScreen;
 import net.blockflight.client.screen.CalibrationScreen;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.screen.RatesScreen;
@@ -169,6 +170,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			osdEditor(ctx);
 			switchModes(ctx);
 			kamikaze(ctx, world);
+			creativeKamikaze(ctx, world);
 			shootDown(ctx, world);
 			survival(ctx, world);
 		}
@@ -611,17 +613,17 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			int crafted = world.getServer().computeOnServer(srv -> craftedPayload(srv, n));
 			assertTrue(crafted == KamikazePayload.forTnt(n), "drone + " + n + " TNT should craft payload " + KamikazePayload.forTnt(n) + ", got " + crafted);
 		}
-		// A 5-TNT kamikaze: the pilot's client flies it 1 kg heavier, and its warhead is drawn bigger.
+		// A 5-TNT kamikaze: the pilot's client flies it 1.5 kg heavier, and its warhead is drawn bigger.
 		java.util.UUID heavy = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.MAX_POWER));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
 		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(heavy), "should fly the heavy kamikaze");
 		double heavyGrams = ctx.computeOnClient(mc -> FpvSession.get().drone().payloadGrams());
-		assertTrue(heavyGrams == 1000, "a 5-TNT payload should weigh 1000 g on the pilot's client, got " + heavyGrams);
+		assertTrue(heavyGrams == 1500, "a 5-TNT payload should weigh 1500 g on the pilot's client, got " + heavyGrams);
 		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
 		ctx.waitTicks(5);
-		ctx.takeScreenshot("20-kamikaze-1kg-chase");
+		ctx.takeScreenshot("20-kamikaze-1500g-chase");
 		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
 		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
@@ -685,6 +687,112 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.takeScreenshot("23-kamikaze-crater");
 
 		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY);
+	}
+
+	/**
+	 * Creative Kamikaze Drone: a fixed 1.2 kg payload whatever its power; blast power 1..50 set from the slider screen
+	 * (the server clamps it and ignores other items); the server cap still applies. No real power-50 blast here.
+	 */
+	private void creativeKamikaze(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		// Rules, on the server.
+		float[] r = world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			var creative = net.blockflight.registry.ModEntities.CREATIVE_KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			var regular = net.blockflight.registry.ModEntities.KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			creative.setPayloadPower(99);
+			regular.setPayloadPower(50);
+			float creativeGramsAt50 = (float) creative.payloadGrams();
+			creative.setPayloadPower(2);
+			float creativeGramsAt2 = (float) creative.payloadGrams();
+			creative.setPayloadPower(50);
+			var cfg = net.blockflight.config.ServerConfig.get();
+			float saved = cfg.kamikazeMaxExplosionPower;
+			cfg.kamikazeMaxExplosionPower = 4;
+			float capped = creative.blastPower();
+			cfg.kamikazeMaxExplosionPower = saved;
+			return new float[] {creativeGramsAt50, creativeGramsAt2, creative.getPayloadPower(), creative.blastPower(), regular.getPayloadPower(), regular.blastPower(), capped};
+		});
+		assertTrue(r[0] == 1200 && r[1] == 1200, "the creative payload should always weigh 1200 g, got " + r[0] + " / " + r[1]);
+		assertTrue(r[2] == 50 && r[3] == 50, "the creative drone should go up to power 50, got " + r[2] + " / blast " + r[3]);
+		assertTrue(r[4] == 10 && r[5] == 10, "a regular kamikaze should stop at 10, got " + r[4] + " / blast " + r[5]);
+		assertTrue(r[6] == 4, "the server cap should still apply, got " + r[6]);
+
+		// The item and its slider screen.
+		world.getServer().runCommand("clear @a");
+		world.getServer().runCommand("item replace entity @a weapon.mainhand with blockflight:creative_kamikaze_drone");
+		world.getServer().runCommand("give @a blockflight:radio");
+		ctx.waitTicks(3);
+		BlastPowerScreen[] screen = new BlastPowerScreen[1];
+		ctx.setScreen(() -> screen[0] = BlastPowerScreen.forHand(net.minecraft.client.Minecraft.getInstance().player, net.minecraft.world.InteractionHand.MAIN_HAND));
+		ctx.waitTicks(2);
+		assertTrue(screen[0].power() == KamikazePayload.CREATIVE_DEFAULT_POWER, "a new creative drone should start at power 10, got " + screen[0].power());
+		ctx.setScreen(() -> screen[0] = new BlastPowerScreen(net.minecraft.world.InteractionHand.MAIN_HAND, 30));
+		ctx.waitTicks(2);
+		ctx.takeScreenshot("24-creative-blast-power");
+		ctx.runOnClient(mc -> screen[0].apply());
+		ctx.setScreen(() -> null);
+		waitForHeldPower(ctx, world, 30);
+		assertTrue(heldPower(world) == 30, "Done should set the blast power to 30, got " + heldPower(world));
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new net.blockflight.network.ModPayloads.SetBlastPowerC2S(false, 99)));
+		waitForHeldPower(ctx, world, 50);
+		assertTrue(heldPower(world) == 50, "the server should clamp the blast power to 50, got " + heldPower(world));
+		ctx.waitTicks(2);
+		int clientSees = ctx.computeOnClient(mc -> net.blockflight.item.CreativeKamikazeDroneItem.blastPower(mc.player.getMainHandItem()));
+		assertTrue(clientSees == 50, "the client's stack should update to 50, got " + clientSees);
+
+		// Placed (copied from the item), it flies with the fixed 1.2 kg payload.
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
+		java.util.UUID id = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = player.level();
+			var drone = net.blockflight.registry.ModEntities.CREATIVE_KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			drone.copyFromStack(player.getMainHandItem());
+			drone.setPos(base.getX() + 2.5, base.getY() + 1.0, base.getZ() + 0.5);
+			drone.setInitialYaw(-90);
+			drone.setOwner(player.getUUID());
+			level.addFreshEntity(drone);
+			net.blockflight.item.RadioItem.link(net.blockflight.item.RadioItem.activeRadio(player), drone);
+			return drone.getUUID();
+		});
+		int placed = world.getServer().computeOnServer(srv ->
+			srv.overworld().getEntity(id) instanceof net.blockflight.entity.KamikazeDroneEntity k ? k.getPayloadPower() : -1);
+		assertTrue(placed == 50, "the placed drone should take the item's power, got " + placed);
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id), "should fly the creative kamikaze");
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().isKamikaze()), "the creative drone is a kamikaze (payload switch, Detonate)");
+		double grams = ctx.computeOnClient(mc -> FpvSession.get().drone().payloadGrams());
+		assertTrue(grams == 1200, "the pilot's client should fly a 1200 g payload, got " + grams);
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.waitTicks(5);
+		ctx.takeScreenshot("24-creative-kamikaze-chase");
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 60);
+		world.getServer().runOnServer(srv -> srv.overworld().getEntity(id).discard());
+
+		// Other items in hand are left alone.
+		world.getServer().runCommand("item replace entity @a weapon.mainhand with blockflight:kamikaze_drone[blockflight:payload=4]");
+		ctx.waitTicks(3);
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new net.blockflight.network.ModPayloads.SetBlastPowerC2S(false, 30)));
+		ctx.waitTicks(5);
+		assertTrue(heldPower(world) == 4, "a regular kamikaze's payload must not be changed by the slider, got " + heldPower(world));
+		world.getServer().runCommand("clear @a");
+		world.getServer().runCommand("give @a blockflight:radio");
+	}
+
+	/** The payload component on the item in the player's main hand, on the server (-1 if none). */
+	private static int heldPower(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).getMainHandItem()
+			.getOrDefault(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, -1));
+	}
+
+	private static void waitForHeldPower(ClientGameTestContext ctx, TestSingleplayerContext world, int power) {
+		for (int i = 0; i < 20 && heldPower(world) != power; i++) {
+			ctx.waitTicks(1);
+		}
 	}
 
 	/**

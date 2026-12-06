@@ -26,8 +26,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   - **Freecam:** a client-only camera rig with the same physics. It needs nothing on the server, so it works on
     vanilla servers too, and can optionally ghost through blocks.
 - **Kamikaze drone** with an explosive payload. It goes off when it hits something nose-first, or when you press
-  Detonate, while its payload is armed. More TNT makes a bigger blast and a heavier drone. See
-  [Kamikaze drone](#kamikaze-drone).
+  Detonate, while its payload is armed. More TNT makes a bigger blast and a heavier drone. A creative-only version
+  carries a fixed 1.2 kg payload with a blast power you set from 1 to 50. See [Kamikaze drone](#kamikaze-drone).
 - **Real FPV view.** The camera has full 3D orientation (rolls, flips, no gimbal lock) and uptilt. There are also
   chase and line-of-sight views.
 - **DVR recording** to MP4 (via ffmpeg, if installed) or a built-in MOV that needs nothing installed, from a radio
@@ -103,21 +103,21 @@ fly it like any drone entity: the radio links to it, and **H** puts the goggles 
 
 - **No Freecam.** A kamikaze is always the real entity, so the server needs the mod. If your radio is linked to a
   kamikaze drone, **H** flies it even when *Fly as* is set to Freecam.
-- **Pick the payload size when crafting.** Each TNT adds 2 blast power and 200 g. The payload's weight is added to
+- **Pick the payload size when crafting.** Each TNT adds 2 blast power and 300 g. The payload's weight is added to
   whatever profile you fly, so a bigger bang means a heavier drone. It needs more throttle to hover, keeps its momentum
   longer, and turns more slowly:
 
   | TNT | Payload | Blast power               | Hover throttle, 5" Freestyle |
   |-----|---------|---------------------------|------------------------------|
-  | 1   | 200 g   | 2 (smaller than creeper)  | 36%                          |
-  | 2   | 400 g   | 4 (TNT)                   | 41%                          |
-  | 3   | 600 g   | 6 (charged creeper)       | 44%                          |
-  | 4   | 800 g   | 8                         | 48%                          |
-  | 5   | 1 kg    | 10                        | 51%                          |
+  | 1   | 300 g   | 2 (smaller than creeper)  | 39%                          |
+  | 2   | 600 g   | 4 (TNT)                   | 44%                          |
+  | 3   | 900 g   | 6 (charged creeper)       | 49%                          |
+  | 4   | 1.2 kg  | 8                         | 54%                          |
+  | 5   | 1.5 kg  | 10                        | 58%                          |
 
-  Without a payload the 5" Freestyle hovers at 32%. Small profiles struggle: a 3" Cinewhoop needs 50% throttle with
-  1 TNT, 67% with 3 and 80% with 5, and a Tiny Whoop can't take off with any payload. The tooltip shows the payload,
-  and a bigger warhead hangs under the drone. Kamikaze drones from before 0.3.4 carry 3 TNT (600 g).
+  Without a payload the 5" Freestyle hovers at 32%. Small profiles struggle: a 3" Cinewhoop needs 55% throttle with
+  1 TNT, 77% with 3 and can barely lift 5 (94%), and a Tiny Whoop can't take off with any payload. The tooltip shows
+  the payload, and a bigger warhead hangs under the drone. Kamikaze drones from before 0.3.4 carry 3 TNT (900 g).
 - **Arm payload** (radio switch, or **Y**) makes the payload live. It's separate from arming the motors:
   - On the radio it's *Hold* by default (a 2-position switch); the key toggles.
   - If the switch is already on when you put the goggles on (or after a reset), flip it off and on again.
@@ -137,6 +137,19 @@ fly it like any drone entity: the radio links to it, and **H** puts the goggles 
   is hit (this also happens if another blast or a player's hit destroys it), and kills count for whoever shot it. With
   the payload safe, it just breaks and drops as an item.
 - Quick deploy (**B**) always uses a regular drone.
+
+### Creative Kamikaze Drone
+
+A creative-only kamikaze, from the creative inventory's *Tools & Utilities* tab or
+`/give @s blockflight:creative_kamikaze_drone` (there's no recipe). It works like a Kamikaze Drone, with a purple
+warhead, except:
+
+- Its payload always weighs **1.2 kg** (the 5" Freestyle hovers at 54%), whatever the blast power.
+- **Right-click it in the air** to set the blast power with a slider, from 1 to **50** (it starts at 10). The tooltip
+  shows the setting, and a drone keeps it when placed, picked up or dropped. You can also set it with a command, e.g.
+  `/give @s blockflight:creative_kamikaze_drone[blockflight:payload=30]`.
+- Power 50 hurts mobs and players up to 100 blocks away and digs a huge crater. Big blasts can lag the server; server
+  owners can lower the limit with `kamikazeMaxExplosionPower`.
 
 ## OSD
 
@@ -236,6 +249,7 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 - **FPV Goggles**: string, leather, glass panes and redstone.
 - **Radio Transmitter**: copper, levers, redstone and iron.
 - **Kamikaze Drone**: an FPV Drone and 1 to 5 TNT (shapeless). More TNT makes a bigger, heavier payload.
+- The **Creative Kamikaze Drone** has no recipe.
 
 ## Configuration files
 
@@ -252,10 +266,13 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
   - `maxRangeBlocks`
   - `allowFlyingOthersDrones`
   - `allowFreecam`
-  - `kamikazeMaxExplosionPower`: the strongest kamikaze blast allowed (default `10.0`, the biggest payload; `0` = no
-    blasts). A blast is as strong as the payload (2 per TNT), but never stronger than this. Before 0.3.4 every kamikaze
-    blast had one power, `kamikazeExplosionPower`. If a file still has the old default (`6.0`, or `3.0` from before
-    0.3.2), the cap is `10.0`; a different value the server owner set becomes the cap.
+  - `kamikazeMaxExplosionPower`: the strongest kamikaze blast allowed (default `50.0`; `0` = no blasts). A blast is as
+    strong as the payload (2 per TNT, up to 10; a Creative Kamikaze Drone up to 50), but never stronger than this. Set
+    it to `10.0` to keep creative drones at the biggest craftable blast.
+    - Before 0.3.4 every kamikaze blast had one power, `kamikazeExplosionPower`. If a file still has the old default
+      (`6.0`, or `3.0` from before 0.3.2), it gets the default limit; a different value the server owner set becomes
+      the limit.
+    - 0.3.4 wrote a default of `10.0`; an unchanged `10.0` from 0.3.4 is raised to `50.0`.
   - `kamikazeBreaksBlocks`: whether that blast breaks blocks (default `true`)
 
 Versions 0.1.x used the id `fpvmod`. On first launch, `config/fpvmod/` and `config/fpvmod-server.json` are moved to
@@ -317,7 +334,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.4 && git push origin v0.3.4`.
+  2. Tag the commit: `git tag v0.3.5 && git push origin v0.3.5`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -329,7 +346,8 @@ The game test covers:
 - freecam: a client-only rig, collide vs ghost, refused when the server disallows it;
 - a drag in the OSD layout editor;
 - the kamikaze drone: entity even with Freecam selected, payload switch, Detonate, and the impact fuse breaking a
-  stone wall;
+  stone wall; crafting each payload size;
+- the Creative Kamikaze Drone: fixed weight, the blast power slider and its limits;
 - the survival rules (goggles, radio linking, quick deploy refused);
 - a dedicated-server round trip.
 

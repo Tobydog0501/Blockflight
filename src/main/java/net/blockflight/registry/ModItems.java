@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 /*import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 *///?}
 import net.blockflight.Blockflight;
+import net.blockflight.item.CreativeKamikazeDroneItem;
 import net.blockflight.item.DroneItem;
 import net.blockflight.item.RadioItem;
 import net.blockflight.physics.KamikazePayload;
@@ -18,10 +19,14 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 
 public final class ModItems {
 	public static final Item DRONE = register("drone", p -> new DroneItem(p, ModEntities.DRONE), new Item.Properties().stacksTo(1));
 	public static final Item KAMIKAZE_DRONE = register("kamikaze_drone", p -> new DroneItem(p, ModEntities.KAMIKAZE_DRONE), new Item.Properties().stacksTo(1));
+	/** Creative-only (no recipe): fixed 1.2 kg payload, blast power set with a slider. */
+	public static final Item CREATIVE_KAMIKAZE_DRONE = register("creative_kamikaze_drone", CreativeKamikazeDroneItem::new,
+		new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
 	public static final Item GOGGLES = register("goggles", Item::new, new Item.Properties().stacksTo(1).equippable(EquipmentSlot.HEAD));
 	public static final Item RADIO = register("radio", RadioItem::new, new Item.Properties().stacksTo(1));
 
@@ -46,6 +51,7 @@ public final class ModItems {
 				kamikaze.set(ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.forTnt(tnt));
 				output.accept(kamikaze);
 			}
+			output.accept(CREATIVE_KAMIKAZE_DRONE);
 			output.accept(GOGGLES);
 			output.accept(RADIO);
 		});

@@ -62,17 +62,32 @@ public class KamikazeDroneEntity extends DroneEntity {
 
 	@Override
 	public void copyFromStack(ItemStack stack) {
-		setPayloadPower(stack.getOrDefault(ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.DEFAULT_POWER));
+		setPayloadPower(stack.getOrDefault(ModComponents.KAMIKAZE_PAYLOAD, defaultPayloadPower()));
 	}
 
-	/** The payload's blast power, 1..10. */
+	/** The strongest payload this kind of drone carries. */
+	public int maxPayloadPower() {
+		return KamikazePayload.MAX_POWER;
+	}
+
+	/** The payload of a drone (or item) that doesn't say. */
+	public int defaultPayloadPower() {
+		return KamikazePayload.DEFAULT_POWER;
+	}
+
+	/** The payload's blast power, 1..{@link #maxPayloadPower()}. */
 	public int getPayloadPower() {
 		return getEntityData().get(DATA_PAYLOAD_POWER);
 	}
 
 	public void setPayloadPower(int power) {
-		getEntityData().set(DATA_PAYLOAD_POWER, KamikazePayload.clamp(power));
+		getEntityData().set(DATA_PAYLOAD_POWER, KamikazePayload.clamp(power, maxPayloadPower()));
 		payloadChanged();
+	}
+
+	/** How strong the blast will be: the payload, but never more than the server allows. */
+	public float blastPower() {
+		return Math.min(getPayloadPower(), ServerConfig.get().kamikazeMaxExplosionPower);
 	}
 
 	@Override
@@ -116,13 +131,12 @@ public class KamikazeDroneEntity extends DroneEntity {
 	public void detonate(ServerLevel level, @Nullable Entity culprit, double x, double y, double z) {
 		// Gone first, or the blast would "destroy" this drone and drop it as an item.
 		discard();
-		ServerConfig cfg = ServerConfig.get();
-		float power = Math.min(getPayloadPower(), cfg.kamikazeMaxExplosionPower);
+		float power = blastPower();
 		if (power <= 0) {
 			return;
 		}
 		level.explode(this, level.damageSources().explosion(this, culprit), null, x, y, z, power, false,
-			cfg.kamikazeBreaksBlocks ? Level.ExplosionInteraction.TNT : Level.ExplosionInteraction.NONE);
+			ServerConfig.get().kamikazeBreaksBlocks ? Level.ExplosionInteraction.TNT : Level.ExplosionInteraction.NONE);
 	}
 
 	@Override
@@ -135,6 +149,6 @@ public class KamikazeDroneEntity extends DroneEntity {
 	protected void readAdditionalSaveData(ValueInput input) {
 		super.readAdditionalSaveData(input);
 		// Drones saved before 0.3.4 have no payload size: they carried the default.
-		setPayloadPower(input.getIntOr("payload_power", KamikazePayload.DEFAULT_POWER));
+		setPayloadPower(input.getIntOr("payload_power", defaultPayloadPower()));
 	}
 }

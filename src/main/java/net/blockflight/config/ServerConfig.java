@@ -15,11 +15,14 @@ public final class ServerConfig {
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	/** Bumped when a default or a setting changes in a way existing files should pick up (see {@link #migrate}). */
-	static final int CURRENT_VERSION = 3;
+	static final int CURRENT_VERSION = 4;
 	/** The fixed kamikaze blast of 0.3.0/0.3.1 and of 0.3.2/0.3.3. */
 	private static final float LEGACY_DEFAULT_POWER_V1 = 3.0F;
 	private static final float LEGACY_DEFAULT_POWER_V2 = 6.0F;
-	public static final float MAX_EXPLOSION_POWER = 10.0F;
+	/** The cap's default in 0.3.4, before the Creative Kamikaze Drone could go higher. */
+	private static final float OLD_DEFAULT_MAX_POWER_V3 = 10.0F;
+	/** The Creative Kamikaze Drone's strongest blast; also the highest cap. */
+	public static final float MAX_EXPLOSION_POWER = 50.0F;
 	private static ServerConfig instance = new ServerConfig();
 
 	/** Format of the file; missing (0) in files written before 0.3.2. */
@@ -42,7 +45,8 @@ public final class ServerConfig {
 	public boolean allowFreecam = true;
 	/**
 	 * Strongest kamikaze blast allowed. A blast is as strong as the drone's payload (2 per TNT it was crafted with, up to
-	 * 10; creeper = 3, TNT = 4, charged creeper = 6) but never stronger than this. 0 = no blasts. Clamped to 0..10.
+	 * 10; creeper = 3, TNT = 4, charged creeper = 6; a Creative Kamikaze Drone up to 50) but never stronger than this.
+	 * 0 = no blasts. Clamped to 0..50. Big blasts can lag the server: lower it to limit the creative drone.
 	 */
 	public float kamikazeMaxExplosionPower = MAX_EXPLOSION_POWER;
 	/**
@@ -86,6 +90,10 @@ public final class ServerConfig {
 			}
 		}
 		cfg.kamikazeExplosionPower = null;
+		if (cfg.configVersion == 3 && cfg.kamikazeMaxExplosionPower == OLD_DEFAULT_MAX_POWER_V3) {
+			// 0.3.5 added the Creative Kamikaze Drone (up to 50); an untouched old cap follows the new default.
+			cfg.kamikazeMaxExplosionPower = MAX_EXPLOSION_POWER;
+		}
 		cfg.configVersion = CURRENT_VERSION;
 	}
 

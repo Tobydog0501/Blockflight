@@ -27,14 +27,15 @@ public final class ModComponents {
 	);
 
 	/**
-	 * A Kamikaze Drone item's payload: its blast power, 1..10 (see {@link KamikazePayload}). Missing on items from before
-	 * 0.3.4, which carry {@link KamikazePayload#DEFAULT_POWER}.
+	 * A kamikaze drone item's payload: its blast power (see {@link KamikazePayload}). 1..10 on a Kamikaze Drone, up to 50
+	 * on a Creative Kamikaze Drone; each drone clamps it to its own range. Missing on Kamikaze Drones from before 0.3.4,
+	 * which carry {@link KamikazePayload#DEFAULT_POWER}.
 	 */
 	public static final DataComponentType<Integer> KAMIKAZE_PAYLOAD = Registry.register(
 		BuiltInRegistries.DATA_COMPONENT_TYPE,
 		Blockflight.id("payload"),
 		DataComponentType.<Integer>builder()
-			.persistent(ExtraCodecs.intRange(KamikazePayload.MIN_POWER, KamikazePayload.MAX_POWER))
+			.persistent(ExtraCodecs.intRange(KamikazePayload.MIN_POWER, KamikazePayload.CREATIVE_MAX_POWER))
 			.networkSynchronized(ByteBufCodecs.VAR_INT)
 			.build()
 	);

@@ -77,6 +77,8 @@ KAMIKAZE = [
     "................",
 ]
 KAMIKAZE_PAL = dict(DRONE_PAL, T=hexc("c8352b"), W=hexc("eeeeee"), f=hexc("d6a531"))
+# The Creative Kamikaze Drone: same art, purple warhead.
+CREATIVE_KAMIKAZE_PAL = dict(KAMIKAZE_PAL, T=hexc("8e3fd6"))
 
 GOGGLES = [
     "................",
@@ -122,6 +124,7 @@ RADIO_PAL = {".": T, "a": hexc("2b2b2b"), "H": hexc("1a1a1a"), "B": hexc("4a4f57
 
 write_png(os.path.join(ROOT, "textures", "item", "drone.png"), from_art(DRONE, DRONE_PAL))
 write_png(os.path.join(ROOT, "textures", "item", "kamikaze_drone.png"), from_art(KAMIKAZE, KAMIKAZE_PAL))
+write_png(os.path.join(ROOT, "textures", "item", "creative_kamikaze_drone.png"), from_art(KAMIKAZE, CREATIVE_KAMIKAZE_PAL))
 write_png(os.path.join(ROOT, "textures", "item", "goggles.png"), from_art(GOGGLES, GOGGLES_PAL))
 write_png(os.path.join(ROOT, "textures", "item", "radio.png"), from_art(RADIO, RADIO_PAL))
 
@@ -152,6 +155,11 @@ rect(32, 28, 28, 14, hexc("c8352b"), hexc("a82a22"))  # kamikaze payload tube (T
 rect(32, 34, 28, 2, hexc("eeeeee"))                  # white band around the tube
 rect(32, 44, 6, 3, hexc("d6a531"))                   # brass impact fuse
 write_png(os.path.join(ROOT, "textures", "entity", "drone.png"), tex)
+
+# The Creative Kamikaze Drone's sheet: the same, with a purple payload tube.
+rect(32, 28, 28, 14, hexc("8e3fd6"), hexc("7031b0"))
+rect(32, 34, 28, 2, hexc("eeeeee"))
+write_png(os.path.join(ROOT, "textures", "entity", "creative_drone.png"), tex)
 
 # ---------------------------------------------------------------- mod icon (128x128, scaled drone)
 icon = []

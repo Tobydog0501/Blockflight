@@ -55,6 +55,23 @@ public final class ModPayloads {
 		}
 	}
 
+	/** Set the blast power (1..50) of the Creative Kamikaze Drone in the main hand (or the off hand). */
+	public record SetBlastPowerC2S(boolean offhand, int power) implements CustomPacketPayload {
+		public static final Type<SetBlastPowerC2S> TYPE = new Type<>(Blockflight.id("set_blast_power"));
+		public static final StreamCodec<FriendlyByteBuf, SetBlastPowerC2S> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeBoolean(p.offhand);
+				buf.writeVarInt(p.power);
+			},
+			buf -> new SetBlastPowerC2S(buf.readBoolean(), buf.readVarInt())
+		);
+
+		@Override
+		public Type<SetBlastPowerC2S> type() {
+			return TYPE;
+		}
+	}
+
 	/** The pilot's authoritative drone state, sent every client tick. Position is the physics center. */
 	public record DroneStateC2S(
 		int droneId,
@@ -197,6 +214,7 @@ public final class ModPayloads {
 		c2s.register(DroneStateC2S.TYPE, DroneStateC2S.CODEC);
 		c2s.register(DetonateC2S.TYPE, DetonateC2S.CODEC);
 		c2s.register(ArmPayloadC2S.TYPE, ArmPayloadC2S.CODEC);
+		c2s.register(SetBlastPowerC2S.TYPE, SetBlastPowerC2S.CODEC);
 
 		//? if >=26.1 {
 		PayloadTypeRegistry<RegistryFriendlyByteBuf> s2c = PayloadTypeRegistry.clientboundPlay();

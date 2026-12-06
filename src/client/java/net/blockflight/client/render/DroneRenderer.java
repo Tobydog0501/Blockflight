@@ -3,6 +3,7 @@ package net.blockflight.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.blockflight.Blockflight;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.entity.CreativeKamikazeDroneEntity;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.KamikazeDroneEntity;
 import net.blockflight.physics.KamikazePayload;
@@ -21,6 +22,7 @@ import org.joml.Quaterniond;
 
 public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, DroneRenderState> {
 	private static final Identifier TEXTURE = Blockflight.id("textures/entity/drone.png");
+	private static final Identifier CREATIVE_TEXTURE = Blockflight.id("textures/entity/creative_drone.png");
 	private static final float SCALE = 0.16F;
 	private final DroneModel model;
 
@@ -39,9 +41,10 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 	public void extractRenderState(T entity, DroneRenderState state, float partialTicks) {
 		super.extractRenderState(entity, state, partialTicks);
 		state.kamikaze = entity instanceof KamikazeDroneEntity;
-		// Volume follows weight.
-		state.payloadScale = entity instanceof KamikazeDroneEntity k
-			? (float) Math.cbrt(k.getPayloadPower() / (double) KamikazePayload.DEFAULT_POWER) : 1;
+		state.creative = entity instanceof CreativeKamikazeDroneEntity;
+		// Volume follows weight, relative to the default (3 TNT) payload.
+		state.payloadScale = state.kamikaze
+			? (float) Math.cbrt(entity.payloadGrams() / KamikazePayload.grams(KamikazePayload.DEFAULT_POWER)) : 1;
 		FpvSession session = FpvSession.get();
 		if (session.active() && session.drone() == entity) {
 			Quaterniond q = session.interpolatedRot(new Quaterniond());
@@ -67,9 +70,9 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		*///?}
 		poseStack.scale(SCALE, SCALE, SCALE);
 		//? if >=26.1 {
-		collector.submitModel(model, state, poseStack, TEXTURE, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+		collector.submitModel(model, state, poseStack, state.creative ? CREATIVE_TEXTURE : TEXTURE, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
 		//?} else {
-		/*collector.submitModel(model, state, poseStack, model.renderType(TEXTURE), state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
+		/*collector.submitModel(model, state, poseStack, model.renderType(state.creative ? CREATIVE_TEXTURE : TEXTURE), state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
 		*///?}
 		poseStack.popPose();
 		super.submit(state, poseStack, collector, camera);

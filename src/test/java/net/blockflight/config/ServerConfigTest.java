@@ -31,16 +31,27 @@ class ServerConfigTest {
 		assertEquals(0.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 0}"));
 		// Once the file was on version 2, 3 was a deliberate choice.
 		assertEquals(3.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 3.0}"));
-		assertEquals(10.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 50}"));
+		assertEquals(50.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 50}"));
+		assertEquals(10.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 10}"));
+	}
+
+	@Test
+	void untouchedCapFromZeroThreeFourGoesToFifty() {
+		// 0.3.4 wrote version 3 with a default cap of 10; the Creative Kamikaze Drone goes up to 50.
+		assertEquals(50.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 10.0}"));
+		assertEquals(7.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 7.0}"));
+		assertEquals(0.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 0}"));
+		// Once on version 4, 10 is a deliberate choice.
+		assertEquals(10.0F, cap("{\"configVersion\": 4, \"kamikazeMaxExplosionPower\": 10.0}"));
 	}
 
 	@Test
 	void capIsClampedAndOldSettingDropped() {
-		assertEquals(10.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 50}"));
-		assertEquals(0.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": -2}"));
-		assertEquals(7.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 7}"));
+		assertEquals(50.0F, cap("{\"configVersion\": 4, \"kamikazeMaxExplosionPower\": 500}"));
+		assertEquals(0.0F, cap("{\"configVersion\": 4, \"kamikazeMaxExplosionPower\": -2}"));
+		assertEquals(7.0F, cap("{\"configVersion\": 4, \"kamikazeMaxExplosionPower\": 7}"));
 		// A current file ignores a stray old setting.
-		assertEquals(10.0F, cap("{\"configVersion\": 3, \"kamikazeExplosionPower\": 4.0}"));
+		assertEquals(50.0F, cap("{\"configVersion\": 4, \"kamikazeExplosionPower\": 4.0}"));
 
 		ServerConfig cfg = ServerConfig.parse("{\"kamikazeExplosionPower\": 4.0}");
 		assertNull(cfg.kamikazeExplosionPower);

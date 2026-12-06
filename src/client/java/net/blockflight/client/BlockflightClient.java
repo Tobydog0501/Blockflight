@@ -22,9 +22,11 @@ import net.blockflight.client.record.Recorder;
 import net.blockflight.client.render.DroneModel;
 import net.blockflight.client.render.DroneRenderer;
 import net.blockflight.client.render.OsdRenderer;
+import net.blockflight.client.screen.BlastPowerScreen;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.sound.DroneSounds;
+import net.blockflight.item.CreativeKamikazeDroneItem;
 import net.blockflight.network.ModPayloads;
 import net.blockflight.registry.ModEntities;
 import net.minecraft.client.Minecraft;
@@ -58,6 +60,17 @@ public class BlockflightClient implements ClientModInitializer {
 		*///?}
 		EntityRendererRegistry.register(ModEntities.DRONE, DroneRenderer::new);
 		EntityRendererRegistry.register(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
+		EntityRendererRegistry.register(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
+		CreativeKamikazeDroneItem.openBlastPowerScreen = hand -> {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc.player != null) {
+				//? if >=26.1 {
+				mc.gui.setScreen(BlastPowerScreen.forHand(mc.player, hand));
+				//?} else {
+				/*mc.setScreen(BlastPowerScreen.forHand(mc.player, hand));
+				*///?}
+			}
+		};
 
 		HudElementRegistry.addLast(Blockflight.id("osd"), new OsdRenderer());
 		for (Identifier id : HIDDEN_IN_FPV) {

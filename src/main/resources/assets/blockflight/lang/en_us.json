@@ -1,12 +1,16 @@
 {
   "item.blockflight.drone": "FPV Drone",
   "item.blockflight.kamikaze_drone": "Kamikaze Drone",
+  "item.blockflight.creative_kamikaze_drone": "Creative Kamikaze Drone",
   "item.blockflight.goggles": "FPV Goggles",
   "item.blockflight.radio": "Radio Transmitter",
   "entity.blockflight.drone": "FPV Drone",
   "entity.blockflight.kamikaze_drone": "Kamikaze Drone",
+  "entity.blockflight.creative_kamikaze_drone": "Creative Kamikaze Drone",
   "tooltip.blockflight.kamikaze_drone": "Explodes on a nose-first hit or Detonate while armed",
   "tooltip.blockflight.kamikaze_drone.payload": "Payload: %s g, blast power %s",
+  "tooltip.blockflight.creative_kamikaze_drone.payload": "Payload: %s g (fixed), blast power %s",
+  "tooltip.blockflight.creative_kamikaze_drone.set_power": "Right-click in the air to set the blast power",
   "tooltip.blockflight.radio.linked": "Linked to a drone",
   "tooltip.blockflight.radio.unlinked": "Right-click a drone to link it",
   "tooltip.blockflight.radio.linked_kamikaze": "Linked to a kamikaze drone",
@@ -45,5 +49,6 @@
   "message.blockflight.drone_destroyed_detonated": "Drone hit! The payload went off.",
   "message.blockflight.freecam_fallback": "This server doesn't have Blockflight - flying in Freecam mode.",
   "message.blockflight.freecam_disabled": "Freecam is disabled on this server.",
-  "message.blockflight.detonated": "Payload detonated."
+  "message.blockflight.detonated": "Payload detonated.",
+  "message.blockflight.blast_power_set": "Blast power: %s"
 }
