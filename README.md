@@ -27,7 +27,7 @@ USB-joystick mode. A keyboard debug mode is included for testing.
     vanilla servers too, and can optionally ghost through blocks.
 - **Kamikaze drone** with an explosive payload. It goes off when it hits something nose-first, or when you press
   Detonate, while its payload is armed. More TNT makes a bigger blast and a heavier drone. A creative-only version
-  carries a fixed 1.2 kg payload with a blast power you set from 1 to 50. See [Kamikaze drone](#kamikaze-drone).
+  carries a fixed 1.2 kg payload with a blast power you set from 1 to 500. See [Kamikaze drone](#kamikaze-drone).
 - **Real FPV view.** The camera has full 3D orientation (rolls, flips, no gimbal lock) and uptilt. There are also
   chase and line-of-sight views.
 - **DVR recording** to MP4 (via ffmpeg, if installed) or a built-in MOV that needs nothing installed, from a radio
@@ -36,7 +36,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   - A drag-and-drop layout editor.
   - Colors, opacity, size and text style.
   - Crosshair styles.
-  - Horizon line: line, dashed or pitch ladder, plus optional sidebars.
+  - Horizon line: line, dashed or pitch ladder, plus optional sidebars. Like Betaflight's artificial horizon, it
+    shows the drone's attitude, so a level drone has it through the crosshair whatever the camera tilt.
   - A compass, vertical speed and a stick overlay.
 - **Analog video link.** Static grows near the edge of range and when terrain blocks the signal. Past the range
   limit the quad failsafes. Under *Camera › Video link* you can:
@@ -145,11 +146,12 @@ A creative-only kamikaze, from the creative inventory's *Tools & Utilities* tab 
 warhead, except:
 
 - Its payload always weighs **1.2 kg** (the 5" Freestyle hovers at 54%), whatever the blast power.
-- **Right-click it in the air** to set the blast power with a slider, from 1 to **50** (it starts at 10). The tooltip
-  shows the setting, and a drone keeps it when placed, picked up or dropped. You can also set it with a command, e.g.
-  `/give @s blockflight:creative_kamikaze_drone[blockflight:payload=30]`.
-- Power 50 hurts mobs and players up to 100 blocks away and digs a huge crater. Big blasts can lag the server; server
-  owners can lower the limit with `kamikazeMaxExplosionPower`.
+- **Right-click it in the air** to set the blast power with the slider or by typing it, from 1 to **500** (it starts
+  at 10). The tooltip shows the setting, and a drone keeps it when placed, picked up or dropped. You can also set it
+  with a command, e.g. `/give @s blockflight:creative_kamikaze_drone[blockflight:payload=30]`.
+- Power 50 hurts mobs and players up to 100 blocks away and digs a huge crater; power 500 reaches 1000 blocks. Big
+  blasts lag the server, and huge ones freeze it while they load the chunks they reach (a 500 blast in open air took
+  about 20 seconds in testing). Server owners can lower the limit with `kamikazeMaxExplosionPower`.
 
 ## OSD
 
@@ -266,13 +268,15 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
   - `maxRangeBlocks`
   - `allowFlyingOthersDrones`
   - `allowFreecam`
-  - `kamikazeMaxExplosionPower`: the strongest kamikaze blast allowed (default `50.0`; `0` = no blasts). A blast is as
-    strong as the payload (2 per TNT, up to 10; a Creative Kamikaze Drone up to 50), but never stronger than this. Set
-    it to `10.0` to keep creative drones at the biggest craftable blast.
+  - `kamikazeMaxExplosionPower`: the strongest kamikaze blast allowed (default `500.0`; `0` = no blasts). A blast is
+    as strong as the payload (2 per TNT, up to 10; a Creative Kamikaze Drone up to 500), but never stronger than this.
+    Set it to `10.0` to keep creative drones at the biggest craftable blast, or e.g. `50.0` to allow big blasts that
+    don't freeze the server.
     - Before 0.3.4 every kamikaze blast had one power, `kamikazeExplosionPower`. If a file still has the old default
       (`6.0`, or `3.0` from before 0.3.2), it gets the default limit; a different value the server owner set becomes
       the limit.
-    - 0.3.4 wrote a default of `10.0`; an unchanged `10.0` from 0.3.4 is raised to `50.0`.
+    - 0.3.4 wrote a default of `10.0` and 0.3.5 a default of `50.0`; an unchanged default from either is raised to
+      `500.0`.
   - `kamikazeBreaksBlocks`: whether that blast breaks blocks (default `true`)
 
 Versions 0.1.x used the id `fpvmod`. On first launch, `config/fpvmod/` and `config/fpvmod-server.json` are moved to
@@ -334,7 +338,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.5 && git push origin v0.3.5`.
+  2. Tag the commit: `git tag v0.3.6 && git push origin v0.3.6`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 

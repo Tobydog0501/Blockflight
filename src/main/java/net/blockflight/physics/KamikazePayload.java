@@ -17,7 +17,7 @@ public final class KamikazePayload {
 	/** 300 g per TNT. */
 	public static final double GRAMS_PER_POWER = 150;
 
-	public static final int CREATIVE_MAX_POWER = 50;
+	public static final int CREATIVE_MAX_POWER = 500;
 	public static final int CREATIVE_DEFAULT_POWER = 10;
 	public static final double CREATIVE_PAYLOAD_GRAMS = 1200;
 

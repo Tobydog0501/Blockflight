@@ -43,7 +43,6 @@ public final class OsdData {
 	public double roll;
 	/** Radians; positive = nose up. */
 	public double pitch;
-	public double cameraAngle;
 	public float verticalFov = 90;
 	public boolean hasSticks;
 	public double leftX;
@@ -83,7 +82,6 @@ public final class OsdData {
 		d.heading = (Math.toDegrees(Math.atan2(fwd.x, -fwd.z)) + 360) % 360;
 		d.roll = Math.atan2(-right.y, Math.sqrt(right.x * right.x + right.z * right.z));
 		d.pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
-		d.cameraAngle = ProfileStore.active().cameraAngle;
 		d.verticalFov = FpvCamera.fpvVerticalFov();
 
 		JoystickManager js = JoystickManager.get();
@@ -125,8 +123,7 @@ public final class OsdData {
 		d.homeDz = 35;
 		d.heading = 37;
 		d.roll = Math.toRadians(12);
-		d.pitch = Math.toRadians(-25);
-		d.cameraAngle = 30;
+		d.pitch = Math.toRadians(-6);
 		d.verticalFov = 88;
 		d.hasSticks = true;
 		d.leftX = -0.2;

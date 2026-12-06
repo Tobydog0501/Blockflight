@@ -17,8 +17,8 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
 /**
- * The creative-only kamikaze: a fixed 1.2 kg payload whose blast power (1..50) is set by right-clicking the item in the
- * air, which opens a slider. Placed on a block like any drone.
+ * The creative-only kamikaze: a fixed 1.2 kg payload whose blast power (1..500) is set by right-clicking the item in the
+ * air, which opens a slider and a number box. Placed on a block like any drone.
  */
 public class CreativeKamikazeDroneItem extends DroneItem {
 	/** Set by the client entrypoint: opens the blast power screen for the item in this hand. */

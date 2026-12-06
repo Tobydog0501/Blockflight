@@ -690,8 +690,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * Creative Kamikaze Drone: a fixed 1.2 kg payload whatever its power; blast power 1..50 set from the slider screen
-	 * (the server clamps it and ignores other items); the server cap still applies. No real power-50 blast here.
+	 * Creative Kamikaze Drone: a fixed 1.2 kg payload whatever its power; blast power 1..500 set from the slider or number box
+	 * (the server clamps it and ignores other items); the server cap still applies. No real power-500 blast here.
 	 */
 	private void creativeKamikaze(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		// Rules, on the server.
@@ -699,21 +699,21 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			var level = srv.overworld();
 			var creative = net.blockflight.registry.ModEntities.CREATIVE_KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
 			var regular = net.blockflight.registry.ModEntities.KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-			creative.setPayloadPower(99);
+			creative.setPayloadPower(999);
 			regular.setPayloadPower(50);
-			float creativeGramsAt50 = (float) creative.payloadGrams();
+			float creativeGramsAtMax = (float) creative.payloadGrams();
 			creative.setPayloadPower(2);
 			float creativeGramsAt2 = (float) creative.payloadGrams();
-			creative.setPayloadPower(50);
+			creative.setPayloadPower(500);
 			var cfg = net.blockflight.config.ServerConfig.get();
 			float saved = cfg.kamikazeMaxExplosionPower;
 			cfg.kamikazeMaxExplosionPower = 4;
 			float capped = creative.blastPower();
 			cfg.kamikazeMaxExplosionPower = saved;
-			return new float[] {creativeGramsAt50, creativeGramsAt2, creative.getPayloadPower(), creative.blastPower(), regular.getPayloadPower(), regular.blastPower(), capped};
+			return new float[] {creativeGramsAtMax, creativeGramsAt2, creative.getPayloadPower(), creative.blastPower(), regular.getPayloadPower(), regular.blastPower(), capped};
 		});
 		assertTrue(r[0] == 1200 && r[1] == 1200, "the creative payload should always weigh 1200 g, got " + r[0] + " / " + r[1]);
-		assertTrue(r[2] == 50 && r[3] == 50, "the creative drone should go up to power 50, got " + r[2] + " / blast " + r[3]);
+		assertTrue(r[2] == 500 && r[3] == 500, "the creative drone should go up to power 500, got " + r[2] + " / blast " + r[3]);
 		assertTrue(r[4] == 10 && r[5] == 10, "a regular kamikaze should stop at 10, got " + r[4] + " / blast " + r[5]);
 		assertTrue(r[6] == 4, "the server cap should still apply, got " + r[6]);
 
@@ -728,17 +728,33 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(screen[0].power() == KamikazePayload.CREATIVE_DEFAULT_POWER, "a new creative drone should start at power 10, got " + screen[0].power());
 		ctx.setScreen(() -> screen[0] = new BlastPowerScreen(net.minecraft.world.InteractionHand.MAIN_HAND, 30));
 		ctx.waitTicks(2);
+		String boxAt30 = ctx.computeOnClient(mc -> screen[0].powerBox().getValue());
+		assertTrue(boxAt30.equals("30"), "the number box should show the power, got " + boxAt30);
+		// Typing a power moves the slider.
+		ctx.runOnClient(mc -> screen[0].powerBox().setValue("250"));
+		ctx.waitTicks(1);
+		String sliderAt250 = ctx.computeOnClient(mc -> screen[0].slider().getMessage().getString());
+		assertTrue(screen[0].power() == 250 && sliderAt250.equals("Blast power: 250") && screen[0].canApply(),
+			"typing 250 should set the power and move the slider, got " + screen[0].power() + " / " + sliderAt250);
+		// Out of range: shown in red, Done is off, and the last good power stays.
+		ctx.runOnClient(mc -> screen[0].powerBox().setValue("600"));
+		ctx.waitTicks(1);
+		assertTrue(screen[0].power() == 250 && !screen[0].canApply(), "600 is too much, got " + screen[0].power() + " / Done " + screen[0].canApply());
+		ctx.runOnClient(mc -> screen[0].powerBox().setValue(""));
+		assertTrue(screen[0].power() == 250 && !screen[0].canApply(), "an empty box can't be applied");
+		ctx.runOnClient(mc -> screen[0].powerBox().setValue("120"));
+		ctx.waitTicks(2);
 		ctx.takeScreenshot("24-creative-blast-power");
 		ctx.runOnClient(mc -> screen[0].apply());
 		ctx.setScreen(() -> null);
-		waitForHeldPower(ctx, world, 30);
-		assertTrue(heldPower(world) == 30, "Done should set the blast power to 30, got " + heldPower(world));
-		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new net.blockflight.network.ModPayloads.SetBlastPowerC2S(false, 99)));
-		waitForHeldPower(ctx, world, 50);
-		assertTrue(heldPower(world) == 50, "the server should clamp the blast power to 50, got " + heldPower(world));
+		waitForHeldPower(ctx, world, 120);
+		assertTrue(heldPower(world) == 120, "Done should set the blast power to 120, got " + heldPower(world));
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new net.blockflight.network.ModPayloads.SetBlastPowerC2S(false, 999)));
+		waitForHeldPower(ctx, world, 500);
+		assertTrue(heldPower(world) == 500, "the server should clamp the blast power to 500, got " + heldPower(world));
 		ctx.waitTicks(2);
 		int clientSees = ctx.computeOnClient(mc -> net.blockflight.item.CreativeKamikazeDroneItem.blastPower(mc.player.getMainHandItem()));
-		assertTrue(clientSees == 50, "the client's stack should update to 50, got " + clientSees);
+		assertTrue(clientSees == 500, "the client's stack should update to 500, got " + clientSees);
 
 		// Placed (copied from the item), it flies with the fixed 1.2 kg payload.
 		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
@@ -756,7 +772,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 		int placed = world.getServer().computeOnServer(srv ->
 			srv.overworld().getEntity(id) instanceof net.blockflight.entity.KamikazeDroneEntity k ? k.getPayloadPower() : -1);
-		assertTrue(placed == 50, "the placed drone should take the item's power, got " + placed);
+		assertTrue(placed == 500, "the placed drone should take the item's power, got " + placed);
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);

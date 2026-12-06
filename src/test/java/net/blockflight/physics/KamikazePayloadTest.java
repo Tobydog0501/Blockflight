@@ -34,9 +34,10 @@ class KamikazePayloadTest {
 		assertEquals(10, KamikazePayload.clamp(99));
 		assertEquals(1500, KamikazePayload.grams(99), 1e-9);
 		assertEquals(10, KamikazePayload.forTnt(8));
-		// The creative drone goes up to 50.
-		assertEquals(50, KamikazePayload.clamp(99, KamikazePayload.CREATIVE_MAX_POWER));
-		assertEquals(30, KamikazePayload.clamp(30, KamikazePayload.CREATIVE_MAX_POWER));
+		// The creative drone goes up to 500.
+		assertEquals(500, KamikazePayload.CREATIVE_MAX_POWER);
+		assertEquals(500, KamikazePayload.clamp(999, KamikazePayload.CREATIVE_MAX_POWER));
+		assertEquals(300, KamikazePayload.clamp(300, KamikazePayload.CREATIVE_MAX_POWER));
 		assertEquals(1, KamikazePayload.clamp(0, KamikazePayload.CREATIVE_MAX_POWER));
 	}
 

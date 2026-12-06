@@ -368,13 +368,14 @@ public final class OsdRenderer implements HudElement {
 		if (cfg.horizon == OsdConfig.HorizonStyle.OFF) {
 			return;
 		}
-		double camPitch = d.pitch + Math.toRadians(d.cameraAngle);
+		// Like Betaflight's artificial horizon this shows the drone's attitude, not the camera's: a level drone has the
+		// line through the crosshair whatever the camera tilt.
 		double pxPerRad = h / Math.toRadians(Math.max(10, d.verticalFov));
 		int halfWidth = (int) (60 * cfg.scale);
 		g.pose().pushMatrix();
 		g.pose().translate(w / 2F, h / 2F);
 		g.pose().rotate((float) -d.roll);
-		g.pose().translate(0, (float) (camPitch * pxPerRad));
+		g.pose().translate(0, (float) (d.pitch * pxPerRad));
 		switch (cfg.horizon) {
 			case LINE -> {
 				g.fill(-halfWidth, 0, -8, 1, c);
@@ -391,12 +392,12 @@ public final class OsdRenderer implements HudElement {
 				g.fill(8, 0, halfWidth, 1, c);
 				Font font = Minecraft.getInstance().font;
 				int limit = (int) (h * 0.38);
-				int camOffset = (int) (camPitch * pxPerRad);
+				int pitchOffset = (int) (d.pitch * pxPerRad);
 				for (int deg = -60; deg <= 60; deg += 10) {
 					if (deg == 0) continue;
 					int y = -(int) Math.round(Math.toRadians(deg) * pxPerRad);
 					// Only draw rungs near the screen center.
-					if (Math.abs(y + camOffset) > limit) continue;
+					if (Math.abs(y + pitchOffset) > limit) continue;
 					int inner = (int) (14 * cfg.scale);
 					int outer = (int) (34 * cfg.scale);
 					if (deg > 0) {
