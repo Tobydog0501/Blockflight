@@ -302,14 +302,28 @@ public class DroneEntity extends Entity {
 		return 0;
 	}
 
+	/** Call when {@link #payloadGrams()} changes, so the unpiloted fall uses the new mass. */
+	protected void payloadChanged() {
+		fallProfile = null;
+	}
+
 	/** The item this drone is placed from, picked up as and dropped as. */
 	protected Item droneItem() {
 		return ModItems.DRONE;
 	}
 
+	/** This drone as an item stack, carrying whatever the item stores (e.g. a kamikaze's payload). */
+	protected ItemStack droneStack() {
+		return new ItemStack(droneItem());
+	}
+
+	/** Takes on what the item it was placed from stores (e.g. a kamikaze's payload). */
+	public void copyFromStack(ItemStack stack) {
+	}
+
 	private void pickUp(Player player) {
-		if (!player.getAbilities().instabuild || !player.getInventory().contains(new ItemStack(droneItem()))) {
-			ItemStack stack = new ItemStack(droneItem());
+		if (!player.getAbilities().instabuild || !player.getInventory().contains(droneStack())) {
+			ItemStack stack = droneStack();
 			if (!player.getInventory().add(stack) && level() instanceof ServerLevel serverLevel) {
 				spawnAtLocation(serverLevel, stack);
 			}
@@ -369,7 +383,7 @@ public class DroneEntity extends Entity {
 	 */
 	protected String destroy(ServerLevel level, DamageSource source, boolean shot) {
 		if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
-			spawnAtLocation(level, new ItemStack(droneItem()));
+			spawnAtLocation(level, droneStack());
 		}
 		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.8F, 1.4F);
 		discard();
@@ -378,7 +392,7 @@ public class DroneEntity extends Entity {
 
 	@Override
 	public @Nullable ItemStack getPickResult() {
-		return new ItemStack(droneItem());
+		return droneStack();
 	}
 
 	@Override

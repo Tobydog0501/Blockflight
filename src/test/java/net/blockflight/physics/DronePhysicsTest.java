@@ -172,9 +172,9 @@ class DronePhysicsTest {
 	@Test
 	void kamikazePayloadIsHeavier() {
 		DroneProfile base = calm();
-		DroneProfile loaded = base.withPayload(DroneProfile.KAMIKAZE_PAYLOAD_GRAMS);
-		assertTrue(Presets.freestyle5().withPayload(DroneProfile.KAMIKAZE_PAYLOAD_GRAMS).massGrams > 1000,
-			"a kamikaze on the default profile must weigh over 1 kg");
+		DroneProfile loaded = base.withPayload(KamikazePayload.grams(KamikazePayload.DEFAULT_POWER));
+		assertTrue(Presets.freestyle5().withPayload(KamikazePayload.grams(KamikazePayload.DEFAULT_POWER)).massGrams > 1000,
+			"a kamikaze with the default payload on the default profile must weigh over 1 kg");
 		assertEquals(650, base.massGrams, 1e-9, "the flown profile itself is unchanged");
 		assertEquals(28, base.angularResponseMs, 1e-9);
 		assertTrue(loaded.angularResponseMs > base.angularResponseMs, "extra inertia slows rotation");

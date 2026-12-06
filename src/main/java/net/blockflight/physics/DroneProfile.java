@@ -6,9 +6,6 @@ package net.blockflight.physics;
  * Units: SI, 1 block = 1 meter.
  */
 public final class DroneProfile {
-	/** The kamikaze drone's explosive payload, carried on top of whatever profile it is flown with. */
-	public static final double KAMIKAZE_PAYLOAD_GRAMS = 600;
-
 	public int version = 1;
 	public String name = "5\" Freestyle";
 

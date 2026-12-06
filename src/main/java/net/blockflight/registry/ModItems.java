@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.blockflight.Blockflight;
 import net.blockflight.item.DroneItem;
 import net.blockflight.item.RadioItem;
+import net.blockflight.physics.KamikazePayload;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -16,6 +17,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
 public final class ModItems {
 	public static final Item DRONE = register("drone", p -> new DroneItem(p, ModEntities.DRONE), new Item.Properties().stacksTo(1));
@@ -38,7 +40,12 @@ public final class ModItems {
 		/*ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(output -> {
 		*///?}
 			output.accept(DRONE);
-			output.accept(KAMIKAZE_DRONE);
+			// One kamikaze per payload size that can be crafted (1..5 TNT).
+			for (int tnt = 1; tnt <= KamikazePayload.MAX_TNT; tnt++) {
+				ItemStack kamikaze = new ItemStack(KAMIKAZE_DRONE);
+				kamikaze.set(ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.forTnt(tnt));
+				output.accept(kamikaze);
+			}
 			output.accept(GOGGLES);
 			output.accept(RADIO);
 		});

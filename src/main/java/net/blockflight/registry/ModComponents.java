@@ -2,10 +2,13 @@ package net.blockflight.registry;
 
 import java.util.UUID;
 import net.blockflight.Blockflight;
+import net.blockflight.physics.KamikazePayload;
 import net.minecraft.core.Registry;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.Unit;
 
 public final class ModComponents {
@@ -21,6 +24,19 @@ public final class ModComponents {
 		BuiltInRegistries.DATA_COMPONENT_TYPE,
 		Blockflight.id("linked_kamikaze"),
 		DataComponentType.<Unit>builder().persistent(Unit.CODEC).networkSynchronized(Unit.STREAM_CODEC).build()
+	);
+
+	/**
+	 * A Kamikaze Drone item's payload: its blast power, 1..10 (see {@link KamikazePayload}). Missing on items from before
+	 * 0.3.4, which carry {@link KamikazePayload#DEFAULT_POWER}.
+	 */
+	public static final DataComponentType<Integer> KAMIKAZE_PAYLOAD = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("payload"),
+		DataComponentType.<Integer>builder()
+			.persistent(ExtraCodecs.intRange(KamikazePayload.MIN_POWER, KamikazePayload.MAX_POWER))
+			.networkSynchronized(ByteBufCodecs.VAR_INT)
+			.build()
 	);
 
 	private ModComponents() {

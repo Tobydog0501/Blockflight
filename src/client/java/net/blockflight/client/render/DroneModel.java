@@ -36,11 +36,12 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 		root.addOrReplaceChild("body", CubeListBuilder.create().texOffs(0, 0).addBox(-2F, -1.5F, -6F, 4F, 3F, 12F), PartPose.ZERO);
 		root.addOrReplaceChild("battery", CubeListBuilder.create().texOffs(0, 16).addBox(-2F, 1.5F, -3.5F, 4F, 2.5F, 7F), PartPose.ZERO);
 		root.addOrReplaceChild("camera", CubeListBuilder.create().texOffs(24, 16).addBox(-1.5F, -1F, -8.5F, 3F, 2.5F, 2.5F), PartPose.ZERO);
-		// Kamikaze warhead slung under the frame, fuse at the nose. Only shown on kamikaze drones.
+		// Kamikaze warhead slung under the frame, fuse at the nose. Only shown on kamikaze drones. The pivot is on its top
+		// face, so it grows downwards and forwards with the payload size.
 		root.addOrReplaceChild("payload", CubeListBuilder.create()
-				.texOffs(32, 28).addBox(-1.5F, -4.5F, -9F, 3F, 3F, 11F)
-				.texOffs(32, 44).addBox(-1F, -4F, -10F, 2F, 2F, 1F),
-			PartPose.ZERO);
+				.texOffs(32, 28).addBox(-1.5F, -3F, -9F, 3F, 3F, 11F)
+				.texOffs(32, 44).addBox(-1F, -2.5F, -10F, 2F, 2F, 1F),
+			PartPose.offset(0, -1.5F, 0));
 		root.addOrReplaceChild("antenna", CubeListBuilder.create().texOffs(40, 16).addBox(-0.3F, 0F, 5.5F, 0.6F, 4F, 0.6F),
 			PartPose.offsetAndRotation(0, 0, 0, 0.5F, 0, 0));
 
@@ -67,6 +68,9 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 	public void setupAnim(DroneRenderState state) {
 		super.setupAnim(state);
 		payload.visible = state.kamikaze;
+		payload.xScale = state.payloadScale;
+		payload.yScale = state.payloadScale;
+		payload.zScale = state.payloadScale;
 		for (int i = 0; i < 4; i++) {
 			// Diagonal motors spin the same way (props-in / props-out layout).
 			float dir = (i == 0 || i == 3) ? 1 : -1;

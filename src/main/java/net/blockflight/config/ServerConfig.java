@@ -14,11 +14,12 @@ public final class ServerConfig {
 	public enum QuickDeploy { CREATIVE_ONLY, ALWAYS, NEVER }
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	/** Bumped when a default changes in a way existing files should pick up (see {@link #migrate}). */
-	private static final int CURRENT_VERSION = 2;
-	/** Kamikaze blast before 0.3.2. */
-	private static final float OLD_DEFAULT_EXPLOSION_POWER = 3.0F;
-	public static final float DEFAULT_EXPLOSION_POWER = 6.0F;
+	/** Bumped when a default or a setting changes in a way existing files should pick up (see {@link #migrate}). */
+	static final int CURRENT_VERSION = 3;
+	/** The fixed kamikaze blast of 0.3.0/0.3.1 and of 0.3.2/0.3.3. */
+	private static final float LEGACY_DEFAULT_POWER_V1 = 3.0F;
+	private static final float LEGACY_DEFAULT_POWER_V2 = 6.0F;
+	public static final float MAX_EXPLOSION_POWER = 10.0F;
 	private static ServerConfig instance = new ServerConfig();
 
 	/** Format of the file; missing (0) in files written before 0.3.2. */
@@ -40,10 +41,15 @@ public final class ServerConfig {
 	 */
 	public boolean allowFreecam = true;
 	/**
-	 * Blast strength of a kamikaze drone's payload (creeper = 3, TNT = 4, charged creeper = 6, 0 = no blast). Entities
-	 * are hurt up to twice this many blocks away. Clamped to 0..10.
+	 * Strongest kamikaze blast allowed. A blast is as strong as the drone's payload (2 per TNT it was crafted with, up to
+	 * 10; creeper = 3, TNT = 4, charged creeper = 6) but never stronger than this. 0 = no blasts. Clamped to 0..10.
 	 */
-	public float kamikazeExplosionPower = DEFAULT_EXPLOSION_POWER;
+	public float kamikazeMaxExplosionPower = MAX_EXPLOSION_POWER;
+	/**
+	 * Before 0.3.4: the one blast power every kamikaze had. Read only to carry a server owner's choice over to
+	 * {@link #kamikazeMaxExplosionPower}, then dropped from the file.
+	 */
+	@Nullable Float kamikazeExplosionPower;
 	/** Kamikaze blasts break blocks, like TNT. */
 	public boolean kamikazeBreaksBlocks = true;
 
@@ -70,10 +76,16 @@ public final class ServerConfig {
 
 	/** Brings a file written by an older version up to date, keeping values the server owner changed. */
 	static void migrate(ServerConfig cfg) {
-		if (cfg.configVersion < 2 && cfg.kamikazeExplosionPower == OLD_DEFAULT_EXPLOSION_POWER) {
-			// 0.3.2 made the kamikaze blast bigger; an untouched old default follows.
-			cfg.kamikazeExplosionPower = DEFAULT_EXPLOSION_POWER;
+		Float legacy = cfg.kamikazeExplosionPower;
+		if (cfg.configVersion < 3 && legacy != null) {
+			// 0.3.4 made the blast depend on the payload. An untouched old default (3 before 0.3.2, then 6) gets the
+			// full range; a power the owner picked (e.g. 0 to turn blasts off) becomes the cap.
+			boolean untouched = legacy == LEGACY_DEFAULT_POWER_V2 || (cfg.configVersion < 2 && legacy == LEGACY_DEFAULT_POWER_V1);
+			if (!untouched) {
+				cfg.kamikazeMaxExplosionPower = legacy;
+			}
 		}
+		cfg.kamikazeExplosionPower = null;
 		cfg.configVersion = CURRENT_VERSION;
 	}
 
@@ -85,8 +97,8 @@ public final class ServerConfig {
 		}
 		if (cfg.quickDeploy == null) cfg.quickDeploy = QuickDeploy.CREATIVE_ONLY;
 		migrate(cfg);
-		cfg.kamikazeExplosionPower = Float.isFinite(cfg.kamikazeExplosionPower)
-			? Math.max(0, Math.min(10, cfg.kamikazeExplosionPower)) : DEFAULT_EXPLOSION_POWER;
+		cfg.kamikazeMaxExplosionPower = Float.isFinite(cfg.kamikazeMaxExplosionPower)
+			? Math.max(0, Math.min(MAX_EXPLOSION_POWER, cfg.kamikazeMaxExplosionPower)) : MAX_EXPLOSION_POWER;
 		return cfg;
 	}
 }

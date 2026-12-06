@@ -26,7 +26,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   - **Freecam:** a client-only camera rig with the same physics. It needs nothing on the server, so it works on
     vanilla servers too, and can optionally ghost through blocks.
 - **Kamikaze drone** with an explosive payload. It goes off when it hits something nose-first, or when you press
-  Detonate, while its payload is armed. See [Kamikaze drone](#kamikaze-drone).
+  Detonate, while its payload is armed. More TNT makes a bigger blast and a heavier drone. See
+  [Kamikaze drone](#kamikaze-drone).
 - **Real FPV view.** The camera has full 3D orientation (rolls, flips, no gimbal lock) and uptilt. There are also
   chase and line-of-sight views.
 - **DVR recording** to MP4 (via ffmpeg, if installed) or a built-in MOV that needs nothing installed, from a radio
@@ -97,14 +98,26 @@ Choose the drone type at the top of the Blockflight menu (**K**), or under *Came
 
 ## Kamikaze drone
 
-A drone carrying an explosive payload. Craft a *Kamikaze Drone* from an *FPV Drone* and *TNT*. Place it and fly it
-like any drone entity: the radio links to it, and **H** puts the goggles on.
+A drone carrying an explosive payload. Craft a *Kamikaze Drone* from an *FPV Drone* and 1 to 5 *TNT*. Place it and
+fly it like any drone entity: the radio links to it, and **H** puts the goggles on.
 
 - **No Freecam.** A kamikaze is always the real entity, so the server needs the mod. If your radio is linked to a
   kamikaze drone, **H** flies it even when *Fly as* is set to Freecam.
-- **It's heavy.** The payload adds 600 g to whatever profile you fly, so the default 5" Freestyle weighs 1.25 kg.
-  It needs more throttle to hover (about 44% instead of 32%), keeps its momentum longer, and turns a little more
-  slowly. Small profiles struggle: a 3" Cinewhoop needs about 67% throttle to hover, and a Tiny Whoop can't take off.
+- **Pick the payload size when crafting.** Each TNT adds 2 blast power and 200 g. The payload's weight is added to
+  whatever profile you fly, so a bigger bang means a heavier drone. It needs more throttle to hover, keeps its momentum
+  longer, and turns more slowly:
+
+  | TNT | Payload | Blast power               | Hover throttle, 5" Freestyle |
+  |-----|---------|---------------------------|------------------------------|
+  | 1   | 200 g   | 2 (smaller than creeper)  | 36%                          |
+  | 2   | 400 g   | 4 (TNT)                   | 41%                          |
+  | 3   | 600 g   | 6 (charged creeper)       | 44%                          |
+  | 4   | 800 g   | 8                         | 48%                          |
+  | 5   | 1 kg    | 10                        | 51%                          |
+
+  Without a payload the 5" Freestyle hovers at 32%. Small profiles struggle: a 3" Cinewhoop needs 50% throttle with
+  1 TNT, 67% with 3 and 80% with 5, and a Tiny Whoop can't take off with any payload. The tooltip shows the payload,
+  and a bigger warhead hangs under the drone. Kamikaze drones from before 0.3.4 carry 3 TNT (600 g).
 - **Arm payload** (radio switch, or **Y**) makes the payload live. It's separate from arming the motors:
   - On the radio it's *Hold* by default (a 2-position switch); the key toggles.
   - If the switch is already on when you put the goggles on (or after a reset), flip it off and on again.
@@ -117,8 +130,9 @@ like any drone entity: the radio links to it, and **H** puts the goggles on.
     Landing, backing or sliding into something, and glancing scrapes don't set it off;
   - you press **Detonate** (radio button, or **U**).
 - Taking the goggles off makes the payload safe. A kamikaze drone nobody is flying never explodes by itself.
-- The blast is as strong as a charged creeper's (power 6: it hurts mobs and players up to 12 blocks away) and breaks
-  blocks. Kills count as the pilot's. Servers can change both (see [Configuration files](#configuration-files)).
+- The blast is as strong as the payload (it hurts mobs and players up to twice its power in blocks away, e.g. 12 blocks
+  for 3 TNT) and breaks blocks. Kills count as the pilot's. Servers can cap the power and turn off block damage (see
+  [Configuration files](#configuration-files)).
 - A kamikaze drone can be shot down before it gets there. If its payload is armed, the payload goes off where the drone
   is hit (this also happens if another blast or a player's hit destroys it), and kills count for whoever shot it. With
   the payload safe, it just breaks and drops as an item.
@@ -221,7 +235,7 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 - **FPV Drone**: phantom membranes, iron, an eye of ender and redstone.
 - **FPV Goggles**: string, leather, glass panes and redstone.
 - **Radio Transmitter**: copper, levers, redstone and iron.
-- **Kamikaze Drone**: an FPV Drone and TNT (shapeless).
+- **Kamikaze Drone**: an FPV Drone and 1 to 5 TNT (shapeless). More TNT makes a bigger, heavier payload.
 
 ## Configuration files
 
@@ -238,9 +252,10 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
   - `maxRangeBlocks`
   - `allowFlyingOthersDrones`
   - `allowFreecam`
-  - `kamikazeExplosionPower`: blast strength of a kamikaze payload (default `6.0`, like a charged creeper; a creeper
-    is `3.0`, TNT `4.0`; `0` = no blast; at most `10.0`). Entities are hurt up to twice this many blocks away. Files
-    from before 0.3.2 that still have the old default `3.0` are moved to `6.0`.
+  - `kamikazeMaxExplosionPower`: the strongest kamikaze blast allowed (default `10.0`, the biggest payload; `0` = no
+    blasts). A blast is as strong as the payload (2 per TNT), but never stronger than this. Before 0.3.4 every kamikaze
+    blast had one power, `kamikazeExplosionPower`. If a file still has the old default (`6.0`, or `3.0` from before
+    0.3.2), the cap is `10.0`; a different value the server owner set becomes the cap.
   - `kamikazeBreaksBlocks`: whether that blast breaks blocks (default `true`)
 
 Versions 0.1.x used the id `fpvmod`. On first launch, `config/fpvmod/` and `config/fpvmod-server.json` are moved to
@@ -302,7 +317,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.3 && git push origin v0.3.3`.
+  2. Tag the commit: `git tag v0.3.4 && git push origin v0.3.4`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 

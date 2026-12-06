@@ -6,6 +6,9 @@
     "minecraft:tnt"
   ],
   "result": {
-    "id": "blockflight:kamikaze_drone"
+    "id": "blockflight:kamikaze_drone",
+    "components": {
+      "blockflight:payload": 2
+    }
   }
 }

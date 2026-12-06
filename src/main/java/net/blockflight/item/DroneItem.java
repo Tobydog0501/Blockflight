@@ -2,6 +2,7 @@ package net.blockflight.item;
 
 import java.util.function.Consumer;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.physics.KamikazePayload;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
@@ -33,6 +34,9 @@ public class DroneItem extends Item {
 	@Override
 	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag flag) {
 		if (type == ModEntities.KAMIKAZE_DRONE) {
+			int power = stack.getOrDefault(ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.DEFAULT_POWER);
+			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone.payload",
+				(int) KamikazePayload.grams(power), KamikazePayload.clamp(power)).withStyle(ChatFormatting.RED));
 			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone").withStyle(ChatFormatting.GRAY));
 		}
 	}
@@ -53,6 +57,7 @@ public class DroneItem extends Item {
 		if (drone == null) {
 			return InteractionResult.FAIL;
 		}
+		drone.copyFromStack(context.getItemInHand());
 		drone.setPos(x, y, z);
 		float yaw = player != null ? player.getYRot() : 0;
 		drone.setInitialYaw(yaw);

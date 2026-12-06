@@ -28,6 +28,7 @@ import net.blockflight.client.screen.SettingsScreens;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.physics.DroneState;
+import net.blockflight.physics.KamikazePayload;
 import net.blockflight.rc.SwitchBinding;
 import net.blockflight.rc.SwitchMode;
 
@@ -604,8 +605,32 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand(String.format("fill %d %d %d %d %d %d minecraft:stone",
 			base.getX() + 5, base.getY(), base.getZ() - 2, base.getX() + 6, base.getY() + 3, base.getZ() + 2));
 
+		// Payload sizes: drone + 1..5 TNT crafts a 2..10 power payload.
+		for (int tnt = 1; tnt <= KamikazePayload.MAX_TNT; tnt++) {
+			int n = tnt;
+			int crafted = world.getServer().computeOnServer(srv -> craftedPayload(srv, n));
+			assertTrue(crafted == KamikazePayload.forTnt(n), "drone + " + n + " TNT should craft payload " + KamikazePayload.forTnt(n) + ", got " + crafted);
+		}
+		// A 5-TNT kamikaze: the pilot's client flies it 1 kg heavier, and its warhead is drawn bigger.
+		java.util.UUID heavy = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.MAX_POWER));
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(heavy), "should fly the heavy kamikaze");
+		double heavyGrams = ctx.computeOnClient(mc -> FpvSession.get().drone().payloadGrams());
+		assertTrue(heavyGrams == 1000, "a 5-TNT payload should weigh 1000 g on the pilot's client, got " + heavyGrams);
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.waitTicks(5);
+		ctx.takeScreenshot("20-kamikaze-1kg-chase");
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 60);
+		world.getServer().runOnServer(srv -> srv.overworld().getEntity(heavy).discard());
+		ctx.waitTicks(2);
+
 		// Detonate button.
-		java.util.UUID first = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base));
+		java.util.UUID first = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.DEFAULT_POWER));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
@@ -638,7 +663,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 		// Impact fuse: nose-first into the wall at 15 m/s.
 		int stoneBefore = world.getServer().computeOnServer(srv -> countStone(srv, base));
-		java.util.UUID second = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base));
+		java.util.UUID second = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.DEFAULT_POWER));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
@@ -713,7 +738,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	private void shootKamikaze(ClientGameTestContext ctx, TestSingleplayerContext world, boolean armed) {
 		String what = armed ? "armed kamikaze" : "safe kamikaze";
 		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
-		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base));
+		int power = armed ? KamikazePayload.DEFAULT_POWER : KamikazePayload.forTnt(4);
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, power));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
@@ -765,6 +791,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		} else {
 			assertTrue(stoneAfter == stoneBefore, "a safe payload must not go off");
 			assertTrue(drops == 1, "a safe kamikaze should drop as an item, got " + drops);
+			int dropped = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
+				net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
+				e -> e.getItem().is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)).get(0).getItem()
+				.getOrDefault(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, -1));
+			assertTrue(dropped == power, "the dropped kamikaze should keep its payload " + power + ", got " + dropped);
 		}
 		ctx.waitTicks(3);
 		ctx.takeScreenshot(armed ? "27-armed-kamikaze-shot" : "26-safe-kamikaze-shot");
@@ -785,10 +816,38 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		return n;
 	}
 
-	private static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {
+	/** What a crafting grid with a drone and {@code tnt} TNT makes: its payload power, or a negative number if not a kamikaze. */
+	private static int craftedPayload(net.minecraft.server.MinecraftServer srv, int tnt) {
+		java.util.List<net.minecraft.world.item.ItemStack> grid = new java.util.ArrayList<>();
+		grid.add(new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.DRONE));
+		for (int i = 0; i < tnt; i++) {
+			grid.add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TNT));
+		}
+		while (grid.size() < 9) {
+			grid.add(net.minecraft.world.item.ItemStack.EMPTY);
+		}
+		var input = net.minecraft.world.item.crafting.CraftingInput.of(3, 3, grid);
+		var level = srv.overworld();
+		var recipe = srv.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, level);
+		if (recipe.isEmpty()) {
+			return -1;
+		}
+		//? if >=26.1 {
+		net.minecraft.world.item.ItemStack out = recipe.get().value().assemble(input);
+		//?} else {
+		/*net.minecraft.world.item.ItemStack out = recipe.get().value().assemble(input, level.registryAccess());
+		*///?}
+		if (!out.is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)) {
+			return -2;
+		}
+		return out.getOrDefault(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, -3);
+	}
+
+	private static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base, int power) {
 		var player = srv.getPlayerList().getPlayers().get(0);
 		var level = player.level();
 		var drone = net.blockflight.registry.ModEntities.KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+		drone.setPayloadPower(power);
 		drone.setPos(base.getX() + 2.5, base.getY() + 1.0, base.getZ() + 0.5);
 		drone.setInitialYaw(-90);
 		drone.setOwner(player.getUUID());

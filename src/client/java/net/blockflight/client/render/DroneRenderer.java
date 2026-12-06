@@ -5,6 +5,7 @@ import net.blockflight.Blockflight;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.KamikazeDroneEntity;
+import net.blockflight.physics.KamikazePayload;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -38,6 +39,9 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 	public void extractRenderState(T entity, DroneRenderState state, float partialTicks) {
 		super.extractRenderState(entity, state, partialTicks);
 		state.kamikaze = entity instanceof KamikazeDroneEntity;
+		// Volume follows weight.
+		state.payloadScale = entity instanceof KamikazeDroneEntity k
+			? (float) Math.cbrt(k.getPayloadPower() / (double) KamikazePayload.DEFAULT_POWER) : 1;
 		FpvSession session = FpvSession.get();
 		if (session.active() && session.drone() == entity) {
 			Quaterniond q = session.interpolatedRot(new Quaterniond());

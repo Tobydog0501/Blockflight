@@ -9,4 +9,6 @@ public class DroneRenderState extends EntityRenderState {
 	public float motor;
 	public boolean armed;
 	public boolean kamikaze;
+	/** Size of the kamikaze warhead: 1 for the default payload, larger for heavier ones. */
+	public float payloadScale = 1;
 }
