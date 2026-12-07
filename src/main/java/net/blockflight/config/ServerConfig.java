@@ -25,6 +25,8 @@ public final class ServerConfig {
 	private static final float OLD_DEFAULT_MAX_POWER_V4 = 50.0F;
 	/** The Creative Kamikaze Drone's strongest blast; also the highest cap. */
 	public static final float MAX_EXPLOSION_POWER = 500.0F;
+	/** The brightest drone light (a light block's highest level). */
+	public static final int MAX_LIGHT_LEVEL = 15;
 	private static ServerConfig instance = new ServerConfig();
 
 	/** Format of the file; missing (0) in files written before 0.3.2. */
@@ -58,6 +60,11 @@ public final class ServerConfig {
 	@Nullable Float kamikazeExplosionPower;
 	/** Kamikaze blasts break blocks, like TNT. */
 	public boolean kamikazeBreaksBlocks = true;
+	/**
+	 * Brightness (1..15) of the light a pilot can switch on for their drone (vision "Drone light"), carried as an
+	 * invisible light block that moves with the drone. 0 = drone lights are off on this server.
+	 */
+	public int droneLightLevel = MAX_LIGHT_LEVEL;
 
 	public static ServerConfig get() {
 		return instance;
@@ -112,6 +119,7 @@ public final class ServerConfig {
 		migrate(cfg);
 		cfg.kamikazeMaxExplosionPower = Float.isFinite(cfg.kamikazeMaxExplosionPower)
 			? Math.max(0, Math.min(MAX_EXPLOSION_POWER, cfg.kamikazeMaxExplosionPower)) : MAX_EXPLOSION_POWER;
+		cfg.droneLightLevel = Math.max(0, Math.min(MAX_LIGHT_LEVEL, cfg.droneLightLevel));
 		return cfg;
 	}
 }

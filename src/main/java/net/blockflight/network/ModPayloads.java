@@ -157,6 +157,23 @@ public final class ModPayloads {
 		}
 	}
 
+	/** Vision "Drone light": the pilot wants a light that moves with the drone (or no longer wants it). */
+	public record DroneLightC2S(int droneId, boolean on) implements CustomPacketPayload {
+		public static final Type<DroneLightC2S> TYPE = new Type<>(Blockflight.id("drone_light"));
+		public static final StreamCodec<FriendlyByteBuf, DroneLightC2S> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeVarInt(p.droneId);
+				buf.writeBoolean(p.on);
+			},
+			buf -> new DroneLightC2S(buf.readVarInt(), buf.readBoolean())
+		);
+
+		@Override
+		public Type<DroneLightC2S> type() {
+			return TYPE;
+		}
+	}
+
 	public record SessionStartS2C(int droneId, double homeX, double homeY, double homeZ, float homeYaw, int maxRange) implements CustomPacketPayload {
 		public static final Type<SessionStartS2C> TYPE = new Type<>(Blockflight.id("session_start"));
 		public static final StreamCodec<FriendlyByteBuf, SessionStartS2C> CODEC = StreamCodec.of(
@@ -215,6 +232,7 @@ public final class ModPayloads {
 		c2s.register(DetonateC2S.TYPE, DetonateC2S.CODEC);
 		c2s.register(ArmPayloadC2S.TYPE, ArmPayloadC2S.CODEC);
 		c2s.register(SetBlastPowerC2S.TYPE, SetBlastPowerC2S.CODEC);
+		c2s.register(DroneLightC2S.TYPE, DroneLightC2S.CODEC);
 
 		//? if >=26.1 {
 		PayloadTypeRegistry<RegistryFriendlyByteBuf> s2c = PayloadTypeRegistry.clientboundPlay();

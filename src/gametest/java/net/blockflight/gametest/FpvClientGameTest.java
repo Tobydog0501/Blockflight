@@ -169,6 +169,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			signalSettings(ctx);
 			osdEditor(ctx);
 			switchModes(ctx);
+			vision(ctx, world);
 			kamikaze(ctx, world);
 			creativeKamikaze(ctx, world);
 			shootDown(ctx, world);
@@ -592,6 +593,160 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		return n;
 	}
 
+	/**
+	 * Vision. Full bright (client-only gamma 100) lights up a pitch-dark room on screen. Drone light (server) keeps one
+	 * light block at the drone that follows it, and goes away when switched off or when the pilot leaves. Freecam
+	 * never gets one.
+	 */
+	private void vision(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
+		// A closed stone room around the pilot, at midnight: pitch dark inside.
+		world.getServer().runCommand("time set midnight");
+		world.getServer().runCommand(fill(base.offset(-4, -1, -4), base.offset(4, 4, 4), "minecraft:stone hollow"));
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().vision = ClientConfig.Vision.NORMAL;
+			ClientConfig.get().cameraView = ClientConfig.CameraView.FPV;
+			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
+			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
+		});
+		ctx.waitTicks(10);
+		ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
+		ctx.waitFor(mc -> FpvSession.get().active(), 100);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().kind() == FpvSession.Kind.ENTITY), "vision test flies the drone entity");
+		ctx.waitTicks(20);
+		java.nio.file.Path dark = ctx.takeScreenshot("28-vision-normal-dark");
+
+		// Full bright.
+		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.FULL_BRIGHT);
+		ctx.waitTicks(5);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().fullBright()), "full bright should be on in FPV");
+		java.nio.file.Path bright = ctx.takeScreenshot("29-vision-full-bright");
+		double darkLuma = meanLuma(dark);
+		double brightLuma = meanLuma(bright);
+		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] vision luma: normal %.1f, full bright %.1f%n", darkLuma, brightLuma);
+		assertTrue(brightLuma > darkLuma + 40, "full bright should light up the dark room: " + darkLuma + " -> " + brightLuma);
+		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base)) == 0, "full bright must not place light blocks");
+		// Line of sight is the pilot's own eyes: not the drone's vision.
+		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.LINE_OF_SIGHT);
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().fullBright()), "full bright is for the drone's camera, not line of sight");
+		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.FPV);
+
+		// Drone light: one light block in the drone's block, full brightness.
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.DRONE_LIGHT);
+		waitForServer(ctx, world, srv -> lightOf(srv, id) != null, 40, "the drone light should appear");
+		String problem = world.getServer().computeOnServer(srv -> checkLight(srv, id, base));
+		assertTrue(problem == null, String.valueOf(problem));
+		ctx.waitTicks(10);
+		double litLuma = meanLuma(ctx.takeScreenshot("30-vision-drone-light"));
+		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] vision luma: drone light %.1f%n", litLuma);
+		assertTrue(litLuma > darkLuma + 20, "the drone light should light up the room: " + darkLuma + " -> " + litLuma);
+
+		// It follows the drone: lift it up 2 blocks, the light goes with it (and the old one is gone).
+		int lowY = world.getServer().computeOnServer(srv -> lightOf(srv, id).getY());
+		ctx.runOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			st.resetAt(st.pos.x, base.getY() + 2.5, st.pos.z, st.yawDegrees());
+		});
+		waitForServer(ctx, world, srv -> lightOf(srv, id) != null && lightOf(srv, id).getY() >= lowY + 2, 10, "the light should follow the drone up");
+		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base)) == 1, "the old light must go when the drone moves");
+		ctx.waitTicks(40); // falls back down
+		problem = world.getServer().computeOnServer(srv -> checkLight(srv, id, base));
+		assertTrue(problem == null, "after landing: " + problem);
+
+		// Switching it off takes the light away; switching it on again brings it back.
+		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.NORMAL);
+		waitForServer(ctx, world, srv -> lightOf(srv, id) == null && countLights(srv, base) == 0, 10, "switching the light off should remove it");
+		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.DRONE_LIGHT);
+		waitForServer(ctx, world, srv -> lightOf(srv, id) != null, 10, "the drone light should come back");
+
+		// Taking the goggles off takes it away too.
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		waitForServer(ctx, world, srv -> lightOf(srv, id) == null && countLights(srv, base) == 0, 10, "leaving the goggles should remove the light");
+
+		// Freecam never talks to the server: no light, even with Drone light selected.
+		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 40);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().kind() == FpvSession.Kind.FREECAM), "should fly freecam");
+		ctx.waitTicks(10);
+		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base)) == 0, "freecam must not place a light");
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().vision = ClientConfig.Vision.NORMAL;
+			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
+		});
+		world.getServer().runCommand(fill(base.offset(-4, 0, -4), base.offset(4, 4, 4), "minecraft:air"));
+		world.getServer().runCommand(fill(base.offset(-4, -1, -4), base.offset(4, -1, 4), "minecraft:grass_block"));
+		world.getServer().runCommand("time set day");
+		ctx.waitTicks(5);
+	}
+
+	private static String fill(net.minecraft.core.BlockPos from, net.minecraft.core.BlockPos to, String block) {
+		return String.format("fill %d %d %d %d %d %d %s", from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ(), block);
+	}
+
+	/** Mean brightness (0..255) of a screenshot. */
+	private static double meanLuma(java.nio.file.Path png) {
+		try {
+			java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+			long sum = 0;
+			for (int y = 0; y < img.getHeight(); y++) {
+				for (int x = 0; x < img.getWidth(); x++) {
+					int rgb = img.getRGB(x, y);
+					sum += ((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114;
+				}
+			}
+			return sum / 1000.0 / ((long) img.getWidth() * img.getHeight());
+		} catch (java.io.IOException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	private static void waitForServer(ClientGameTestContext ctx, TestSingleplayerContext world,
+		java.util.function.Predicate<net.minecraft.server.MinecraftServer> condition, int ticks, String message) {
+		for (int i = 0; i <= ticks; i++) {
+			if (world.getServer().computeOnServer(condition::test)) {
+				return;
+			}
+			ctx.waitTick();
+		}
+		throw new AssertionError(message);
+	}
+
+	private static net.minecraft.core.@org.jspecify.annotations.Nullable BlockPos lightOf(net.minecraft.server.MinecraftServer srv, java.util.UUID id) {
+		return srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d ? d.lightPos() : null;
+	}
+
+	/** Light blocks around the pilot (the vision room and the kamikaze range). */
+	private static int countLights(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {
+		int n = 0;
+		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(base.offset(-6, -3, -6), base.offset(10, 8, 6))) {
+			if (srv.overworld().getBlockState(p).is(net.minecraft.world.level.block.Blocks.LIGHT)) n++;
+		}
+		return n;
+	}
+
+	/** Null if the drone has exactly one full-brightness light around, in its block (or the one above); else what's wrong. */
+	private static @org.jspecify.annotations.Nullable String checkLight(net.minecraft.server.MinecraftServer srv, java.util.UUID id, net.minecraft.core.BlockPos base) {
+		if (!(srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d) || d.lightPos() == null) {
+			return "no drone light";
+		}
+		net.minecraft.core.BlockPos center = net.minecraft.core.BlockPos.containing(d.getX(), d.getY() + net.blockflight.entity.DroneEntity.CENTER_OFFSET, d.getZ());
+		if (!d.lightPos().equals(center) && !d.lightPos().equals(center.above())) {
+			return "light at " + d.lightPos() + " but the drone is in " + center;
+		}
+		var state = srv.overworld().getBlockState(d.lightPos());
+		if (!state.is(net.minecraft.world.level.block.Blocks.LIGHT) || state.getValue(net.minecraft.world.level.block.LightBlock.LEVEL) != 15) {
+			return "expected a level-15 light block, found " + state;
+		}
+		int n = countLights(srv, base);
+		return n == 1 ? null : n + " light blocks around, expected 1";
+	}
+
 	/** Kamikaze drone: always the real entity (even with Freecam selected), payload switch, Detonate, impact fuse. */
 	private void kamikaze(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		world.getServer().runCommand("clear @a");
@@ -631,7 +786,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runOnServer(srv -> srv.overworld().getEntity(heavy).discard());
 		ctx.waitTicks(2);
 
-		// Detonate button.
+		// Detonate button, with the drone light on: the blast starts inside the light block, which must not smother it.
+		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.DRONE_LIGHT);
 		java.util.UUID first = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.DEFAULT_POWER));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
@@ -655,9 +811,15 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.waitTicks(2);
 		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().payloadArmed()), "payload should arm");
 		ctx.takeScreenshot("22-kamikaze-payload-armed");
+		waitForServer(ctx, world, srv -> lightOf(srv, first) != null, 20, "the kamikaze should carry the drone light");
+		int groundBefore = world.getServer().computeOnServer(srv -> countGround(srv, base));
 		ctx.getInput().pressKey(Bindings.key(Action.DETONATE));
 		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(first) == null), "detonated drone must be gone");
+		int groundAfter = world.getServer().computeOnServer(srv -> countGround(srv, base));
+		System.out.println("[blockflight-test] kamikaze detonate with drone light: ground " + groundBefore + " -> " + groundAfter);
+		assertTrue(groundAfter < groundBefore, "the blast should make a crater even with the drone light on");
+		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base)) == 0, "no light may be left after the blast");
 		assertTrue(world.getServer().computeOnServer(srv -> {
 			var radio = net.blockflight.item.RadioItem.activeRadio(srv.getPlayerList().getPlayers().get(0));
 			return radio != null && !radio.has(net.blockflight.registry.ModComponents.LINKED_DRONE);
@@ -683,10 +845,14 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		System.out.println("[blockflight-test] kamikaze impact: stone " + stoneBefore + " -> " + stoneAfter);
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(second) == null), "impact must detonate the drone");
 		assertTrue(stoneAfter < stoneBefore, "the blast should break part of the wall");
+		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base)) == 0, "no light may be left after the impact");
 		ctx.waitTicks(5);
 		ctx.takeScreenshot("23-kamikaze-crater");
 
-		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY);
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
+			ClientConfig.get().vision = ClientConfig.Vision.NORMAL;
+		});
 	}
 
 	/**
@@ -978,6 +1144,15 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		level.addFreshEntity(drone);
 		net.blockflight.item.RadioItem.link(net.blockflight.item.RadioItem.activeRadio(player), drone);
 		return drone.getUUID();
+	}
+
+	/** Solid ground under where {@link #spawnKamikaze} puts a drone. */
+	private static int countGround(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {
+		int n = 0;
+		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(base.offset(1, -3, -1), base.offset(4, -1, 1))) {
+			if (!srv.overworld().getBlockState(p).isAir()) n++;
+		}
+		return n;
 	}
 
 	private static int countStone(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {

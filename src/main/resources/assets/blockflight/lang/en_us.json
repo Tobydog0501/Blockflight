@@ -49,6 +49,8 @@
   "message.blockflight.drone_destroyed_detonated": "Drone hit! The payload went off.",
   "message.blockflight.freecam_fallback": "This server doesn't have Blockflight - flying in Freecam mode.",
   "message.blockflight.freecam_disabled": "Freecam is disabled on this server.",
+  "message.blockflight.light_needs_server": "Drone light needs a drone entity on a server with Blockflight - Freecam flies unlit.",
+  "message.blockflight.light_disabled": "Drone lights are disabled on this server.",
   "message.blockflight.detonated": "Payload detonated.",
   "message.blockflight.blast_power_set": "Blast power: %s"
 }

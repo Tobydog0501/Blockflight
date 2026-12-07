@@ -109,6 +109,8 @@ public final class FpvSession {
 	private boolean payloadNeedsCycle;
 	private boolean detonationSent;
 	private int detonationTicks;
+	/** Whether the server was last asked to light the drone (it starts every flight unlit). */
+	private boolean lightSent;
 	private final Vector3d frameStart = new Vector3d();
 
 	public static FpvSession get() {
@@ -293,6 +295,14 @@ public final class FpvSession {
 		payloadArmedSent = false;
 		payloadNeedsCycle = Bindings.isOn(Action.ARM_PAYLOAD);
 		detonationSent = false;
+		lightSent = false;
+		if (k == Kind.FREECAM && ClientConfig.get().vision == ClientConfig.Vision.DRONE_LIGHT) {
+			//? if >=26.1 {
+			mc.gui.hud.setOverlayMessage(Component.translatable("message.blockflight.light_needs_server"), false);
+			//?} else {
+			/*mc.gui.setOverlayMessage(Component.translatable("message.blockflight.light_needs_server"), false);
+			*///?}
+		}
 		// Read the sticks now so arming checks never see stale values from a previous flight.
 		JoystickManager.get().poll();
 		readSticks();
@@ -317,6 +327,7 @@ public final class FpvSession {
 		payloadArmedSent = false;
 		payloadNeedsCycle = false;
 		detonationSent = false;
+		lightSent = false;
 		Bindings.clearToggle(Action.ARM_PAYLOAD);
 		if (was && mc.player != null) {
 			mc.setCameraEntity(mc.player);
@@ -638,6 +649,11 @@ public final class FpvSession {
 			ClientPlayNetworking.send(new ModPayloads.ArmPayloadC2S(drone.getId(), payloadArmed));
 			payloadArmedSent = payloadArmed;
 		}
+		boolean light = cfg.vision == ClientConfig.Vision.DRONE_LIGHT;
+		if (light != lightSent && ClientPlayNetworking.canSend(ModPayloads.DroneLightC2S.TYPE)) {
+			ClientPlayNetworking.send(new ModPayloads.DroneLightC2S(drone.getId(), light));
+			lightSent = light;
+		}
 		ClientPlayNetworking.send(new ModPayloads.DroneStateC2S(
 			drone.getId(), state.pos.x, state.pos.y, state.pos.z,
 			(float) state.vel.x, (float) state.vel.y, (float) state.vel.z,
@@ -774,5 +790,11 @@ public final class FpvSession {
 
 	public boolean detonationSent() {
 		return detonationSent;
+	}
+
+	/** Vision "Full bright": gamma 100 while looking through the drone (FPV or chase, not line of sight). */
+	public boolean fullBright() {
+		ClientConfig cfg = ClientConfig.get();
+		return active() && cfg.vision == ClientConfig.Vision.FULL_BRIGHT && cfg.cameraView != ClientConfig.CameraView.LINE_OF_SIGHT;
 	}
 }

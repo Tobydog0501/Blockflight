@@ -126,6 +126,8 @@ public final class SettingsScreens {
 				case CHASE -> "Chase";
 				case LINE_OF_SIGHT -> "Line of sight";
 			}, false));
+		s.add(new Setting.Choice<>("Vision", List.of(ClientConfig.Vision.values()), () -> c.vision, v -> c.vision = v,
+			v -> v.displayName, false));
 		s.add(new Setting.Header("Drone type"));
 		s.add(new Setting.Choice<>("Fly as", List.of(ClientConfig.DroneType.values()), () -> c.droneType, v -> c.droneType = v,
 			v -> v.displayName, false));

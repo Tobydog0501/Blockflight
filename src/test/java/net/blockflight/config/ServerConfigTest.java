@@ -71,4 +71,14 @@ class ServerConfigTest {
 		String written = new Gson().toJson(cfg);
 		assertFalse(written.contains("\"kamikazeExplosionPower\""), written);
 	}
+
+	@Test
+	void droneLightLevelDefaultsToFullAndIsClamped() {
+		// Files from before 0.3.7 have no droneLightLevel: drone lights are on at full brightness.
+		assertEquals(15, ServerConfig.parse("{\"configVersion\": 5}").droneLightLevel);
+		assertEquals(0, ServerConfig.parse("{\"droneLightLevel\": 0}").droneLightLevel);
+		assertEquals(8, ServerConfig.parse("{\"droneLightLevel\": 8}").droneLightLevel);
+		assertEquals(15, ServerConfig.parse("{\"droneLightLevel\": 99}").droneLightLevel);
+		assertEquals(0, ServerConfig.parse("{\"droneLightLevel\": -3}").droneLightLevel);
+	}
 }

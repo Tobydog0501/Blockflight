@@ -22,6 +22,22 @@ public final class ClientConfig {
 		}
 	}
 
+	/** How the drone sees in the dark. */
+	public enum Vision {
+		/** Like the player sees. */
+		NORMAL("Normal"),
+		/** Gamma 100: everything fully lit. Client-only, so it works on any server and in Freecam. */
+		FULL_BRIGHT("Full bright (gamma 100)"),
+		/** A real light that moves with the drone (invisible light blocks). Needs the mod on the server and a drone entity. */
+		DRONE_LIGHT("Drone light (server)");
+
+		public final String displayName;
+
+		Vision(String displayName) {
+			this.displayName = displayName;
+		}
+	}
+
 	private static ClientConfig instance = new ClientConfig();
 
 	public int version = 2;
@@ -32,6 +48,8 @@ public final class ClientConfig {
 	/** Freecam passes through blocks instead of colliding. */
 	public boolean freecamGhost = false;
 	public CameraView cameraView = CameraView.FPV;
+	/** Full bright, a light on the drone, or neither. */
+	public Vision vision = Vision.NORMAL;
 	/** What happens when the drone reaches the edge of the usable range. */
 	public enum RangeEdge {
 		FAILSAFE("Failsafe (disarm)"), WALL("Stop at edge");
@@ -122,6 +140,7 @@ public final class ClientConfig {
 		ClientConfig c = Json.read(path, ClientConfig.class);
 		if (c != null) {
 			if (c.cameraView == null) c.cameraView = CameraView.FPV;
+			if (c.vision == null) c.vision = Vision.NORMAL;
 			if (c.droneType == null) c.droneType = DroneType.ENTITY;
 			if (c.rangeEdge == null) c.rangeEdge = RangeEdge.FAILSAFE;
 			c.signalLoss = Double.isFinite(c.signalLoss) ? Math.max(0, Math.min(1, c.signalLoss)) : 1.0;

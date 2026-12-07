@@ -1,8 +1,10 @@
 package net.blockflight.entity;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Predicate;
+import net.blockflight.config.ServerConfig;
 import net.blockflight.physics.DronePhysics;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
@@ -10,6 +12,7 @@ import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.registry.ModItems;
 import net.blockflight.server.PilotSessions;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -34,6 +37,10 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LightBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -66,6 +73,12 @@ public class DroneEntity extends Entity {
 	private static final EntityDataAccessor<Boolean> DATA_ARMED = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Boolean> DATA_PILOTED = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
 
+	/**
+	 * How the drone light changes blocks: tell clients, but no neighbor or shape updates, so it never sets off
+	 * observers, redstone, falling blocks or flowing water.
+	 */
+	private static final int LIGHT_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+
 	/** Set by the client entrypoint: true for the drone the local player is flying. */
 	public static Predicate<DroneEntity> localPilotCheck = d -> false;
 
@@ -78,6 +91,11 @@ public class DroneEntity extends Entity {
 	private @Nullable DroneProfile fallProfile;
 	private boolean simInitialized;
 	private boolean resting;
+
+	// Server-side drone light (the pilot's vision "Drone light"). Not saved: every flight starts unlit.
+	private boolean lightWanted;
+	/** Where this drone's light block is, if it has one. */
+	private @Nullable BlockPos lightPos;
 
 	// Client-side render interpolation of the synced orientation.
 	public final Quaternionf rotO = new Quaternionf();
@@ -143,6 +161,7 @@ public class DroneEntity extends Entity {
 	}
 
 	private void serverTick(ServerLevel level) {
+		updateLight(level);
 		if (pilot != null) {
 			simInitialized = false;
 			return;
@@ -213,6 +232,9 @@ public class DroneEntity extends Entity {
 
 	public void setPilot(@Nullable UUID pilot) {
 		this.pilot = pilot;
+		// Every flight starts unlit; the pilot's client asks for the light again if it wants it.
+		lightWanted = false;
+		clearLight();
 		getEntityData().set(DATA_PILOTED, pilot != null);
 		if (pilot == null) {
 			getEntityData().set(DATA_ARMED, false);
@@ -245,6 +267,84 @@ public class DroneEntity extends Entity {
 		Quaternionf q = new Quaternionf(getEntityData().get(DATA_ROTATION));
 		rot.set(q);
 		rotO.set(q);
+	}
+
+	// ------------------------------------------------------------------ drone light
+
+	/** The pilot wants a light that moves with the drone (vision "Drone light"). Only while someone flies it. */
+	public void setLightWanted(boolean wanted) {
+		lightWanted = wanted && pilot != null;
+		if (!lightWanted) {
+			clearLight();
+		}
+	}
+
+	/** Where this drone's light block is (server side), or null. */
+	public @Nullable BlockPos lightPos() {
+		return lightPos;
+	}
+
+	/**
+	 * Keeps an invisible light block in the drone's block (or the one above, if that one is taken by grass, a slab...)
+	 * while the pilot wants it. It only goes into air or a water source (waterlogged), never replaces anything else.
+	 */
+	private void updateLight(ServerLevel level) {
+		int brightness = ServerConfig.get().droneLightLevel;
+		if (!lightWanted || pilot == null || brightness <= 0) {
+			clearLight();
+			return;
+		}
+		BlockPos center = BlockPos.containing(getX(), getY() + CENTER_OFFSET, getZ());
+		BlockPos target = null;
+		for (BlockPos pos : new BlockPos[] {center, center.above()}) {
+			BlockState state = level.getBlockState(pos);
+			if ((pos.equals(lightPos) && state.is(Blocks.LIGHT)) || canHoldLight(state)) {
+				target = pos;
+				break;
+			}
+		}
+		if (Objects.equals(target, lightPos)) {
+			return;
+		}
+		clearLight();
+		if (target == null) {
+			return;
+		}
+		boolean water = level.getBlockState(target).is(Blocks.WATER);
+		BlockState light = Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, brightness).setValue(LightBlock.WATERLOGGED, water);
+		if (level.setBlock(target, light, LIGHT_FLAGS)) {
+			lightPos = target.immutable();
+		}
+	}
+
+	private static boolean canHoldLight(BlockState state) {
+		return state.isAir() || (state.is(Blocks.WATER) && state.getFluidState().isSource());
+	}
+
+	/** Takes the light block away again (back to air, or water if it was waterlogged), if it is still there. */
+	private void clearLight() {
+		BlockPos pos = lightPos;
+		if (pos == null) {
+			return;
+		}
+		lightPos = null;
+		if (!(level() instanceof ServerLevel level) || !level.isLoaded(pos)) {
+			return;
+		}
+		BlockState state = level.getBlockState(pos);
+		if (state.is(Blocks.LIGHT)) {
+			level.setBlock(pos, state.getValue(LightBlock.WATERLOGGED) ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState(), LIGHT_FLAGS);
+		}
+	}
+
+	/**
+	 * Removes the light with the drone. A kamikaze is removed right before its blast, and must be: a light block is as
+	 * blast-proof as bedrock and would smother an explosion that starts inside it.
+	 */
+	@Override
+	public void remove(Entity.RemovalReason reason) {
+		clearLight();
+		super.remove(reason);
 	}
 
 	public boolean canBeFlownBy(Player player) {

@@ -16,6 +16,7 @@ import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads.ArmPayloadC2S;
 import net.blockflight.network.ModPayloads.BeepC2S;
 import net.blockflight.network.ModPayloads.DetonateC2S;
+import net.blockflight.network.ModPayloads.DroneLightC2S;
 import net.blockflight.network.ModPayloads.DroneStateC2S;
 import net.blockflight.network.ModPayloads.EnterFpvC2S;
 import net.blockflight.network.ModPayloads.ExitFpvC2S;
@@ -64,6 +65,7 @@ public final class PilotSessions {
 		ServerPlayNetworking.registerGlobalReceiver(DroneStateC2S.TYPE, (p, ctx) -> state(ctx.player(), p));
 		ServerPlayNetworking.registerGlobalReceiver(DetonateC2S.TYPE, (p, ctx) -> detonate(ctx.player(), p));
 		ServerPlayNetworking.registerGlobalReceiver(ArmPayloadC2S.TYPE, (p, ctx) -> armPayload(ctx.player(), p));
+		ServerPlayNetworking.registerGlobalReceiver(DroneLightC2S.TYPE, (p, ctx) -> droneLight(ctx.player(), p));
 		ServerPlayNetworking.registerGlobalReceiver(SetBlastPowerC2S.TYPE, (p, ctx) -> CreativeKamikazeDroneItem.setBlastPower(
 			ctx.player(), p.offhand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, p.power()));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> end(handler.player, null));
@@ -73,6 +75,8 @@ public final class PilotSessions {
 			}
 		});
 		ServerTickEvents.END_SERVER_TICK.register(PilotSessions::tick);
+		// Let go of every drone before the world is saved, so no drone light is left behind in it.
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> SESSIONS.values().forEach(s -> releaseDrone(server, s)));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> SESSIONS.clear());
 	}
 
@@ -279,6 +283,26 @@ public final class PilotSessions {
 		if (player.level().getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone && !drone.isRemoved()) {
 			drone.setPayloadArmed(p.armed());
 		}
+	}
+
+	/** The pilot switched the drone light (vision "Drone light") on or off. */
+	private static void droneLight(ServerPlayer player, DroneLightC2S p) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session == null || session.droneId != p.droneId()) {
+			return;
+		}
+		if (!(player.level().getEntity(session.droneUuid) instanceof DroneEntity drone) || drone.isRemoved()) {
+			return;
+		}
+		boolean allowed = ServerConfig.get().droneLightLevel > 0;
+		if (p.on() && !allowed) {
+			//? if >=26.1 {
+			player.sendOverlayMessage(Component.translatable("message.blockflight.light_disabled"));
+			//?} else {
+			/*player.displayClientMessage(Component.translatable("message.blockflight.light_disabled"), true);
+			*///?}
+		}
+		drone.setLightWanted(p.on() && allowed);
 	}
 
 	/**

@@ -30,6 +30,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   carries a fixed 1.2 kg payload with a blast power you set from 1 to 500. See [Kamikaze drone](#kamikaze-drone).
 - **Real FPV view.** The camera has full 3D orientation (rolls, flips, no gimbal lock) and uptilt. There are also
   chase and line-of-sight views.
+- **Night vision for the drone:** *Full bright* (gamma 100, client-only) or a *Drone light* that moves with the drone
+  and lights up the world around it (needs the mod on the server). See [Vision](#vision).
 - **DVR recording** to MP4 (via ffmpeg, if installed) or a built-in MOV that needs nothing installed, from a radio
   switch, a key or automatically while armed. See [Recording](#recording-dvr).
 - **Customizable Betaflight-style OSD.**
@@ -194,6 +196,24 @@ live in `config/blockflight/osd.json`, so you can share layouts.
 - Your body stays where you stand, so mobs can still get you. Range is limited by your render distance and the
   server's view distance. Raise them for more range.
 
+## Vision
+
+Flying at night or in caves can be pitch black. Under *Camera › View*, **Vision** sets how the drone's camera sees:
+
+| | Normal | Full bright | Drone light |
+| --- | --- | --- | --- |
+| What it does | What you'd see | Gamma 100: everything fully lit | A light (level 15) moves with the drone |
+| Works on | Anywhere | Anywhere, also vanilla servers and Freecam | Servers with Blockflight, Drone entity only |
+| Others see it | - | No, it's only your screen | Yes, the world around the drone is lit |
+
+- **Full bright** applies in the FPV and chase views, not in line of sight (that's your own eyes). It also drops the
+  Darkness effect's pulsing. Shader packs (Iris) may ignore it.
+- **Drone light** puts an invisible light block where the drone is, and moves it as the drone flies. It only takes
+  air or water, never replaces a block, and doesn't set off observers, redstone or falling blocks. It's gone when you
+  switch it off, take the goggles off, or the drone is destroyed, picked up or blows up. With Freecam, or on a server
+  without the mod, the drone flies unlit and you're told so. Servers can dim it or turn it off with
+  `droneLightLevel`.
+
 ## Recording (DVR)
 
 Bind **Record video (DVR)** to a button or switch in *Switch Bindings*. By default it toggles: one press starts
@@ -255,8 +275,8 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 
 ## Configuration files
 
-- `config/blockflight/client.json`: selected controller, active profile, drone type, camera view, recording settings,
-  Hold/Toggle modes changed from their defaults (`radioModes`, `keyModes`).
+- `config/blockflight/client.json`: selected controller, active profile, drone type, camera view, vision, recording
+  settings, Hold/Toggle modes changed from their defaults (`radioModes`, `keyModes`).
 - `config/blockflight/osd.json`: OSD look and layout.
 - `config/blockflight/controllers/<guid>.json`: calibration and switch bindings, one file per radio.
 - `config/blockflight/profiles/*.json`: drone profiles. The presets are 5" Freestyle, 5" Racer, 3" Cinewhoop, Tiny Whoop
@@ -278,6 +298,7 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
     - 0.3.4 wrote a default of `10.0` and 0.3.5 a default of `50.0`; an unchanged default from either is raised to
       `500.0`.
   - `kamikazeBreaksBlocks`: whether that blast breaks blocks (default `true`)
+  - `droneLightLevel`: brightness of the *Drone light* vision, 1 to 15 (default `15`); `0` turns drone lights off
 
 Versions 0.1.x used the id `fpvmod`. On first launch, `config/fpvmod/` and `config/fpvmod-server.json` are moved to
 the new names, so calibration, bindings and profiles carry over. Drones, goggles and radios in worlds from 0.1.x
@@ -338,7 +359,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.6 && git push origin v0.3.6`.
+  2. Tag the commit: `git tag v0.3.7 && git push origin v0.3.7`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -385,6 +406,8 @@ Notes for porting:
 
 - Collision uses an axis-aligned box, which doesn't rotate with the quad. Hitting mobs and players isn't simulated.
 - There's no battery or voltage-sag simulation yet.
+- If the server crashes (rather than stops) while someone flies with *Drone light*, one invisible light block can be
+  left where the drone was. Hold a Light item to see it, and break it.
 - The calibration wizard's radio path needs a real radio to verify. Automated tests drive it with the keyboard
   device.
 
