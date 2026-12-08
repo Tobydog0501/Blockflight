@@ -4,6 +4,7 @@ import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.config.ControllerStore;
 import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.rc.ControllerProfile;
 import net.blockflight.rc.SwitchBinding;
 import net.blockflight.rc.SwitchMode;
@@ -174,37 +175,18 @@ public class BindingsScreen extends FpvBaseScreen {
 		ControllerProfile p = profile();
 		int x = width / 2 - WIDTH / 2;
 		if (p == null || !js.isConnected()) {
-			//? if >=26.1 {
-			g.centeredText(font, "No controller connected - plug in your radio first.", width / 2, 26, 0xFFFF7070);
-			//?} else {
-			/*g.drawCenteredString(font, "No controller connected - plug in your radio first.", width / 2, 26, 0xFFFF7070);
-			*///?}
+			Gfx.centered(g, font, "No controller connected - plug in your radio first.", width / 2, 26, 0xFFFF7070);
 		} else if (capturing != null) {
-			//? if >=26.1 {
-			g.centeredText(font, "Flip the switch for \"" + Component.translatable(capturing.translationKey()).getString()
-			//?} else {
-			/*g.drawCenteredString(font, "Flip the switch for \"" + Component.translatable(capturing.translationKey()).getString()
-			*///?}
+			Gfx.centered(g, font, "Flip the switch for \"" + Component.translatable(capturing.translationKey()).getString()
 				+ "\" to its ON position (Esc to cancel)", width / 2, 26, 0xFFFFD060);
 		} else {
-			//? if >=26.1 {
-			g.centeredText(font, "Click Bind, then flip a switch. Keyboard keys: Options > Controls > Key Binds.", width / 2, 26, 0xFF909090);
-			//?} else {
-			/*g.drawCenteredString(font, "Click Bind, then flip a switch. Keyboard keys: Options > Controls > Key Binds.", width / 2, 26, 0xFF909090);
-			*///?}
+			Gfx.centered(g, font, "Click Bind, then flip a switch. Keyboard keys: Options > Controls > Key Binds.", width / 2, 26, 0xFF909090);
 		}
 		int header = TOP - 12;
-		//? if >=26.1 {
-		g.text(font, "Action", x, header, 0xFFFFD060, true);
-		g.text(font, "Radio", x + COL_BINDING, header, 0xFFFFD060, true);
-		g.text(font, "Radio mode", x + COL_RADIO_MODE, header, 0xFFFFD060, true);
-		g.text(font, "Key mode", x + COL_KEY_MODE, header, 0xFFFFD060, true);
-		//?} else {
-		/*g.drawString(font, "Action", x, header, 0xFFFFD060, true);
-		g.drawString(font, "Radio", x + COL_BINDING, header, 0xFFFFD060, true);
-		g.drawString(font, "Radio mode", x + COL_RADIO_MODE, header, 0xFFFFD060, true);
-		g.drawString(font, "Key mode", x + COL_KEY_MODE, header, 0xFFFFD060, true);
-		*///?}
+		Gfx.text(g, font, "Action", x, header, 0xFFFFD060, true);
+		Gfx.text(g, font, "Radio", x + COL_BINDING, header, 0xFFFFD060, true);
+		Gfx.text(g, font, "Radio mode", x + COL_RADIO_MODE, header, 0xFFFFD060, true);
+		Gfx.text(g, font, "Key mode", x + COL_KEY_MODE, header, 0xFFFFD060, true);
 		int y = TOP;
 		Action[] all = Action.values();
 		for (int i = scroll; i < all.length && i < scroll + visibleRows(); i++) {
@@ -212,40 +194,22 @@ public class BindingsScreen extends FpvBaseScreen {
 			String label = font.plainSubstrByWidth(Component.translatable(act.translationKey()).getString(), COL_BINDING - 4);
 			SwitchBinding b = p != null ? p.binding(act.name()) : new SwitchBinding();
 			String bound = font.plainSubstrByWidth(b.describe(), COL_LED - COL_BINDING - 4);
-			//? if >=26.1 {
-			g.text(font, label, x, y + 5, 0xFFFFFFFF, true);
-			g.text(font, bound, x + COL_BINDING, y + 5, b.isBound() ? 0xFFB0D0FF : 0xFF707070, true);
-			//?} else {
-			/*g.drawString(font, label, x, y + 5, 0xFFFFFFFF, true);
-			g.drawString(font, bound, x + COL_BINDING, y + 5, b.isBound() ? 0xFFB0D0FF : 0xFF707070, true);
-			*///?}
+			Gfx.text(g, font, label, x, y + 5, 0xFFFFFFFF, true);
+			Gfx.text(g, font, bound, x + COL_BINDING, y + 5, b.isBound() ? 0xFFB0D0FF : 0xFF707070, true);
 			if (act.kind == Action.Kind.TRIGGER) {
 				// One-shot actions fire once per press; Hold/Toggle doesn't apply.
-				//? if >=26.1 {
-				g.centeredText(font, "press", x + COL_RADIO_MODE + MODE_W / 2, y + 5, 0xFF707070);
-				g.centeredText(font, "press", x + COL_KEY_MODE + MODE_W / 2, y + 5, 0xFF707070);
-				//?} else {
-				/*g.drawCenteredString(font, "press", x + COL_RADIO_MODE + MODE_W / 2, y + 5, 0xFF707070);
-				g.drawCenteredString(font, "press", x + COL_KEY_MODE + MODE_W / 2, y + 5, 0xFF707070);
-				*///?}
+				Gfx.centered(g, font, "press", x + COL_RADIO_MODE + MODE_W / 2, y + 5, 0xFF707070);
+				Gfx.centered(g, font, "press", x + COL_KEY_MODE + MODE_W / 2, y + 5, 0xFF707070);
 			}
 			// Lights while the bound switch / button is in its ON position, whatever the mode.
 			boolean on = p != null && js.isConnected() && b.isBound() && b.isActive(js.axes(), js.buttons());
 			int led = on ? 0xFF40FF40 : 0xFF303030;
 			g.fill(x + COL_LED + 1, y + 5, x + COL_LED + 9, y + 13, led);
-			//? if >=26.1 {
-			g.outline(x + COL_LED, y + 4, 10, 10, 0xFF808080);
-			//?} else {
-			/*g.renderOutline(x + COL_LED, y + 4, 10, 10, 0xFF808080);
-			*///?}
+			Gfx.outline(g, x + COL_LED, y + 4, 10, 10, 0xFF808080);
 			y += ROW;
 		}
 		if (all.length > visibleRows()) {
-			//? if >=26.1 {
-			g.centeredText(font, "Scroll for more (" + (scroll + 1) + "-" + Math.min(all.length, scroll + visibleRows()) + " of " + all.length + ")",
-			//?} else {
-			/*g.drawCenteredString(font, "Scroll for more (" + (scroll + 1) + "-" + Math.min(all.length, scroll + visibleRows()) + " of " + all.length + ")",
-			*///?}
+			Gfx.centered(g, font, "Scroll for more (" + (scroll + 1) + "-" + Math.min(all.length, scroll + visibleRows()) + " of " + all.length + ")",
 				width / 2, height - 40, 0xFF909090);
 		}
 	}

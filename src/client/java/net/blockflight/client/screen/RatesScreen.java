@@ -3,6 +3,7 @@ package net.blockflight.client.screen;
 import java.util.ArrayList;
 import java.util.List;
 import net.blockflight.client.config.ProfileStore;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.physics.AxisRates;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.RateType;
@@ -62,11 +63,7 @@ public class RatesScreen extends SettingsScreen {
 		int gh = Math.min(110, h / 2 - 30);
 		int gx = x;
 		int gy = y + 12;
-		//? if >=26.1 {
-		g.text(font, "Rate curves (deg/s)", gx, y, 0xFFFFD060, true);
-		//?} else {
-		/*g.drawString(font, "Rate curves (deg/s)", gx, y, 0xFFFFD060, true);
-		*///?}
+		Gfx.text(g, font, "Rate curves (deg/s)", gx, y, 0xFFFFD060, true);
 		double maxRate = 200;
 		for (AxisRates r : axes) maxRate = Math.max(maxRate, Rates.maxRate(p.rateType, r));
 		maxRate = Math.ceil(maxRate / 200) * 200;
@@ -82,27 +79,15 @@ public class RatesScreen extends SettingsScreen {
 				py = ny;
 			}
 		}
-		//? if >=26.1 {
-		g.text(font, String.format("%.0f", maxRate), gx + 2, gy + 2, 0xFF707070, false);
-		//?} else {
-		/*g.drawString(font, String.format("%.0f", maxRate), gx + 2, gy + 2, 0xFF707070, false);
-		*///?}
+		Gfx.text(g, font, String.format("%.0f", maxRate), gx + 2, gy + 2, 0xFF707070, false);
 		int ly = gy + gh + 4;
 		for (int i = 0; i < 3; i++) {
 			String t = names[i] + " " + Math.round(Rates.maxRate(p.rateType, axes[i]));
-			//? if >=26.1 {
-			g.text(font, t, gx + i * (w / 3), ly, COLORS[i], true);
-			//?} else {
-			/*g.drawString(font, t, gx + i * (w / 3), ly, COLORS[i], true);
-			*///?}
+			Gfx.text(g, font, t, gx + i * (w / 3), ly, COLORS[i], true);
 		}
 
 		int ty = ly + 18;
-		//? if >=26.1 {
-		g.text(font, "Throttle curve", gx, ty, 0xFFFFD060, true);
-		//?} else {
-		/*g.drawString(font, "Throttle curve", gx, ty, 0xFFFFD060, true);
-		*///?}
+		Gfx.text(g, font, "Throttle curve", gx, ty, 0xFFFFD060, true);
 		int tg = ty + 12;
 		int th = Math.min(70, y + h - tg - 4);
 		if (th > 20) {
@@ -125,11 +110,7 @@ public class RatesScreen extends SettingsScreen {
 	/*private static void graphFrame(GuiGraphics g, int x, int y, int w, int h) {
 	*///?}
 		g.fill(x, y, x + w, y + h, 0xC0101010);
-		//? if >=26.1 {
-		g.outline(x, y, w, h, 0xFF505050);
-		//?} else {
-		/*g.renderOutline(x, y, w, h, 0xFF505050);
-		*///?}
+		Gfx.outline(g, x, y, w, h, 0xFF505050);
 		for (int i = 1; i < 4; i++) {
 			g.fill(x + w * i / 4, y, x + w * i / 4 + 1, y + h, 0x30FFFFFF);
 			g.fill(x, y + h * i / 4, x + w, y + h * i / 4 + 1, 0x30FFFFFF);

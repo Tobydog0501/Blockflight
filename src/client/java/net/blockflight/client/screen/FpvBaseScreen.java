@@ -1,6 +1,7 @@
 package net.blockflight.client.screen;
 
 import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.render.Gfx;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
@@ -21,11 +22,7 @@ public abstract class FpvBaseScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		//? if >=26.1 {
-		minecraft.gui.setScreen(parent);
-		//?} else {
-		/*minecraft.setScreen(parent);
-		*///?}
+		Gfx.setScreen(parent);
 	}
 
 	@Override
@@ -42,11 +39,7 @@ public abstract class FpvBaseScreen extends Screen {
 		/*super.render(g, mouseX, mouseY, a);
 		*///?}
 		if (showTitle()) {
-			//? if >=26.1 {
-			g.centeredText(font, title, width / 2, 10, 0xFFFFFFFF);
-			//?} else {
-			/*g.drawCenteredString(font, title, width / 2, 10, 0xFFFFFFFF);
-			*///?}
+			Gfx.centered(g, font, title, width / 2, 10, 0xFFFFFFFF);
 		}
 	}
 
@@ -61,11 +54,7 @@ public abstract class FpvBaseScreen extends Screen {
 	/*protected void bipolarBar(GuiGraphics g, int x, int y, int w, int h, double v, int color) {
 	*///?}
 		g.fill(x, y, x + w, y + h, 0xFF202020);
-		//? if >=26.1 {
-		g.outline(x, y, w, h, 0xFF606060);
-		//?} else {
-		/*g.renderOutline(x, y, w, h, 0xFF606060);
-		*///?}
+		Gfx.outline(g, x, y, w, h, 0xFF606060);
 		int mid = x + w / 2;
 		int end = mid + (int) Math.round(Math.max(-1, Math.min(1, v)) * (w / 2 - 1));
 		g.fill(Math.min(mid, end), y + 1, Math.max(mid, end) + 1, y + h - 1, color);
@@ -79,11 +68,7 @@ public abstract class FpvBaseScreen extends Screen {
 	/*protected void unipolarBar(GuiGraphics g, int x, int y, int w, int h, double v, int color) {
 	*///?}
 		g.fill(x, y, x + w, y + h, 0xFF202020);
-		//? if >=26.1 {
-		g.outline(x, y, w, h, 0xFF606060);
-		//?} else {
-		/*g.renderOutline(x, y, w, h, 0xFF606060);
-		*///?}
+		Gfx.outline(g, x, y, w, h, 0xFF606060);
 		int end = x + 1 + (int) Math.round(Math.max(0, Math.min(1, v)) * (w - 2));
 		g.fill(x + 1, y + 1, end, y + h - 1, color);
 	}

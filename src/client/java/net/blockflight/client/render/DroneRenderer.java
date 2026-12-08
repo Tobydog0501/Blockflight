@@ -49,12 +49,8 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		if (session.active() && session.drone() == entity) {
 			Quaterniond q = session.interpolatedRot(new Quaterniond());
 			state.rotation.set((float) q.x, (float) q.y, (float) q.z, (float) q.w);
-			state.motor = (float) session.state().motor;
-			state.armed = session.state().armed;
 		} else {
 			entity.rotO.slerp(entity.rot, partialTicks, state.rotation);
-			state.motor = entity.getMotor();
-			state.armed = entity.isArmed();
 		}
 		state.propAngle = Mth.lerp(partialTicks, entity.propAngleO, entity.propAngle);
 	}

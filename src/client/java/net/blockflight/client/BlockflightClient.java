@@ -21,6 +21,7 @@ import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.render.DroneModel;
 import net.blockflight.client.render.DroneRenderer;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.client.screen.BlastPowerScreen;
 import net.blockflight.client.screen.FpvMenuScreen;
@@ -64,11 +65,7 @@ public class BlockflightClient implements ClientModInitializer {
 		CreativeKamikazeDroneItem.openBlastPowerScreen = hand -> {
 			Minecraft mc = Minecraft.getInstance();
 			if (mc.player != null) {
-				//? if >=26.1 {
-				mc.gui.setScreen(BlastPowerScreen.forHand(mc.player, hand));
-				//?} else {
-				/*mc.setScreen(BlastPowerScreen.forHand(mc.player, hand));
-				*///?}
+				Gfx.setScreen(BlastPowerScreen.forHand(mc.player, hand));
 			}
 		};
 
@@ -108,9 +105,5 @@ public class BlockflightClient implements ClientModInitializer {
 				}
 			}
 		});
-	}
-
-	public static Minecraft mc() {
-		return Minecraft.getInstance();
 	}
 }

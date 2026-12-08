@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 import net.blockflight.client.config.OsdStore;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.client.render.OsdData;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.osd.OsdConfig;
@@ -28,11 +29,7 @@ public class OsdSettingsScreen extends SettingsScreen {
 	private List<Setting> settings() {
 		OsdConfig c = OsdStore.get();
 		List<Setting> s = new ArrayList<>();
-		//? if >=26.1 {
-		s.add(new Setting.Button("Edit layout (drag & drop)...", () -> minecraft.gui.setScreen(new OsdEditorScreen(this))));
-		//?} else {
-		/*s.add(new Setting.Button("Edit layout (drag & drop)...", () -> minecraft.setScreen(new OsdEditorScreen(this))));
-		*///?}
+		s.add(new Setting.Button("Edit layout (drag & drop)...", () -> Gfx.setScreen(new OsdEditorScreen(this))));
 		s.add(new Setting.Toggle("Show OSD", () -> c.enabled, v -> c.enabled = v));
 		s.add(new Setting.Header("Colors"));
 		color(s, "Color", () -> c.color, v -> c.color = v);
@@ -87,21 +84,13 @@ public class OsdSettingsScreen extends SettingsScreen {
 	*///?}
 		OsdConfig c = OsdStore.get();
 		int ph = Math.min(h, w * 9 / 16 + 10);
-		//? if >=26.1 {
-		g.text(font, "Preview", x, y, 0xFFFFD060, true);
-		//?} else {
-		/*g.drawString(font, "Preview", x, y, 0xFFFFD060, true);
-		*///?}
+		Gfx.text(g, font, "Preview", x, y, 0xFFFFD060, true);
 		int py = y + 12;
 		int pw = w;
 		int pH = ph - 12;
 		g.fill(x, py, x + pw, py + pH, 0xFF3A4A5A);
 		g.fill(x, py + pH / 2 + 6, x + pw, py + pH, 0xFF3D5A2E);
-		//? if >=26.1 {
-		g.outline(x, py, pw, pH, 0xFF606060);
-		//?} else {
-		/*g.renderOutline(x, py, pw, pH, 0xFF606060);
-		*///?}
+		Gfx.outline(g, x, py, pw, pH, 0xFF606060);
 		OsdData d = OsdData.sample();
 		g.enableScissor(x, py, x + pw, py + pH);
 		g.pose().pushMatrix();

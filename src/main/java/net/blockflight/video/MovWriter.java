@@ -87,10 +87,6 @@ public final class MovWriter implements Closeable {
 		writeFully(ByteBuffer.wrap(data, off, len));
 	}
 
-	public int sampleCount() {
-		return count;
-	}
-
 	/** Total length in timescale units. */
 	public long totalDuration() {
 		long d = 0;

@@ -3,6 +3,7 @@ package net.blockflight.client.screen;
 import java.util.EnumMap;
 import java.util.Map;
 import net.blockflight.client.config.OsdStore;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.client.render.OsdData;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.osd.OsdConfig;
@@ -53,11 +54,7 @@ public class OsdEditorScreen extends FpvBaseScreen {
 			OsdStore.get().resetLayout();
 			selected = null;
 		}).bounds(width / 2 - 123, cy, 80, 20).build());
-		//? if >=26.1 {
-		addRenderableWidget(Button.builder(Component.literal("Style..."), b -> minecraft.gui.setScreen(new OsdSettingsScreen(this)))
-		//?} else {
-		/*addRenderableWidget(Button.builder(Component.literal("Style..."), b -> minecraft.setScreen(new OsdSettingsScreen(this)))
-		*///?}
+		addRenderableWidget(Button.builder(Component.literal("Style..."), b -> Gfx.setScreen(new OsdSettingsScreen(this)))
 			.bounds(width / 2 - 40, cy, 80, 20).build());
 		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(width / 2 + 43, cy, 80, 20).build());
 	}
@@ -98,19 +95,11 @@ public class OsdEditorScreen extends FpvBaseScreen {
 		}
 		if (hovered != null && hovered != selected) {
 			OsdRenderer.Box b = boxes.get(hovered);
-			//? if >=26.1 {
-			g.outline(b.x0() - 1, b.y0() - 1, b.x1() - b.x0() + 2, b.y1() - b.y0() + 2, 0x80FFFFFF);
-			//?} else {
-			/*g.renderOutline(b.x0() - 1, b.y0() - 1, b.x1() - b.x0() + 2, b.y1() - b.y0() + 2, 0x80FFFFFF);
-			*///?}
+			Gfx.outline(g, b.x0() - 1, b.y0() - 1, b.x1() - b.x0() + 2, b.y1() - b.y0() + 2, 0x80FFFFFF);
 		}
 		if (selected != null) {
 			OsdRenderer.Box b = boxes.get(selected);
-			//? if >=26.1 {
-			g.outline(b.x0() - 1, b.y0() - 1, b.x1() - b.x0() + 2, b.y1() - b.y0() + 2, 0xFFFFD060);
-			//?} else {
-			/*g.renderOutline(b.x0() - 1, b.y0() - 1, b.x1() - b.x0() + 2, b.y1() - b.y0() + 2, 0xFFFFD060);
-			*///?}
+			Gfx.outline(g, b.x0() - 1, b.y0() - 1, b.x1() - b.x0() + 2, b.y1() - b.y0() + 2, 0xFFFFD060);
 		}
 
 		// The toolbar gets out of the way while an element is being dragged.
@@ -127,11 +116,7 @@ public class OsdEditorScreen extends FpvBaseScreen {
 		}
 		String info = selected == null ? "Drag to move, right-click to hide/show, Shift = no snapping"
 			: selected.displayName + (cfg.placement(selected).enabled ? "" : " (hidden)") + "  - arrows nudge, right-click hides";
-		//? if >=26.1 {
-		g.centeredText(font, info, width / 2, height / 2 + 58, 0xFFFFFFFF);
-		//?} else {
-		/*g.drawCenteredString(font, info, width / 2, height / 2 + 58, 0xFFFFFFFF);
-		*///?}
+		Gfx.centered(g, font, info, width / 2, height / 2 + 58, 0xFFFFFFFF);
 		if (hovered != null && hovered != selected) {
 			g.setTooltipForNextFrame(Component.literal(hovered.displayName), mouseX, mouseY);
 		}

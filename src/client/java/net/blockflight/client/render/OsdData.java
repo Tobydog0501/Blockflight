@@ -44,13 +44,12 @@ public final class OsdData {
 	/** Radians; positive = nose up. */
 	public double pitch;
 	public float verticalFov = 90;
-	public boolean hasSticks;
 	public double leftX;
 	public double leftY;
 	public double rightX;
 	public double rightY;
 
-	public static OsdData fromSession(FpvSession session, float partialTick) {
+	public static OsdData fromSession(FpvSession session) {
 		OsdData d = new OsdData();
 		DroneState s = session.state();
 		d.mode = session.flightMode().osdName;
@@ -89,7 +88,6 @@ public final class OsdData {
 		if (cp != null && cp.isComplete() && js.isConnected()) {
 			float[] axes = js.axes();
 			StickMode m = cp.mode();
-			d.hasSticks = true;
 			d.leftX = stick(cp, m.leftHorizontal, axes);
 			d.leftY = stick(cp, m.leftVertical, axes);
 			d.rightX = stick(cp, m.rightHorizontal, axes);
@@ -125,7 +123,6 @@ public final class OsdData {
 		d.roll = Math.toRadians(12);
 		d.pitch = Math.toRadians(-6);
 		d.verticalFov = 88;
-		d.hasSticks = true;
 		d.leftX = -0.2;
 		d.leftY = -0.2;
 		d.rightX = 0.35;

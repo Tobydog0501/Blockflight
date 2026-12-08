@@ -1,5 +1,6 @@
 package net.blockflight.client.screen;
 
+import net.blockflight.client.render.Gfx;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -111,11 +112,7 @@ public class SettingsScreen extends FpvBaseScreen {
 		int y = TOP - scroll;
 		for (Setting s : settings) {
 			if (s instanceof Setting.Header h && y >= TOP - 2 && y + 20 <= bottom()) {
-				//? if >=26.1 {
-				g.centeredText(font, h.label(), listX + listWidth / 2, y + 8, 0xFFFFD060);
-				//?} else {
-				/*g.drawCenteredString(font, h.label(), listX + listWidth / 2, y + 8, 0xFFFFD060);
-				*///?}
+				Gfx.centered(g, font, h.label(), listX + listWidth / 2, y + 8, 0xFFFFD060);
 			}
 			y += ROW;
 		}

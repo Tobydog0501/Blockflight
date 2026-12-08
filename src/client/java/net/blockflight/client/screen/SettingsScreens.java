@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.ProfileStore;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.physics.DronePhysics;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.Rates;
@@ -33,11 +34,7 @@ public final class SettingsScreens {
 			*///?}
 				DroneProfile p = ProfileStore.active();
 				int line = y + 4;
-				//? if >=26.1 {
-				g.text(font, "Live numbers", x, line, 0xFFFFD060, true);
-				//?} else {
-				/*g.drawString(font, "Live numbers", x, line, 0xFFFFD060, true);
-				*///?}
+				Gfx.text(g, font, "Live numbers", x, line, 0xFFFFD060, true);
 				line += 14;
 				line = stat(g, x, line, "Thrust/weight", String.format("%.1f : 1", p.thrustToWeight()));
 				line = stat(g, x, line, "Hover throttle", String.format("%.0f%%", 100 * DronePhysics.hoverMotorFraction(p)));
@@ -49,11 +46,7 @@ public final class SettingsScreens {
 				line = stat(g, x, line, "Approx. top speed", String.format("%.0f km/h", top * 3.6));
 				line = stat(g, x, line, "Max roll rate", String.format("%.0f deg/s", Rates.maxRate(p.rateType, p.rollRates)));
 				line += 8;
-				//? if >=26.1 {
-				g.textWithWordWrap(font, Component.literal(
-				//?} else {
-				/*g.drawWordWrap(font, Component.literal(
-				*///?}
+				Gfx.wrap(g, font, Component.literal(
 					"Air friction slows the quad overall. Air grip resists sliding sideways, so the quad carves. "
 						+ "Top drag is air pushing through the props (affects falling and dives). "
 						+ "Prop efficiency falloff is how much thrust you lose at high speed."), x, line, w, 0xFF909090);
@@ -105,10 +98,8 @@ public final class SettingsScreens {
 	}
 
 	public static Screen camera(Screen parent) {
-		return new SettingsScreen(Component.literal("Camera"), parent, SettingsScreens::cameraSettings, () -> {
-			ProfileStore.saveActive();
-			ClientConfig.save();
-		}, 0);
+		// saveActive() writes client.json too (camera view, vision, video link settings).
+		return new SettingsScreen(Component.literal("Camera"), parent, SettingsScreens::cameraSettings, ProfileStore::saveActive, 0);
 	}
 
 	private static List<Setting> cameraSettings() {
@@ -156,11 +147,7 @@ public final class SettingsScreens {
 				FfmpegLocator.locate(r.ffmpegPath);
 				var found = FfmpegLocator.result();
 				int line = y + 4;
-				//? if >=26.1 {
-				g.text(font, "ffmpeg", x, line, 0xFFFFD060, true);
-				//?} else {
-				/*g.drawString(font, "ffmpeg", x, line, 0xFFFFD060, true);
-				*///?}
+				Gfx.text(g, font, "ffmpeg", x, line, 0xFFFFD060, true);
 				line += 14;
 				String status;
 				int color;
@@ -175,28 +162,16 @@ public final class SettingsScreens {
 					status = "Not found";
 					color = r.format == ClientConfig.Recording.Format.MP4_FFMPEG ? 0xFFFF7070 : 0xFFFFD060;
 				}
-				//? if >=26.1 {
-				g.text(font, status, x, line, color, true);
-				//?} else {
-				/*g.drawString(font, status, x, line, color, true);
-				*///?}
+				Gfx.text(g, font, status, x, line, color, true);
 				line += 12;
 				String result = switch (r.format) {
 					case MOV_BUILTIN -> "Records built-in MOV.";
 					case MP4_FFMPEG -> found != null && found.isEmpty() ? "MP4 needs ffmpeg!" : "Records MP4 (H.264).";
 					case AUTO -> found != null && found.isPresent() ? "Records MP4 (H.264)." : "Records built-in MOV.";
 				};
-				//? if >=26.1 {
-				g.text(font, result, x, line, 0xFFFFFFFF, true);
-				//?} else {
-				/*g.drawString(font, result, x, line, 0xFFFFFFFF, true);
-				*///?}
+				Gfx.text(g, font, result, x, line, 0xFFFFFFFF, true);
 				line += 18;
-				//? if >=26.1 {
-				g.textWithWordWrap(font, Component.literal(
-				//?} else {
-				/*g.drawWordWrap(font, Component.literal(
-				*///?}
+				Gfx.wrap(g, font, Component.literal(
 					"Bind \"Record video\" to a radio switch in Switch Bindings, or press J. "
 						+ "Videos go to the fpv_recordings folder. "
 						+ "Built-in MOV needs nothing installed but files are big. "

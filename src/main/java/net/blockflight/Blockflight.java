@@ -8,7 +8,9 @@ import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
 import net.blockflight.server.PilotSessions;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,5 +31,14 @@ public class Blockflight implements ModInitializer {
 
 	public static Identifier id(String path) {
 		return Identifier.fromNamespaceAndPath(MOD_ID, path);
+	}
+
+	/** Shows a message to the player above the hotbar (action bar). */
+	public static void overlay(Player player, Component message) {
+		//? if >=26.1 {
+		player.sendOverlayMessage(message);
+		//?} else {
+		/*player.displayClientMessage(message, true);
+		*///?}
 	}
 }

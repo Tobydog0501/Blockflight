@@ -1,9 +1,11 @@
 package net.blockflight.entity;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Predicate;
+import net.blockflight.Blockflight;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.physics.DronePhysics;
 import net.blockflight.physics.DroneProfile;
@@ -19,10 +21,10 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -78,6 +80,8 @@ public class DroneEntity extends Entity {
 	 * observers, redstone, falling blocks or flowing water.
 	 */
 	private static final int LIGHT_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+	/** Sticks centered, disarmed: the unpiloted fall. The physics only reads it. */
+	private static final FlightInput IDLE = new FlightInput();
 
 	/** Set by the client entrypoint: true for the drone the local player is flying. */
 	public static Predicate<DroneEntity> localPilotCheck = d -> false;
@@ -166,6 +170,9 @@ public class DroneEntity extends Entity {
 			simInitialized = false;
 			return;
 		}
+		if (simInitialized && resting) {
+			return;
+		}
 		if (fallProfile == null) {
 			fallProfile = new DroneProfile().withPayload(payloadGrams());
 		}
@@ -183,12 +190,8 @@ public class DroneEntity extends Entity {
 			simInitialized = true;
 			resting = false;
 		}
-		if (resting) {
-			return;
-		}
-		FlightInput idle = new FlightInput();
 		for (int i = 0; i < 25; i++) {
-			physics.step(sim, idle, fallProfile, collider);
+			physics.step(sim, IDLE, fallProfile, collider);
 		}
 		if (sim.pos.y < level.getMinY() - 64) {
 			discard();
@@ -208,12 +211,7 @@ public class DroneEntity extends Entity {
 		getEntityData().set(DATA_ROTATION, qf);
 		getEntityData().set(DATA_MOTOR, motor);
 		getEntityData().set(DATA_ARMED, armed);
-		setYRot(yawOf(q));
-	}
-
-	private static float yawOf(Quaterniond q) {
-		org.joml.Vector3d f = q.transform(new org.joml.Vector3d(0, 0, -1));
-		return (float) Math.toDegrees(Math.atan2(-f.x, f.z));
+		setYRot(DroneState.yawDegrees(q));
 	}
 
 	// ------------------------------------------------------------------ pilot / owner
@@ -363,19 +361,11 @@ public class DroneEntity extends Entity {
 		if (held.is(ModItems.RADIO)) {
 			if (!level().isClientSide()) {
 				if (!canBeFlownBy(player)) {
-					//? if >=26.1 {
-					player.sendOverlayMessage(Component.translatable("message.blockflight.not_your_drone"));
-					//?} else {
-					/*player.displayClientMessage(Component.translatable("message.blockflight.not_your_drone"), true);
-					*///?}
+					Blockflight.overlay(player, Component.translatable("message.blockflight.not_your_drone"));
 					return InteractionResult.FAIL;
 				}
 				RadioItem.link(held, this);
-				//? if >=26.1 {
-				player.sendOverlayMessage(Component.translatable("message.blockflight.radio_linked"));
-				//?} else {
-				/*player.displayClientMessage(Component.translatable("message.blockflight.radio_linked"), true);
-				*///?}
+				Blockflight.overlay(player, Component.translatable("message.blockflight.radio_linked"));
 				level().playSound(null, getX(), getY(), getZ(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.NEUTRAL, 0.6F, 1.6F);
 			}
 			return InteractionResult.SUCCESS;
@@ -383,11 +373,7 @@ public class DroneEntity extends Entity {
 		if (held.isEmpty() && player.isShiftKeyDown() && !isPiloted()) {
 			if (!level().isClientSide()) {
 				if (!canBeFlownBy(player)) {
-					//? if >=26.1 {
-					player.sendOverlayMessage(Component.translatable("message.blockflight.not_your_drone"));
-					//?} else {
-					/*player.displayClientMessage(Component.translatable("message.blockflight.not_your_drone"), true);
-					*///?}
+					Blockflight.overlay(player, Component.translatable("message.blockflight.not_your_drone"));
 					return InteractionResult.FAIL;
 				}
 				pickUp(player);
@@ -516,23 +502,19 @@ public class DroneEntity extends Entity {
 	protected void addAdditionalSaveData(ValueOutput output) {
 		output.storeNullable("owner", UUIDUtil.CODEC, owner);
 		Quaternionfc q = getEntityData().get(DATA_ROTATION);
-		output.store("rotation", net.minecraft.util.ExtraCodecs.QUATERNIONF, new Quaternionf(q));
+		output.store("rotation", ExtraCodecs.QUATERNIONF, new Quaternionf(q));
 	}
 
 	@Override
 	protected void readAdditionalSaveData(ValueInput input) {
 		owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
-		input.read("rotation", net.minecraft.util.ExtraCodecs.QUATERNIONF).ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
+		input.read("rotation", ExtraCodecs.QUATERNIONF).ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
 	}
 
 	/** All drones (of every kind) in a level owned by the player. */
 	public static List<DroneEntity> ownedBy(ServerLevel level, UUID player) {
-		List<DroneEntity> out = new java.util.ArrayList<>();
+		List<DroneEntity> out = new ArrayList<>();
 		level.getEntities(EntityTypeTest.forClass(DroneEntity.class), d -> player.equals(d.owner), out);
 		return out;
-	}
-
-	public static boolean isPilotedBy(DroneEntity drone, ServerPlayer player) {
-		return player.getUUID().equals(drone.pilot);
 	}
 }

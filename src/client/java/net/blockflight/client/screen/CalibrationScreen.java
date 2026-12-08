@@ -6,6 +6,7 @@ import java.util.Set;
 import net.blockflight.client.config.ControllerStore;
 import net.blockflight.client.input.Device;
 import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.rc.AxisCalibration;
 import net.blockflight.rc.Channel;
@@ -346,11 +347,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 		float[] axes = JoystickManager.get().axes();
 		int cx = width / 2;
 		String stepText = "Step " + (step.ordinal() + 1) + " / " + Step.values().length;
-		//? if >=26.1 {
-		g.centeredText(font, stepText, cx, 22, 0xFF909090);
-		//?} else {
-		/*g.drawCenteredString(font, stepText, cx, 22, 0xFF909090);
-		*///?}
+		Gfx.centered(g, font, stepText, cx, 22, 0xFF909090);
 		switch (step) {
 			case DEVICE -> {
 				prompt(g, "Choose your radio. On EdgeTX, plug in USB and pick \"USB Joystick (HID)\".");
@@ -379,19 +376,11 @@ public class CalibrationScreen extends FpvBaseScreen {
 				prompt(g, detectedMode != null
 					? "Detected Mode " + detectedMode.number + " (" + detectedMode.leftVertical.displayName + " + " + detectedMode.leftHorizontal.displayName + " on the left)."
 					: "Move ONLY the LEFT stick in full circles.");
-				//? if >=26.1 {
-				if (message != null) g.centeredText(font, message, cx, 48, 0xFFFF7070);
-				//?} else {
-				/*if (message != null) g.drawCenteredString(font, message, cx, 48, 0xFFFF7070);
-				*///?}
+				if (message != null) Gfx.centered(g, font, message, cx, 48, 0xFFFF7070);
 				int y = 64;
 				for (Channel c : Channel.values()) {
 					boolean moved = movedOnLeft.contains(c);
-					//? if >=26.1 {
-					g.text(font, c.displayName, cx - 100, y + 2, moved ? 0xFF70FF70 : 0xFFFFFFFF, true);
-					//?} else {
-					/*g.drawString(font, c.displayName, cx - 100, y + 2, moved ? 0xFF70FF70 : 0xFFFFFFFF, true);
-					*///?}
+					Gfx.text(g, font, c.displayName, cx - 100, y + 2, moved ? 0xFF70FF70 : 0xFFFFFFFF, true);
 					bipolarBar(g, cx - 40, y, 140, 10, value(c, axes), moved ? 0xFF40C040 : 0xFF4080FF);
 					y += 16;
 				}
@@ -410,11 +399,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 		int y = 52;
 		prompt(g, allAssigned() ? "Check that each bar follows its stick in the right direction, then Save." : "Assign all four channels first.");
 		for (Channel ch : Channel.values()) {
-			//? if >=26.1 {
-			g.text(font, ch.displayName, x, y + 5, 0xFFFFFFFF, true);
-			//?} else {
-			/*g.drawString(font, ch.displayName, x, y + 5, 0xFFFFFFFF, true);
-			*///?}
+			Gfx.text(g, font, ch.displayName, x, y + 5, 0xFFFFFFFF, true);
 			if (work.axisFor(ch) >= 0) {
 				double v = work.read(ch, axes);
 				if (ch == Channel.THROTTLE) {
@@ -430,11 +415,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 			int sy = y + 60;
 			OsdRenderer.drawStick(g, cx - 40, sy, value(m.leftHorizontal, axes), value(m.leftVertical, axes));
 			OsdRenderer.drawStick(g, cx + 40, sy, value(m.rightHorizontal, axes), value(m.rightVertical, axes));
-			//? if >=26.1 {
-			g.centeredText(font, "Mode " + m.number, cx, sy + 20, 0xFF909090);
-			//?} else {
-			/*g.drawCenteredString(font, "Mode " + m.number, cx, sy + 20, 0xFF909090);
-			*///?}
+			Gfx.centered(g, font, "Mode " + m.number, cx, sy + 20, 0xFF909090);
 		}
 	}
 
@@ -459,11 +440,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 			for (Channel c : Channel.values()) {
 				if (work.axisFor(c) == i) label += " " + c.displayName;
 			}
-			//? if >=26.1 {
-			g.text(font, label, cx - 150, y + 1, 0xFFFFFFFF, true);
-			//?} else {
-			/*g.drawString(font, label, cx - 150, y + 1, 0xFFFFFFFF, true);
-			*///?}
+			Gfx.text(g, font, label, cx - 150, y + 1, 0xFFFFFFFF, true);
 			int bx = cx - 60;
 			int bw = 200;
 			bipolarBar(g, bx, y, bw, 9, axes[i], 0xFF4080FF);
@@ -476,11 +453,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 			y += 13;
 		}
 		if (axes.length == 0) {
-			//? if >=26.1 {
-			g.centeredText(font, "No axes - is the radio connected?", cx, y, 0xFFFF7070);
-			//?} else {
-			/*g.drawCenteredString(font, "No axes - is the radio connected?", cx, y, 0xFFFF7070);
-			*///?}
+			Gfx.centered(g, font, "No axes - is the radio connected?", cx, y, 0xFFFF7070);
 		}
 	}
 }

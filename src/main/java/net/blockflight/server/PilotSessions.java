@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.blockflight.Blockflight;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.KamikazeDroneEntity;
@@ -229,8 +230,10 @@ public final class PilotSessions {
 			return;
 		}
 		if (!Double.isFinite(p.x()) || !Double.isFinite(p.y()) || !Double.isFinite(p.z())
-			|| !Float.isFinite(p.qw()) || !Float.isFinite(p.vx()) || !Float.isFinite(p.vy()) || !Float.isFinite(p.vz())) {
-			return;
+			|| !Float.isFinite(p.vx()) || !Float.isFinite(p.vy()) || !Float.isFinite(p.vz())
+			|| !Float.isFinite(p.qx()) || !Float.isFinite(p.qy()) || !Float.isFinite(p.qz()) || !Float.isFinite(p.qw())
+			|| !Float.isFinite(p.motor())) {
+			return; // NaN would end up in the synced rotation/motor
 		}
 		double dx = p.x() - player.getX();
 		double dz = p.z() - player.getZ();
@@ -296,11 +299,7 @@ public final class PilotSessions {
 		}
 		boolean allowed = ServerConfig.get().droneLightLevel > 0;
 		if (p.on() && !allowed) {
-			//? if >=26.1 {
-			player.sendOverlayMessage(Component.translatable("message.blockflight.light_disabled"));
-			//?} else {
-			/*player.displayClientMessage(Component.translatable("message.blockflight.light_disabled"), true);
-			*///?}
+			Blockflight.overlay(player, Component.translatable("message.blockflight.light_disabled"));
 		}
 		drone.setLightWanted(p.on() && allowed);
 	}
@@ -358,7 +357,7 @@ public final class PilotSessions {
 				if (player != null && !reason.isEmpty()) {
 					ServerPlayNetworking.send(player, new SessionEndS2C(reason));
 				}
-			} else if (drone != null && !player.getUUID().equals(drone.getPilot())) {
+			} else if (!player.getUUID().equals(drone.getPilot())) {
 				it.remove();
 				ServerPlayNetworking.send(player, new SessionEndS2C("message.blockflight.drone_lost"));
 			}
@@ -387,11 +386,7 @@ public final class PilotSessions {
 	}
 
 	private static void refuse(ServerPlayer player, String key) {
-		//? if >=26.1 {
-		player.sendOverlayMessage(Component.translatable(key));
-		//?} else {
-		/*player.displayClientMessage(Component.translatable(key), true);
-		*///?}
+		Blockflight.overlay(player, Component.translatable(key));
 		ServerPlayNetworking.send(player, new SessionEndS2C(key));
 	}
 }

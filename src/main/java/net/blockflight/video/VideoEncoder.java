@@ -33,7 +33,6 @@ public abstract class VideoEncoder<T> {
 	private final Thread writer;
 	private volatile @Nullable Throwable error;
 	private volatile boolean closing;
-	private volatile long frames;
 	private volatile long lengthSlots;
 
 	protected VideoEncoder(int width, int height, int fps, Path file, Consumer<byte[]> recycle, int maxQueued, @Nullable ExecutorService pool) {
@@ -135,22 +134,9 @@ public abstract class VideoEncoder<T> {
 		return error;
 	}
 
-	public boolean isFinished() {
-		return closing && !writer.isAlive();
-	}
-
-	/** Frames written so far (each stored image counts once). */
-	public long frames() {
-		return frames;
-	}
-
 	/** Video length written so far, in frame slots. */
 	public long lengthSlots() {
 		return lengthSlots;
-	}
-
-	public int queued() {
-		return queue.size();
 	}
 
 	protected final void fail(Throwable t) {
@@ -209,7 +195,6 @@ public abstract class VideoEncoder<T> {
 		} finally {
 			release(data);
 		}
-		frames++;
 		lengthSlots += slots;
 	}
 }

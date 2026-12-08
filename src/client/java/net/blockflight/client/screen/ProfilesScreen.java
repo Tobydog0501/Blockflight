@@ -2,6 +2,7 @@ package net.blockflight.client.screen;
 
 import java.util.List;
 import net.blockflight.client.config.ProfileStore;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.Rates;
 //? if >=26.1 {
@@ -85,35 +86,15 @@ public class ProfilesScreen extends FpvBaseScreen {
 		DroneProfile p = ProfileStore.active();
 		int rx = width / 2;
 		int y = 34;
-		//? if >=26.1 {
-		g.text(font, p.name, rx, y, 0xFFFFD060, true);
-		//?} else {
-		/*g.drawString(font, p.name, rx, y, 0xFFFFD060, true);
-		*///?}
+		Gfx.text(g, font, p.name, rx, y, 0xFFFFD060, true);
 		y += 14;
-		//? if >=26.1 {
-		g.text(font, String.format("%.0f g, %.1f:1 thrust/weight", p.massGrams, p.thrustToWeight()), rx, y, 0xFFB0B0B0, true);
-		//?} else {
-		/*g.drawString(font, String.format("%.0f g, %.1f:1 thrust/weight", p.massGrams, p.thrustToWeight()), rx, y, 0xFFB0B0B0, true);
-		*///?}
+		Gfx.text(g, font, String.format("%.0f g, %.1f:1 thrust/weight", p.massGrams, p.thrustToWeight()), rx, y, 0xFFB0B0B0, true);
 		y += 12;
-		//? if >=26.1 {
-		g.text(font, String.format("%s rates, %.0f deg/s roll", p.rateType.displayName, Rates.maxRate(p.rateType, p.rollRates)), rx, y, 0xFFB0B0B0, true);
-		//?} else {
-		/*g.drawString(font, String.format("%s rates, %.0f deg/s roll", p.rateType.displayName, Rates.maxRate(p.rateType, p.rollRates)), rx, y, 0xFFB0B0B0, true);
-		*///?}
+		Gfx.text(g, font, String.format("%s rates, %.0f deg/s roll", p.rateType.displayName, Rates.maxRate(p.rateType, p.rollRates)), rx, y, 0xFFB0B0B0, true);
 		y += 12;
-		//? if >=26.1 {
-		g.text(font, String.format("Camera %.0f°, FOV %.0f°", p.cameraAngle, p.fov), rx, y, 0xFFB0B0B0, true);
-		//?} else {
-		/*g.drawString(font, String.format("Camera %.0f°, FOV %.0f°", p.cameraAngle, p.fov), rx, y, 0xFFB0B0B0, true);
-		*///?}
+		Gfx.text(g, font, String.format("Camera %.0f°, FOV %.0f°", p.cameraAngle, p.fov), rx, y, 0xFFB0B0B0, true);
 		y += 12;
-		//? if >=26.1 {
-		g.text(font, p.invincible ? "Invincible" : String.format("Crashes above %.0f m/s", p.crashThreshold), rx, y, 0xFFB0B0B0, true);
-		//?} else {
-		/*g.drawString(font, p.invincible ? "Invincible" : String.format("Crashes above %.0f m/s", p.crashThreshold), rx, y, 0xFFB0B0B0, true);
-		*///?}
+		Gfx.text(g, font, p.invincible ? "Invincible" : String.format("Crashes above %.0f m/s", p.crashThreshold), rx, y, 0xFFB0B0B0, true);
 	}
 
 	@Override

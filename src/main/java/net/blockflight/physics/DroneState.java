@@ -1,6 +1,7 @@
 package net.blockflight.physics;
 
 import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 
 /**
@@ -18,8 +19,6 @@ public final class DroneState {
 	public boolean armed;
 	public boolean onGround;
 	public boolean inWater;
-	/** Speed of the most recent impact (m/s), for crash detection and effects. */
-	public double lastImpact;
 	/**
 	 * Velocity (m/s, world frame) into whatever the quad hit during the last step: the pre-collision velocity on the
 	 * blocked axes, zero if nothing was hit. Used by the kamikaze impact fuse.
@@ -35,7 +34,6 @@ public final class DroneState {
 		armed = o.armed;
 		onGround = o.onGround;
 		inWater = o.inWater;
-		lastImpact = o.lastImpact;
 		impactVelocity.set(o.impactVelocity);
 		return this;
 	}
@@ -55,7 +53,6 @@ public final class DroneState {
 		omega.zero();
 		motor = 0;
 		onGround = false;
-		lastImpact = 0;
 		impactVelocity.zero();
 		// Minecraft yaw 0 = facing +Z (south). Body forward is -Z, so rotate by PI - yaw.
 		rot.identity().rotateY(Math.PI - Math.toRadians(yawDegrees));
@@ -63,7 +60,12 @@ public final class DroneState {
 
 	/** Minecraft-style yaw (degrees) of the body's forward vector, for syncing with vanilla fields. */
 	public float yawDegrees() {
-		Vector3d f = forward(new Vector3d());
+		return yawDegrees(rot);
+	}
+
+	/** Minecraft-style yaw (degrees) of the forward vector of an orientation. */
+	public static float yawDegrees(Quaterniondc rot) {
+		Vector3d f = rot.transform(new Vector3d(0, 0, -1));
 		return (float) Math.toDegrees(Math.atan2(-f.x, f.z));
 	}
 }

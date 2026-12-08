@@ -66,6 +66,8 @@ public final class FpvSession {
 	/** Range used for freecam: only the client's loaded chunks limit it. */
 	private static final int FREECAM_RANGE = 100_000;
 	private static final int PENDING_TIMEOUT_TICKS = 60;
+	/** An unchanged drone state (e.g. parked) is sent again only this often, as a keepalive. */
+	private static final int STATE_KEEPALIVE_TICKS = 20;
 
 	private final DronePhysics physics = new DronePhysics();
 	private final DroneState state = new DroneState();
@@ -111,6 +113,9 @@ public final class FpvSession {
 	private int detonationTicks;
 	/** Whether the server was last asked to light the drone (it starts every flight unlit). */
 	private boolean lightSent;
+	/** The drone state last sent to the server, and how many ticks it has stayed the same since. */
+	private ModPayloads.@Nullable DroneStateC2S stateSent;
+	private int stateUnchangedTicks;
 	private final Vector3d frameStart = new Vector3d();
 
 	public static FpvSession get() {
@@ -296,6 +301,7 @@ public final class FpvSession {
 		payloadNeedsCycle = Bindings.isOn(Action.ARM_PAYLOAD);
 		detonationSent = false;
 		lightSent = false;
+		stateSent = null;
 		if (k == Kind.FREECAM && ClientConfig.get().vision == ClientConfig.Vision.DRONE_LIGHT) {
 			//? if >=26.1 {
 			mc.gui.hud.setOverlayMessage(Component.translatable("message.blockflight.light_needs_server"), false);
@@ -328,6 +334,7 @@ public final class FpvSession {
 		payloadNeedsCycle = false;
 		detonationSent = false;
 		lightSent = false;
+		stateSent = null;
 		Bindings.clearToggle(Action.ARM_PAYLOAD);
 		if (was && mc.player != null) {
 			mc.setCameraEntity(mc.player);
@@ -635,7 +642,7 @@ public final class FpvSession {
 			}
 			beepCooldown = 10;
 		}
-		if (ClientConfig.get().exitWhenHurt && lastHealth >= 0 && mc.player.getHealth() < lastHealth) {
+		if (cfg.exitWhenHurt && lastHealth >= 0 && mc.player.getHealth() < lastHealth) {
 			requestExit();
 			return;
 		}
@@ -654,12 +661,18 @@ public final class FpvSession {
 			ClientPlayNetworking.send(new ModPayloads.DroneLightC2S(drone.getId(), light));
 			lightSent = light;
 		}
-		ClientPlayNetworking.send(new ModPayloads.DroneStateC2S(
+		ModPayloads.DroneStateC2S msg = new ModPayloads.DroneStateC2S(
 			drone.getId(), state.pos.x, state.pos.y, state.pos.z,
 			(float) state.vel.x, (float) state.vel.y, (float) state.vel.z,
 			(float) state.rot.x, (float) state.rot.y, (float) state.rot.z, (float) state.rot.w,
 			(float) state.motor, state.armed
-		));
+		);
+		if (msg.equals(stateSent) && ++stateUnchangedTicks < STATE_KEEPALIVE_TICKS) {
+			return; // parked: nothing new for the server
+		}
+		ClientPlayNetworking.send(msg);
+		stateSent = msg;
+		stateUnchangedTicks = 0;
 	}
 
 	private void updateArming(boolean radioOk) {

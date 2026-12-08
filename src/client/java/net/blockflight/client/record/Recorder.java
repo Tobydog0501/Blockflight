@@ -64,6 +64,11 @@ public final class Recorder {
 	private final AtomicInteger pooled = new AtomicInteger();
 	private volatile int poolMax;
 	private volatile int frameBytes;
+	/**
+	 * Whether returned frame buffers go back into the pool: only while recording. A finished recording's buffers are
+	 * dropped, so they don't sit in memory (up to 16 frames) until the next recording.
+	 */
+	private volatile boolean poolOpen;
 	private boolean captureAfterGui;
 	private int fps;
 	private long startNanos;
@@ -191,6 +196,7 @@ public final class Recorder {
 			poolMax = (int) Math.max(4, Math.min(16, FRAME_POOL_BYTES / frameBytes));
 			pool.clear();
 			pooled.set(0);
+			poolOpen = true;
 			if (ffmpeg != null) {
 				String args;
 				if (!cfg.ffmpegArgs.isBlank()) {
@@ -211,6 +217,8 @@ public final class Recorder {
 			}
 		} catch (Exception | LinkageError e) {
 			Blockflight.LOGGER.warn("FPV recorder: could not start", e);
+			poolOpen = false;
+			pool.clear();
 			if (encoder != null) encoder.close(0, 5000);
 			encoder = null;
 			if (grabber != null) grabber.close();
@@ -305,7 +313,7 @@ public final class Recorder {
 	}
 
 	private void recycle(byte[] frame) {
-		if (frame.length == frameBytes) pool.offer(frame);
+		if (poolOpen && frame.length == frameBytes) pool.offer(frame);
 	}
 
 	private void beginStop() {
@@ -327,6 +335,7 @@ public final class Recorder {
 		grabber = null;
 		encoder = null;
 		state = State.IDLE;
+		poolOpen = false;
 		pool.clear();
 		if (enc == null) return;
 		int lost = dropped.get();
@@ -387,6 +396,8 @@ public final class Recorder {
 			grabber = null;
 			encoder = null;
 			state = State.IDLE;
+			poolOpen = false;
+			pool.clear();
 			if (enc != null) enc.close(endSlot, 15_000);
 		}
 		for (VideoEncoder<?> enc : finishing) {

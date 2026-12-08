@@ -1,6 +1,7 @@
 package net.blockflight.item;
 
 import java.util.function.Consumer;
+import net.blockflight.Blockflight;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.physics.KamikazePayload;
 import net.blockflight.registry.ModComponents;
@@ -89,11 +90,7 @@ public class DroneItem extends Item {
 		}
 		if (fallback != null) {
 			RadioItem.link(fallback, drone);
-			//? if >=26.1 {
-			player.sendOverlayMessage(Component.translatable("message.blockflight.radio_linked"));
-			//?} else {
-			/*player.displayClientMessage(Component.translatable("message.blockflight.radio_linked"), true);
-			*///?}
+			Blockflight.overlay(player, Component.translatable("message.blockflight.radio_linked"));
 		}
 	}
 }

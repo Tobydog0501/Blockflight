@@ -53,18 +53,14 @@ public final class OsdRenderer implements HudElement {
 			if (Recorder.get().isRecording()) {
 				Font font = Minecraft.getInstance().font;
 				String rec = recText();
-				//? if >=26.1 {
-				g.text(font, rec, g.guiWidth() - font.width(rec) - 4, 4, 0xFFFF4040, true);
-				//?} else {
-				/*g.drawString(font, rec, g.guiWidth() - font.width(rec) - 4, 4, 0xFFFF4040, true);
-				*///?}
+				Gfx.text(g, font, rec, g.guiWidth() - font.width(rec) - 4, 4, 0xFFFF4040, true);
 			}
 			return;
 		}
 		OsdConfig cfg = OsdStore.get();
 		int w = g.guiWidth();
 		int h = g.guiHeight();
-		OsdData data = OsdData.fromSession(session, deltaTracker.getGameTimeDeltaPartialTick(true));
+		OsdData data = OsdData.fromSession(session);
 		boolean fpv = ClientConfig.get().cameraView == ClientConfig.CameraView.FPV;
 
 		if (fpv && cfg.staticStrength > 0) {
@@ -194,36 +190,19 @@ public final class OsdRenderer implements HudElement {
 		g.pose().translate(x, y);
 		g.pose().scale((float) scale, (float) scale);
 		switch (cfg.textStyle) {
-			//? if >=26.1 {
-			case SHADOW -> g.text(font, text, 0, 0, argb, true);
-			case PLAIN -> g.text(font, text, 0, 0, argb, false);
-			//?} else {
-			/*case SHADOW -> g.drawString(font, text, 0, 0, argb, true);
-			case PLAIN -> g.drawString(font, text, 0, 0, argb, false);
-			*///?}
+			case SHADOW -> Gfx.text(g, font, text, 0, 0, argb, true);
+			case PLAIN -> Gfx.text(g, font, text, 0, 0, argb, false);
 			case OUTLINE -> {
-				//? if >=26.1 {
-				g.text(font, text, -1, 0, black, false);
-				g.text(font, text, 1, 0, black, false);
-				g.text(font, text, 0, -1, black, false);
-				g.text(font, text, 0, 1, black, false);
-				g.text(font, text, 0, 0, argb, false);
-				//?} else {
-				/*g.drawString(font, text, -1, 0, black, false);
-				g.drawString(font, text, 1, 0, black, false);
-				g.drawString(font, text, 0, -1, black, false);
-				g.drawString(font, text, 0, 1, black, false);
-				g.drawString(font, text, 0, 0, argb, false);
-				*///?}
+				Gfx.text(g, font, text, -1, 0, black, false);
+				Gfx.text(g, font, text, 1, 0, black, false);
+				Gfx.text(g, font, text, 0, -1, black, false);
+				Gfx.text(g, font, text, 0, 1, black, false);
+				Gfx.text(g, font, text, 0, 0, argb, false);
 			}
 			case BOXED -> {
 				int bgAlpha = (int) ((argb >>> 24) * 0.55);
 				g.fill(-2, -2, font.width(text) + 1, font.lineHeight, bgAlpha << 24);
-				//? if >=26.1 {
-				g.text(font, text, 0, 0, argb, false);
-				//?} else {
-				/*g.drawString(font, text, 0, 0, argb, false);
-				*///?}
+				Gfx.text(g, font, text, 0, 0, argb, false);
 			}
 		}
 		g.pose().popMatrix();
@@ -300,11 +279,7 @@ public final class OsdRenderer implements HudElement {
 	*///?}
 		int frame = (argb & 0x00FFFFFF) | ((int) ((argb >>> 24) * 0.65) << 24);
 		int axis = (argb & 0x00FFFFFF) | ((int) ((argb >>> 24) * 0.25) << 24);
-		//? if >=26.1 {
-		g.outline(cx - r, cy - r, r * 2 + 1, r * 2 + 1, frame);
-		//?} else {
-		/*g.renderOutline(cx - r, cy - r, r * 2 + 1, r * 2 + 1, frame);
-		*///?}
+		Gfx.outline(g, cx - r, cy - r, r * 2 + 1, r * 2 + 1, frame);
 		g.fill(cx, cy - r, cx + 1, cy + r, axis);
 		g.fill(cx - r, cy, cx + r, cy + 1, axis);
 		int px = cx + (int) Math.round(x * r);
@@ -410,13 +385,8 @@ public final class OsdRenderer implements HudElement {
 						}
 					}
 					String label = String.valueOf(Math.abs(deg));
-					//? if >=26.1 {
-					g.text(font, label, outer + 3, y - 4, c, false);
-					g.text(font, label, -outer - 3 - font.width(label), y - 4, c, false);
-					//?} else {
-					/*g.drawString(font, label, outer + 3, y - 4, c, false);
-					g.drawString(font, label, -outer - 3 - font.width(label), y - 4, c, false);
-					*///?}
+					Gfx.text(g, font, label, outer + 3, y - 4, c, false);
+					Gfx.text(g, font, label, -outer - 3 - font.width(label), y - 4, c, false);
 				}
 			}
 			default -> {

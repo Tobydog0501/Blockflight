@@ -31,8 +31,10 @@ public final class JoystickManager {
 	private final JoystickBackend backend = JoystickBackend.create();
 	private long lastScan;
 	private @Nullable Device active;
-	private float[] axes = new float[0];
-	private byte[] buttons = new byte[0];
+	private static final float[] NO_AXES = new float[0];
+	private static final byte[] NO_BUTTONS = new byte[0];
+	private float[] axes = NO_AXES;
+	private byte[] buttons = NO_BUTTONS;
 	private boolean connected;
 	/** When set, replaces the keyboard radio's axes (used by automated tests). */
 	private float @Nullable [] testAxes;
@@ -71,13 +73,13 @@ public final class JoystickManager {
 		Device d = active;
 		if (d == null) {
 			connected = false;
-			axes = new float[0];
-			buttons = new byte[0];
+			axes = NO_AXES;
+			buttons = NO_BUTTONS;
 			return;
 		}
 		if (d.isKeyboard()) {
 			axes = testAxes != null ? testAxes.clone() : keyboard.poll();
-			buttons = new byte[0];
+			buttons = NO_BUTTONS;
 			connected = true;
 			return;
 		}

@@ -17,10 +17,6 @@ public final class Placement {
 		this.y = y;
 	}
 
-	public Placement copy() {
-		return new Placement(enabled, x, y);
-	}
-
 	Placement clamp() {
 		x = OsdConfig.clamp(Double.isFinite(x) ? x : 0.5, 0, 1);
 		y = OsdConfig.clamp(Double.isFinite(y) ? y : 0.5, 0, 1);

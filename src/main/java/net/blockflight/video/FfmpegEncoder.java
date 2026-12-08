@@ -33,7 +33,10 @@ public final class FfmpegEncoder extends VideoEncoder<byte[]> {
 		pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
 		pb.redirectError(ProcessBuilder.Redirect.to(log.toFile()));
 		this.process = pb.start();
-		ProcessPriority.lower(process);
+		// Off the render thread: renice is a process of its own, waited for up to 2 s.
+		Thread lower = new Thread(() -> ProcessPriority.lower(process), "FPV recorder priority");
+		lower.setDaemon(true);
+		lower.start();
 		this.stdin = new BufferedOutputStream(process.getOutputStream(), 1 << 20);
 		start();
 	}

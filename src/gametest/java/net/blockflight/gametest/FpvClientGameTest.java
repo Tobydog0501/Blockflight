@@ -174,6 +174,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			creativeKamikaze(ctx, world);
 			shootDown(ctx, world);
 			survival(ctx, world);
+			collider(world);
 		}
 
 		multiplayer(ctx);
@@ -704,6 +705,130 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		} catch (java.io.IOException e) {
 			throw new AssertionError(e);
 		}
+	}
+
+	/**
+	 * The drone's LevelCollider caches block shapes between physics steps; it must still move a box exactly like vanilla
+	 * {@code Entity.collideBoundingBox}. Checked on a random block course with single moves and with step sequences on
+	 * one collider (so its cache refills), then the cost of both is logged.
+	 */
+	private void collider(TestSingleplayerContext world) {
+		String problem = world.getServer().computeOnServer(FpvClientGameTest::colliderProblem);
+		assertTrue(problem == null, "LevelCollider must match vanilla collision: " + problem);
+	}
+
+	private static String colliderProblem(net.minecraft.server.MinecraftServer srv) {
+		net.minecraft.server.level.ServerLevel level = srv.overworld();
+		net.minecraft.core.BlockPos o = srv.getPlayerList().getPlayers().get(0).blockPosition().offset(-14, 0, 12);
+		net.minecraft.world.level.block.Block[] palette = {
+			net.minecraft.world.level.block.Blocks.STONE, net.minecraft.world.level.block.Blocks.STONE_SLAB,
+			net.minecraft.world.level.block.Blocks.OAK_STAIRS, net.minecraft.world.level.block.Blocks.OAK_FENCE,
+			net.minecraft.world.level.block.Blocks.COBBLESTONE_WALL, net.minecraft.world.level.block.Blocks.OAK_TRAPDOOR,
+			net.minecraft.world.level.block.Blocks.HOPPER, net.minecraft.world.level.block.Blocks.SNOW,
+			net.minecraft.world.level.block.Blocks.WATER,
+		};
+		java.util.Random r = new java.util.Random(7);
+		int size = 9;
+		int height = 5;
+		java.util.List<net.minecraft.core.BlockPos> placed = new java.util.ArrayList<>();
+		for (int x = 0; x < size; x++) {
+			for (int y = 0; y < height; y++) {
+				for (int z = 0; z < size; z++) {
+					if (r.nextDouble() < 0.35) {
+						net.minecraft.core.BlockPos pos = o.offset(x, y, z);
+						level.setBlock(pos, palette[r.nextInt(palette.length)].defaultBlockState(), 2 | 16);
+						placed.add(pos);
+					}
+				}
+			}
+		}
+		try {
+			org.joml.Vector3d out = new org.joml.Vector3d();
+			double[] hws = {0.125, 0.25, 0.4};
+			double[] hhs = {0.05, 0.1, 0.3};
+			// Single moves of up to 1.5 blocks per axis, each on a fresh collider.
+			for (int i = 0; i < 2000; i++) {
+				org.joml.Vector3d c = new org.joml.Vector3d(o.getX() - 1 + r.nextDouble() * (size + 2), o.getY() + r.nextDouble() * (height + 1),
+					o.getZ() - 1 + r.nextDouble() * (size + 2));
+				org.joml.Vector3d d = new org.joml.Vector3d(r.nextDouble() * 3 - 1.5, r.nextDouble() * 3 - 1.5, r.nextDouble() * 3 - 1.5);
+				if (r.nextInt(4) == 0) d.setComponent(r.nextInt(3), 0);
+				double hw = hws[r.nextInt(3)];
+				double hh = hhs[r.nextInt(3)];
+				new net.blockflight.entity.LevelCollider(level).collide(c, hw, hh, d, out);
+				String bad = compareCollision(level, c, hw, hh, d, out, "move " + i);
+				if (bad != null) return bad;
+			}
+			// Flights: sequences of 120 steps on one collider each, like a frame or tick of physics steps. Through the
+			// course, then over open flat ground (the usual case).
+			long[] course = new long[3];
+			String bad = flights(level, r, o.getX(), o.getY() + height + 0.5, o.getZ(), size, 0, 10, course);
+			if (bad != null) return "course " + bad;
+			long[] open = new long[3];
+			bad = flights(level, r, o.getX() + 20, o.getY() + 0.3, o.getZ() - 20, 20, 4, 15, open);
+			if (bad != null) return "open ground " + bad;
+			System.out.printf(java.util.Locale.ROOT, "[blockflight-test] collision per physics step: course: vanilla %.2f us, cached %.2f us;"
+					+ " open ground: vanilla %.2f us, cached %.2f us%n",
+				course[0] / 1000.0 / course[2], course[1] / 1000.0 / course[2], open[0] / 1000.0 / open[2], open[1] / 1000.0 / open[2]);
+			return null;
+		} finally {
+			for (net.minecraft.core.BlockPos pos : placed) {
+				level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16);
+			}
+		}
+	}
+
+	/**
+	 * 300 flights of 120 steps from random starts in the given area, each on one collider, compared step by step with
+	 * vanilla. Adds the time spent in vanilla and in the collider, and the step count, to nanos[0..2].
+	 */
+	private static String flights(net.minecraft.server.level.ServerLevel level, java.util.Random r, double x, double y, double z,
+		double span, double spanY, double speed, long[] nanos) {
+		double[] hws = {0.125, 0.25, 0.4};
+		double[] hhs = {0.05, 0.1, 0.3};
+		org.joml.Vector3d out = new org.joml.Vector3d();
+		for (int seq = 0; seq < 300; seq++) {
+			net.blockflight.entity.LevelCollider collider = new net.blockflight.entity.LevelCollider(level);
+			double hw = hws[r.nextInt(3)];
+			double hh = hhs[r.nextInt(3)];
+			org.joml.Vector3d c = new org.joml.Vector3d(x + r.nextDouble() * span, y + hh + r.nextDouble() * spanY, z + r.nextDouble() * span);
+			org.joml.Vector3d v = new org.joml.Vector3d((r.nextDouble() * 2 - 1) * speed, -r.nextDouble() * speed / 2, (r.nextDouble() * 2 - 1) * speed);
+			for (int k = 0; k < 120; k++) {
+				v.y -= 9.81 * 0.002;
+				v.add(r.nextGaussian() * 0.3, r.nextGaussian() * 0.3, r.nextGaussian() * 0.3);
+				org.joml.Vector3d d = new org.joml.Vector3d(v).mul(0.002 * (1 + r.nextInt(5)));
+				long t0 = System.nanoTime();
+				collider.collide(c, hw, hh, d, out);
+				long t1 = System.nanoTime();
+				net.minecraft.world.phys.Vec3 res = net.minecraft.world.entity.Entity.collideBoundingBox((net.minecraft.world.entity.Entity) null,
+					new net.minecraft.world.phys.Vec3(d.x, d.y, d.z), box(c, hw, hh), level, java.util.List.of());
+				long t2 = System.nanoTime();
+				nanos[0] += t2 - t1;
+				nanos[1] += t1 - t0;
+				nanos[2]++;
+				if (Math.abs(res.x - out.x) > 1e-6 || Math.abs(res.y - out.y) > 1e-6 || Math.abs(res.z - out.z) > 1e-6) {
+					return "flight " + seq + " step " + k + ": box at " + c + " moving " + d + ": vanilla " + res + ", collider " + out;
+				}
+				if (Math.abs(res.x - d.x) > 1e-7) v.x = -v.x * 0.3;
+				if (Math.abs(res.y - d.y) > 1e-7) v.y = -v.y * 0.3;
+				if (Math.abs(res.z - d.z) > 1e-7) v.z = -v.z * 0.3;
+				c.add(res.x, res.y, res.z);
+			}
+		}
+		return null;
+	}
+
+	private static String compareCollision(net.minecraft.server.level.ServerLevel level, org.joml.Vector3d c, double hw, double hh,
+		org.joml.Vector3d d, org.joml.Vector3d got, String what) {
+		net.minecraft.world.phys.Vec3 res = net.minecraft.world.entity.Entity.collideBoundingBox((net.minecraft.world.entity.Entity) null,
+			new net.minecraft.world.phys.Vec3(d.x, d.y, d.z), box(c, hw, hh), level, java.util.List.of());
+		if (Math.abs(res.x - got.x) > 1e-6 || Math.abs(res.y - got.y) > 1e-6 || Math.abs(res.z - got.z) > 1e-6) {
+			return what + ": box at " + c + " (" + hw + "x" + hh + ") moving " + d + ": vanilla " + res + ", collider " + got;
+		}
+		return null;
+	}
+
+	private static net.minecraft.world.phys.AABB box(org.joml.Vector3d c, double hw, double hh) {
+		return new net.minecraft.world.phys.AABB(c.x - hw, c.y - hh, c.z - hw, c.x + hw, c.y + hh, c.z + hw);
 	}
 
 	private static void waitForServer(ClientGameTestContext ctx, TestSingleplayerContext world,

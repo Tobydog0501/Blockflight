@@ -55,7 +55,7 @@ public final class ModPayloads {
 		}
 	}
 
-	/** Set the blast power (1..50) of the Creative Kamikaze Drone in the main hand (or the off hand). */
+	/** Set the blast power (1..500) of the Creative Kamikaze Drone in the main hand (or the off hand). */
 	public record SetBlastPowerC2S(boolean offhand, int power) implements CustomPacketPayload {
 		public static final Type<SetBlastPowerC2S> TYPE = new Type<>(Blockflight.id("set_blast_power"));
 		public static final StreamCodec<FriendlyByteBuf, SetBlastPowerC2S> CODEC = StreamCodec.of(
@@ -72,7 +72,10 @@ public final class ModPayloads {
 		}
 	}
 
-	/** The pilot's authoritative drone state, sent every client tick. Position is the physics center. */
+	/**
+	 * The pilot's authoritative drone state, sent every client tick while it changes (and once a second while it
+	 * doesn't). Position is the physics center.
+	 */
 	public record DroneStateC2S(
 		int droneId,
 		double x, double y, double z,
@@ -136,7 +139,6 @@ public final class ModPayloads {
 		}
 	}
 
-	/** The server accepted a pilot; the client switches its camera to the drone. */
 	/**
 	 * Kamikaze drone: the pilot armed the payload or made it safe. Lets the server set the payload off if the drone is
 	 * shot down while armed.
@@ -174,6 +176,7 @@ public final class ModPayloads {
 		}
 	}
 
+	/** The server accepted a pilot; the client switches its camera to the drone. */
 	public record SessionStartS2C(int droneId, double homeX, double homeY, double homeZ, float homeYaw, int maxRange) implements CustomPacketPayload {
 		public static final Type<SessionStartS2C> TYPE = new Type<>(Blockflight.id("session_start"));
 		public static final StreamCodec<FriendlyByteBuf, SessionStartS2C> CODEC = StreamCodec.of(

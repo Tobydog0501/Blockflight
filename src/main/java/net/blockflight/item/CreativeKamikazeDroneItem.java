@@ -1,6 +1,7 @@
 package net.blockflight.item;
 
 import java.util.function.Consumer;
+import net.blockflight.Blockflight;
 import net.blockflight.physics.KamikazePayload;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
@@ -59,10 +60,6 @@ public class CreativeKamikazeDroneItem extends DroneItem {
 		}
 		int p = KamikazePayload.clamp(power, KamikazePayload.CREATIVE_MAX_POWER);
 		stack.set(ModComponents.KAMIKAZE_PAYLOAD, p);
-		//? if >=26.1 {
-		player.sendOverlayMessage(Component.translatable("message.blockflight.blast_power_set", p));
-		//?} else {
-		/*player.displayClientMessage(Component.translatable("message.blockflight.blast_power_set", p), true);
-		*///?}
+		Blockflight.overlay(player, Component.translatable("message.blockflight.blast_power_set", p));
 	}
 }

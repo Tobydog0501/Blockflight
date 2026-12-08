@@ -3,6 +3,7 @@ package net.blockflight.client.screen;
 import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.input.Device;
 import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.rc.Channel;
 import net.blockflight.rc.ControllerProfile;
@@ -36,25 +37,14 @@ public class FpvMenuScreen extends FpvBaseScreen {
 				ClientConfig.get().droneType = t;
 				ClientConfig.save();
 			}));
-		//? if >=26.1 {
-		addRenderableWidget(Button.builder(Component.literal("Controller Calibration"), b -> minecraft.gui.setScreen(new CalibrationScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Switch Bindings"), b -> minecraft.gui.setScreen(new BindingsScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Drone Profiles"), b -> minecraft.gui.setScreen(new ProfilesScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Physics"), b -> minecraft.gui.setScreen(SettingsScreens.physics(this))).bounds(x, y += 24, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Rates & Throttle"), b -> minecraft.gui.setScreen(new RatesScreen(this))).bounds(x + bw / 2 + 2, y, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Camera"), b -> minecraft.gui.setScreen(SettingsScreens.camera(this))).bounds(x, y += 24, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("OSD"), b -> minecraft.gui.setScreen(new OsdSettingsScreen(this))).bounds(x + bw / 2 + 2, y, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Recording (DVR)"), b -> minecraft.gui.setScreen(SettingsScreens.recording(this))).bounds(x, y += 24, bw, 20).build());
-		//?} else {
-		/*addRenderableWidget(Button.builder(Component.literal("Controller Calibration"), b -> minecraft.setScreen(new CalibrationScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Switch Bindings"), b -> minecraft.setScreen(new BindingsScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Drone Profiles"), b -> minecraft.setScreen(new ProfilesScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Physics"), b -> minecraft.setScreen(SettingsScreens.physics(this))).bounds(x, y += 24, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Rates & Throttle"), b -> minecraft.setScreen(new RatesScreen(this))).bounds(x + bw / 2 + 2, y, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Camera"), b -> minecraft.setScreen(SettingsScreens.camera(this))).bounds(x, y += 24, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("OSD"), b -> minecraft.setScreen(new OsdSettingsScreen(this))).bounds(x + bw / 2 + 2, y, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Recording (DVR)"), b -> minecraft.setScreen(SettingsScreens.recording(this))).bounds(x, y += 24, bw, 20).build());
-		*///?}
+		addRenderableWidget(Button.builder(Component.literal("Controller Calibration"), b -> Gfx.setScreen(new CalibrationScreen(this))).bounds(x, y += 24, bw, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Switch Bindings"), b -> Gfx.setScreen(new BindingsScreen(this))).bounds(x, y += 24, bw, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Drone Profiles"), b -> Gfx.setScreen(new ProfilesScreen(this))).bounds(x, y += 24, bw, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Physics"), b -> Gfx.setScreen(SettingsScreens.physics(this))).bounds(x, y += 24, bw / 2 - 2, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Rates & Throttle"), b -> Gfx.setScreen(new RatesScreen(this))).bounds(x + bw / 2 + 2, y, bw / 2 - 2, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Camera"), b -> Gfx.setScreen(SettingsScreens.camera(this))).bounds(x, y += 24, bw / 2 - 2, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("OSD"), b -> Gfx.setScreen(new OsdSettingsScreen(this))).bounds(x + bw / 2 + 2, y, bw / 2 - 2, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Recording (DVR)"), b -> Gfx.setScreen(SettingsScreens.recording(this))).bounds(x, y += 24, bw, 20).build());
 		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(x, height - 28, bw, 20).build());
 	}
 
@@ -84,13 +74,8 @@ public class FpvMenuScreen extends FpvBaseScreen {
 			status = d.name() + ": ready (Mode " + cp.stickMode + ")";
 			color = 0xFF70FF70;
 		}
-		//? if >=26.1 {
-		g.centeredText(font, status, width / 2, 24, color);
-		g.centeredText(font, "Profile: " + ProfileStore.active().name, width / 2, 38, 0xFFB0B0B0);
-		//?} else {
-		/*g.drawCenteredString(font, status, width / 2, 24, color);
-		g.drawCenteredString(font, "Profile: " + ProfileStore.active().name, width / 2, 38, 0xFFB0B0B0);
-		*///?}
+		Gfx.centered(g, font, status, width / 2, 24, color);
+		Gfx.centered(g, font, "Profile: " + ProfileStore.active().name, width / 2, 38, 0xFFB0B0B0);
 
 		if (cp != null && cp.isComplete() && js.isConnected()) {
 			float[] axes = js.axes();
