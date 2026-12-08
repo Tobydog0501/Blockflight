@@ -17,17 +17,19 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import org.joml.Vector3dc;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A drone carrying an explosive payload. It is always a real entity (never flown as Freecam).
  *
  * <p>Whether the payload is armed lives on the pilot's client, like motor arming. When the payload is armed and the
- * drone hits something nose-first or the pilot presses Detonate, the client asks the server to detonate. An unpiloted
- * kamikaze drone never explodes by itself.
+ * drone hits something nose-first or the pilot presses Detonate, the client asks the server to detonate.
  *
  * <p>The client also tells the server when the payload is armed or made safe, so a drone that is shot down (or
- * blown up, or hit) with its payload armed goes off where it is instead of dropping as an item.
+ * blown up, or hit) with its payload armed goes off where it is instead of dropping as an item. Leaving the goggles
+ * doesn't make the payload safe: the drone falls, and goes off as soon as it touches a block. A new flight starts
+ * safe, so putting the goggles back on before that defuses it.
  *
  * <p>The payload's size (its blast power, see {@link KamikazePayload}) comes from the item it was placed from and goes
  * back onto the item when it is picked up or dropped. It is synced, since the pilot's client flies with its weight.
@@ -35,8 +37,13 @@ import org.jspecify.annotations.Nullable;
 public class KamikazeDroneEntity extends DroneEntity {
 	private static final EntityDataAccessor<Integer> DATA_PAYLOAD_POWER = SynchedEntityData.defineId(KamikazeDroneEntity.class, EntityDataSerializers.INT);
 
-	/** Server side: the pilot has the payload armed. Not saved; every new flight starts safe. */
+	/**
+	 * Server side: the payload is armed. Set by the pilot, and kept when they leave. Not saved (a reloaded world has it
+	 * safe); every new flight starts safe.
+	 */
 	private boolean payloadArmed;
+	/** Who armed the payload, credited with the blast after they left the goggles. */
+	private @Nullable UUID armedBy;
 
 	public KamikazeDroneEntity(EntityType<? extends KamikazeDroneEntity> type, Level level) {
 		super(type, level);
@@ -98,8 +105,11 @@ public class KamikazeDroneEntity extends DroneEntity {
 	@Override
 	public void setPilot(@Nullable UUID pilot) {
 		super.setPilot(pilot);
-		// A new flight starts safe, and taking the goggles off makes the payload safe (same as on the client).
-		payloadArmed = false;
+		if (pilot != null) {
+			// A new flight starts safe (same as on the client). Leaving keeps an armed payload armed.
+			payloadArmed = false;
+			armedBy = null;
+		}
 	}
 
 	public boolean isPayloadArmed() {
@@ -108,6 +118,17 @@ public class KamikazeDroneEntity extends DroneEntity {
 
 	public void setPayloadArmed(boolean armed) {
 		payloadArmed = armed && getPilot() != null;
+		armedBy = payloadArmed ? getPilot() : null;
+	}
+
+	/** Left behind with the payload armed: it goes off at the first touch. */
+	@Override
+	protected boolean onUnpilotedContact(ServerLevel level, Vector3dc center) {
+		if (!payloadArmed) {
+			return false;
+		}
+		detonate(level, culprit(level, null), center.x(), center.y(), center.z());
+		return true;
 	}
 
 	/** Armed: the hit sets the payload off, credited to whoever hit it (else the pilot). Safe: breaks like any drone. */
@@ -116,12 +137,17 @@ public class KamikazeDroneEntity extends DroneEntity {
 		if (!payloadArmed) {
 			return super.destroy(level, source, shot);
 		}
-		Entity culprit = source.getEntity();
-		if (culprit == null && getPilot() != null) {
-			culprit = level.getServer().getPlayerList().getPlayer(getPilot());
-		}
-		detonate(level, culprit, getX(), getY() + CENTER_OFFSET, getZ());
+		detonate(level, culprit(level, source.getEntity()), getX(), getY() + CENTER_OFFSET, getZ());
 		return shot ? "message.blockflight.shot_down_detonated" : "message.blockflight.drone_destroyed_detonated";
+	}
+
+	/** Who a blast counts for: whoever set it off, else the pilot, else whoever armed it (if they're online). */
+	private @Nullable Entity culprit(ServerLevel level, @Nullable Entity hitBy) {
+		if (hitBy != null) {
+			return hitBy;
+		}
+		UUID player = getPilot() != null ? getPilot() : armedBy;
+		return player != null ? level.getServer().getPlayerList().getPlayer(player) : null;
 	}
 
 	/**

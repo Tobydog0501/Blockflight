@@ -46,10 +46,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
+import org.joml.Vector3dc;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -57,7 +59,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>While someone pilots it, the pilot's client runs the physics and is authoritative over the motion; the server
  * relays it to everyone else. While nobody pilots it, the server simulates it as an unpowered body (it falls,
- * tumbles and settles).
+ * tumbles and settles, and falls again if what it settled on goes away).
  */
 public class DroneEntity extends Entity {
 	/**
@@ -82,6 +84,8 @@ public class DroneEntity extends Entity {
 	private static final int LIGHT_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 	/** Sticks centered, disarmed: the unpiloted fall. The physics only reads it. */
 	private static final FlightInput IDLE = new FlightInput();
+	/** How deep (blocks) under a resting drone to look for what holds it up. */
+	private static final double SUPPORT_PROBE = 0.01;
 
 	/** Set by the client entrypoint: true for the drone the local player is flying. */
 	public static Predicate<DroneEntity> localPilotCheck = d -> false;
@@ -170,11 +174,15 @@ public class DroneEntity extends Entity {
 			simInitialized = false;
 			return;
 		}
-		if (simInitialized && resting) {
-			return;
-		}
 		if (fallProfile == null) {
 			fallProfile = new DroneProfile().withPayload(payloadGrams());
+		}
+		if (simInitialized && resting) {
+			if (supported(level, fallProfile)) {
+				return;
+			}
+			// What it sat on is gone: start again from the entity (which may also have been moved, e.g. by a piston).
+			simInitialized = false;
 		}
 		LevelCollider collider = new LevelCollider(level);
 		if (!simInitialized) {
@@ -192,6 +200,9 @@ public class DroneEntity extends Entity {
 		}
 		for (int i = 0; i < 25; i++) {
 			physics.step(sim, IDLE, fallProfile, collider);
+			if (sim.impactVelocity.lengthSquared() > 0 && onUnpilotedContact(level, sim.pos)) {
+				return; // it went off
+			}
 		}
 		if (sim.pos.y < level.getMinY() - 64) {
 			discard();
@@ -201,6 +212,30 @@ public class DroneEntity extends Entity {
 		if (sim.onGround && sim.vel.lengthSquared() < 1e-4 && sim.omega.lengthSquared() < 1e-3 && sim.motor < 0.01) {
 			resting = true;
 		}
+	}
+
+	/**
+	 * Whether something still holds a resting drone up: any block shape in a thin slab under its physics box. Same
+	 * shapes as {@link LevelCollider}, so it agrees with the physics about what can be stood on.
+	 */
+	private boolean supported(ServerLevel level, DroneProfile p) {
+		double hw = p.hitboxSize / 2.0;
+		double bottom = getY() + CENTER_OFFSET - p.hitboxHeight() / 2.0;
+		AABB below = new AABB(getX() - hw, bottom - SUPPORT_PROBE, getZ() - hw, getX() + hw, bottom, getZ() + hw);
+		return level.getBlockCollisions(null, below).iterator().hasNext();
+	}
+
+	/**
+	 * Called while nobody flies the drone, after each physics step in which it touched a block. Returns true if the
+	 * drone is gone because of it (a kamikaze's armed payload went off).
+	 */
+	protected boolean onUnpilotedContact(ServerLevel level, Vector3dc center) {
+		return false;
+	}
+
+	/** Server side, nobody flying it: whether it has settled (and isn't simulated until something changes). */
+	public boolean isResting() {
+		return simInitialized && resting;
 	}
 
 	/** Applies a physics state (center position, m/s velocity) to the entity and its synced data. */

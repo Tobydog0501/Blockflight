@@ -174,6 +174,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			creativeKamikaze(ctx, world);
 			shootDown(ctx, world);
 			survival(ctx, world);
+			restingDroneFalls(ctx, world);
 			collider(world);
 		}
 
@@ -908,6 +909,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> !FpvSession.get().active(), 60);
+		// Left on the ground with the payload safe: it just sits there.
+		ctx.waitTicks(20);
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(heavy) != null),
+			"a kamikaze left on the ground with its payload safe must not go off");
 		world.getServer().runOnServer(srv -> srv.overworld().getEntity(heavy).discard());
 		ctx.waitTicks(2);
 
@@ -974,10 +979,86 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.waitTicks(5);
 		ctx.takeScreenshot("23-kamikaze-crater");
 
+		armedLeftBehind(ctx, world, base);
+
 		ctx.runOnClient(mc -> {
 			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
 			ClientConfig.get().vision = ClientConfig.Vision.NORMAL;
 		});
+	}
+
+	/**
+	 * Taking the goggles off doesn't make an armed payload safe: the drone falls onto a 3x3 stone pad and goes off as soon
+	 * as it touches it (no item drops).
+	 */
+	private void armedLeftBehind(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos base) {
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.DEFAULT_POWER));
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id), "should fly the kamikaze to leave behind");
+		net.minecraft.world.phys.Vec3 hover = ctx.computeOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			return new net.minecraft.world.phys.Vec3(st.pos.x, st.pos.y + 3, st.pos.z);
+		});
+		Runnable pin = () -> ctx.runOnClient(mc -> {
+			if (FpvSession.get().active()) FpvSession.get().state().resetAt(hover.x, hover.y, hover.z, -90);
+		});
+		for (int i = 0; i < 10; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		net.minecraft.core.BlockPos pad = net.minecraft.core.BlockPos.containing(hover.x, hover.y - 2, hover.z);
+		String padBox = String.format("%d %d %d %d %d %d", pad.getX() - 1, pad.getY(), pad.getZ() - 1, pad.getX() + 1, pad.getY(), pad.getZ() + 1);
+		world.getServer().runCommand("fill " + padBox + " minecraft:stone");
+		world.getServer().runCommand("kill @e[type=item]");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
+		for (int i = 0; i < 20 && !serverPayloadArmed(world, id); i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		assertTrue(serverPayloadArmed(world, id), "the server should learn that the payload is armed");
+		pin.run();
+		int stoneBefore = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		waitForServer(ctx, world, srv -> srv.overworld().getEntity(id) == null, 60, "an armed kamikaze left behind should fall and go off");
+		int stoneAfter = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
+		int drops = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
+			net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
+			e -> e.getItem().is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)).size());
+		System.out.println("[blockflight-test] armed kamikaze left behind: stone " + stoneBefore + " -> " + stoneAfter + ", dropped items " + drops);
+		assertTrue(stoneAfter < stoneBefore, "the payload should go off where it lands");
+		assertTrue(drops == 0, "a kamikaze that went off must not drop as an item");
+		world.getServer().runCommand("kill @e[type=item]");
+		world.getServer().runCommand("fill " + padBox + " minecraft:air");
+	}
+
+	/** A drone resting on a block falls once that block is broken (it used to stay floating where it was). */
+	private void restingDroneFalls(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
+		net.minecraft.core.BlockPos block = base.offset(-10, 2, -10);
+		world.getServer().runCommand(fill(block.offset(-1, -1, -1), block.offset(1, 3, 1), "minecraft:air"));
+		java.util.UUID id = world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			level.setBlock(block, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+			var drone = net.blockflight.registry.ModEntities.DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			drone.setPos(block.getX() + 0.5, block.getY() + 1.2, block.getZ() + 0.5);
+			drone.setInitialYaw(0);
+			level.addFreshEntity(drone);
+			return drone.getUUID();
+		});
+		java.util.function.Function<net.minecraft.server.MinecraftServer, net.blockflight.entity.DroneEntity> drone =
+			srv -> (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id);
+		waitForServer(ctx, world, srv -> drone.apply(srv).isResting(), 60, "the drone should come to rest on the block");
+		double restY = world.getServer().computeOnServer(srv -> drone.apply(srv).getY());
+		assertTrue(Math.abs(restY - (block.getY() + 1)) < 0.1, "the drone should rest on top of the block, at " + restY);
+		world.getServer().runOnServer(srv -> srv.overworld().setBlock(block, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3));
+		waitForServer(ctx, world, srv -> drone.apply(srv).isResting() && drone.apply(srv).getY() < restY - 1.5, 60,
+			"the drone should fall once the block under it is broken");
+		double groundY = world.getServer().computeOnServer(srv -> drone.apply(srv).getY());
+		System.out.println("[blockflight-test] resting drone: on the block at " + restY + ", after breaking it at " + groundY);
+		world.getServer().runOnServer(srv -> drone.apply(srv).discard());
 	}
 
 	/**

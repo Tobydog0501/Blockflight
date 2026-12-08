@@ -132,7 +132,9 @@ fly it like any drone entity: the radio links to it, and **H** puts the goggles 
     the camera's direction: the hit must come from within 60° of where the FPV camera looks, at 2 m/s or more.
     Landing, backing or sliding into something, and glancing scrapes don't set it off;
   - you press **Detonate** (radio button, or **U**).
-- Taking the goggles off makes the payload safe. A kamikaze drone nobody is flying never explodes by itself.
+- Taking the goggles off doesn't make the payload safe. A drone left with its payload armed falls and goes off as
+  soon as it touches a block, at any angle or speed (right away if it's already on the ground). Putting the goggles
+  back on before that makes it safe, like every new flight. With the payload safe, it just lands.
 - The blast is as strong as the payload (it hurts mobs and players up to twice its power in blocks away, e.g. 12 blocks
   for 3 TNT) and breaks blocks. Kills count as the pilot's. Servers can cap the power and turn off block damage (see
   [Configuration files](#configuration-files)).
@@ -359,7 +361,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.8 && git push origin v0.3.8`.
+  2. Tag the commit: `git tag v0.3.9 && git push origin v0.3.9`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -371,9 +373,10 @@ The game test covers:
 - freecam: a client-only rig, collide vs ghost, refused when the server disallows it;
 - a drag in the OSD layout editor;
 - the kamikaze drone: entity even with Freecam selected, payload switch, Detonate, and the impact fuse breaking a
-  stone wall; crafting each payload size;
+  stone wall; an armed one left behind going off when it lands; crafting each payload size;
 - the Creative Kamikaze Drone: fixed weight, the blast power slider and its limits;
 - the survival rules (goggles, radio linking, quick deploy refused);
+- a resting drone falling once the block under it is broken;
 - a dedicated-server round trip.
 
 It writes screenshots to `versions/<mc>/build/run/clientGameTest/screenshots/`.
