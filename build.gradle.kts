@@ -30,8 +30,12 @@ loom {
 }
 
 repositories {
-	// Mod Menu (optional: its Configure button opens the Blockflight menu)
-	maven("https://maven.terraformersmc.com/releases") { name = "TerraformersMC" }
+	// Mod Menu (optional: its Configure button opens the Blockflight menu). Exclusive, so Gradle never asks Maven
+	// Central (which Loom lists first) for it: a rate-limited Central (HTTP 429 on CI) fails the build outright.
+	exclusiveContent {
+		forRepository { maven("https://maven.terraformersmc.com/releases") { name = "TerraformersMC" } }
+		filter { includeGroup("com.terraformersmc") }
+	}
 	// Replay Mod, for testing in dev only (-Preplaymod)
 	exclusiveContent {
 		forRepository { maven("https://api.modrinth.com/maven") { name = "Modrinth" } }
