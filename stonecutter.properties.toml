@@ -2,7 +2,7 @@
 mod.id = "blockflight"
 mod.name = "Blockflight"
 # Release version. A release tag must match: vX.Y.Z
-mod.version = "0.3.9"
+mod.version = "0.4.0"
 
 deps.fabric_loader = "0.20.1"
 deps.junit = "5.11.4"
@@ -14,8 +14,10 @@ mod.mc_compat = "~1.21.11"
 # Minecraft versions to mark as compatible when publishing (Modrinth/CurseForge)
 mod.mc_releases = ["1.21.11"]
 deps.fabric_api = "0.141.6+1.21.11"
+deps.modmenu = "17.0.1"
 
 ["26.3"]
 mod.mc_compat = "~26.3"
 mod.mc_releases = ["26.3"]
 deps.fabric_api = "0.167.0+26.3"
+deps.modmenu = "21.0.2"

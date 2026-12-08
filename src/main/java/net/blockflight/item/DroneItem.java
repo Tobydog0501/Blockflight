@@ -40,6 +40,26 @@ public class DroneItem extends Item {
 				(int) KamikazePayload.grams(power), KamikazePayload.clamp(power)).withStyle(ChatFormatting.RED));
 			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone").withStyle(ChatFormatting.GRAY));
 		}
+		appendWear(stack, builder);
+	}
+
+	/** "Battery 62% · Props 3/4" for a drone that has flown in survival (nothing for a fresh one). */
+	public static void appendWear(ItemStack stack, Consumer<Component> builder) {
+		Float charge = stack.get(ModComponents.BATTERY_CHARGE);
+		java.util.List<Float> props = stack.get(ModComponents.PROP_HEALTH);
+		if (charge == null && props == null) {
+			return;
+		}
+		int percent = Math.round((charge != null ? charge : 1F) * 100);
+		int intact = 4;
+		if (props != null) {
+			intact = 0;
+			for (Float p : props) {
+				if (p != null && p >= 0.5F) intact++;
+			}
+		}
+		builder.accept(Component.translatable("tooltip.blockflight.drone.wear", percent, intact)
+			.withStyle(percent > 20 && intact == 4 ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
 	}
 
 	@Override

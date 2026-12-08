@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "S": "minecraft:stick",
+    "P": "minecraft:paper"
+  },
+  "pattern": [
+    "P P",
+    " S ",
+    "P P"
+  ],
+  "result": {
+    "id": "blockflight:spare_props",
+    "count": 4
+  }
+}

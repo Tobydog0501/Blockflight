@@ -28,6 +28,10 @@ public sealed interface Setting {
 		}
 	}
 
+	/** A read-only row: label on the left, value on the right. */
+	record Info(String label, String value) implements Setting {
+	}
+
 	/** A plain button (e.g. "Edit layout..."). */
 	record Button(String label, Runnable onPress) implements Setting {
 	}

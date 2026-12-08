@@ -1,5 +1,7 @@
 package net.blockflight.registry;
 
+import com.mojang.serialization.Codec;
+import java.util.List;
 import java.util.UUID;
 import net.blockflight.Blockflight;
 import net.blockflight.physics.KamikazePayload;
@@ -37,6 +39,26 @@ public final class ModComponents {
 		DataComponentType.<Integer>builder()
 			.persistent(ExtraCodecs.intRange(KamikazePayload.MIN_POWER, KamikazePayload.CREATIVE_MAX_POWER))
 			.networkSynchronized(ByteBufCodecs.VAR_INT)
+			.build()
+	);
+
+	/**
+	 * Charge (0..1) of the pack in a drone item or of a LiPo Battery item. Missing = full (drones and batteries from
+	 * before 0.4.0, and new ones).
+	 */
+	public static final DataComponentType<Float> BATTERY_CHARGE = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("battery_charge"),
+		DataComponentType.<Float>builder().persistent(Codec.floatRange(0, 1)).networkSynchronized(ByteBufCodecs.FLOAT).build()
+	);
+
+	/** Health (0..1) of a drone item's four props, front left, front right, rear left, rear right. Missing = intact. */
+	public static final DataComponentType<List<Float>> PROP_HEALTH = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("prop_health"),
+		DataComponentType.<List<Float>>builder()
+			.persistent(Codec.floatRange(0, 1).listOf())
+			.networkSynchronized(ByteBufCodecs.FLOAT.apply(ByteBufCodecs.list(4)))
 			.build()
 	);
 

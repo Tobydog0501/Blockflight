@@ -25,6 +25,7 @@ import net.blockflight.client.screen.BlastPowerScreen;
 import net.blockflight.client.screen.CalibrationScreen;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.screen.RatesScreen;
+import net.blockflight.client.screen.ServerRulesScreen;
 import net.blockflight.client.screen.SettingsScreens;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.session.FpvSession;
@@ -77,6 +78,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
 			OsdStore.get().placement(OsdElement.STICKS).enabled = true;
 			OsdStore.get().horizon = OsdConfig.HorizonStyle.DASHED;
+			// Calm air keeps the flights (and screenshots) repeatable; wind() turns it on for its own checks.
+			ClientConfig.get().wind.enabled = false;
 		});
 
 		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
@@ -173,6 +176,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			kamikaze(ctx, world);
 			creativeKamikaze(ctx, world);
 			shootDown(ctx, world);
+			zeroFour(ctx, world);
 			survival(ctx, world);
 			restingDroneFalls(ctx, world);
 			collider(world);
@@ -1407,6 +1411,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				var stack = player.getInventory().getItem(i);
 				if (stack.has(net.blockflight.registry.ModComponents.LINKED_DRONE)
 					&& player.level().getEntity(stack.get(net.blockflight.registry.ModComponents.LINKED_DRONE)) instanceof net.blockflight.entity.DroneEntity d) {
+					// Survival wear: this drone has half a pack and a broken front-right prop.
+					d.setWear(0.5F, new float[] {1, 0.2F, 1, 1}, 0);
 					return d.getY();
 				}
 			}
@@ -1437,6 +1443,19 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 		System.out.println("[blockflight-test] survival: flying " + flying + ", radio linked to " + linked);
 		assertTrue(flying.equals(linked), "goggles should fly the drone the radio was linked to");
+		double[] wear = ctx.computeOnClient(mc -> new double[] {
+			FpvSession.get().state().batteryCharge, FpvSession.get().state().propHealth[DroneState.FRONT_RIGHT],
+			FpvSession.get().wearPersistent() ? 1 : 0});
+		System.out.println("[blockflight-test] survival wear: charge " + wear[0] + ", front-right prop " + wear[1] + ", persistent " + wear[2]);
+		assertTrue(wear[2] == 1, "survival wear carries over");
+		assertTrue(Math.abs(wear[0] - 0.5) < 0.01, "the pack is as the drone was left: " + wear[0]);
+		assertTrue(Math.abs(wear[1] - 0.2) < 0.01, "and so are the props: " + wear[1]);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().warning()) == FpvSession.Warning.PROP_DAMAGE, "a broken prop is flagged");
+		ctx.takeScreenshot("13c-survival-wear");
+		ctx.getInput().pressKey(Bindings.key(Action.RESET));
+		ctx.waitTicks(3);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().propHealth[DroneState.FRONT_RIGHT]) < 0.5,
+			"in survival, R doesn't fix props");
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
 	}
@@ -1543,5 +1562,341 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	private static void assertTrue(boolean cond, String msg) {
 		if (!cond) throw new AssertionError(msg);
+	}
+
+	// ------------------------------------------------------------------ 0.4.0
+
+	private void zeroFour(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		world.getServer().runCommand("gamemode creative @a");
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		modMenuAndScreens(ctx, world);
+		battery(ctx);
+		props(ctx, world);
+		wind(ctx, world);
+		gpsRescue(ctx);
+		jammer(ctx, world);
+		spectating(ctx, world);
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+	}
+
+	/** Stick position (-1..1) that gives the motor output this profile hovers at. */
+	private static float hoverStick(ClientGameTestContext ctx) {
+		return ctx.computeOnClient(mc -> {
+			net.blockflight.physics.DroneProfile p = ProfileStore.active();
+			return (float) (net.blockflight.physics.GpsRescue.stickFor(net.blockflight.physics.DronePhysics.hoverMotorFraction(p), p) * 2 - 1);
+		});
+	}
+
+	private static void enterQuickDeploy(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		ctx.waitTicks(5);
+	}
+
+	private static void exitGoggles(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		ctx.waitTicks(3);
+	}
+
+	private static FpvSession.Warning warning(ClientGameTestContext ctx) {
+		return ctx.computeOnClient(mc -> FpvSession.get().warning());
+	}
+
+	/** Mod Menu opens the K menu; screenshots of the new screens; a rule change reaches the server and back. */
+	private void modMenuAndScreens(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		String screenClass = ctx.computeOnClient(mc -> {
+			try {
+				Object api = net.fabricmc.loader.api.FabricLoader.getInstance().getEntrypointContainers("modmenu", Object.class).stream()
+					.filter(c -> c.getProvider().getMetadata().getId().equals("blockflight")).findFirst().orElseThrow().getEntrypoint();
+				Object factory = api.getClass().getMethod("getModConfigScreenFactory").invoke(api);
+				Class<?> type = Class.forName("com.terraformersmc.modmenu.api.ConfigScreenFactory");
+				Object screen = type.getMethod("create", net.minecraft.client.gui.screens.Screen.class).invoke(factory, (Object) null);
+				return screen.getClass().getName();
+			} catch (ReflectiveOperationException e) {
+				throw new AssertionError(e);
+			}
+		});
+		assertTrue(screenClass.equals(FpvMenuScreen.class.getName()), "Mod Menu's Configure button should open the Blockflight menu, got " + screenClass);
+
+		ctx.setScreen(() -> SettingsScreens.battery(null));
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("40-battery-props");
+		ctx.setScreen(() -> SettingsScreens.video(null));
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("41-video-failsafe");
+		ctx.setScreen(() -> SettingsScreens.wind(null));
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("42-wind");
+		ctx.setScreen(() -> new ServerRulesScreen(null));
+		ctx.waitFor(mc -> net.blockflight.client.render.Gfx.screen() instanceof ServerRulesScreen r && r.loaded(), 100);
+		assertTrue(ctx.computeOnClient(mc -> net.blockflight.client.render.Gfx.screen() instanceof ServerRulesScreen r && r.editable()),
+			"the singleplayer host may change the server rules");
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("43-server-rules");
+		ctx.setScreen(() -> null);
+
+		// A rule change from the screen's packet: saved on the server and sent back to the client.
+		String json = world.getServer().computeOnServer(srv -> net.blockflight.config.ServerConfig.get().toJson());
+		assertTrue(json.contains("\"allowSpectating\":true"), json);
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+			new net.blockflight.network.ModPayloads.SetRulesC2S(json.replace("\"allowSpectating\":true", "\"allowSpectating\":false"))));
+		ctx.waitFor(mc -> FpvSession.get().rules2() != null && !FpvSession.get().rules2().allowSpectating(), 40);
+		assertTrue(!world.getServer().computeOnServer(srv -> net.blockflight.config.ServerConfig.get().allowSpectating), "the server took the change");
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+			new net.blockflight.network.ModPayloads.SetRulesC2S(json)));
+		ctx.waitFor(mc -> FpvSession.get().rules2().allowSpectating(), 40);
+	}
+
+	/** A nearly flat pack warns, cuts the motors when it's empty, refuses to arm; R gives a fresh one (creative). */
+	private void battery(ClientGameTestContext ctx) {
+		enterQuickDeploy(ctx);
+		ctx.runOnClient(mc -> net.blockflight.physics.Battery.setCharge(FpvSession.get().state(), 0.02));
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().armed), "arms on a low pack");
+		float hover = hoverStick(ctx);
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, hover + 0.1f, 0)));
+		ctx.waitTicks(10);
+		assertTrue(warning(ctx) == FpvSession.Warning.LAND_NOW, "a nearly flat pack says LAND NOW, got " + warning(ctx));
+		ctx.takeScreenshot("44-battery-land-now");
+		ctx.waitFor(mc -> FpvSession.get().state().batteryEmpty, 20 * 30);
+		ctx.waitTicks(2);
+		double[] st = ctx.computeOnClient(mc -> new double[] {
+			FpvSession.get().state().armed ? 1 : 0, FpvSession.get().state().batteryDrawnMah, FpvSession.get().state().batteryVoltage});
+		System.out.println("[blockflight-test] battery empty after " + st[1] + " mAh at " + st[2] + " V");
+		assertTrue(st[0] == 0, "an empty pack disarms");
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		ctx.waitTicks(30);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().state().armed), "an empty pack can't arm");
+		assertTrue(warning(ctx) == FpvSession.Warning.BATTERY_EMPTY, "BATTERY EMPTY, got " + warning(ctx));
+		ctx.takeScreenshot("45-battery-empty");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.getInput().pressKey(Bindings.key(Action.RESET));
+		ctx.waitTicks(3);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().batteryCharge == 1 && !FpvSession.get().state().batteryEmpty),
+			"R gives a fresh pack in creative");
+		exitGoggles(ctx);
+	}
+
+	/** A broken prop is flagged and R fixes it (creative); on the ground, Spare Props and a LiPo Battery service a drone. */
+	private void props(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		enterQuickDeploy(ctx);
+		ctx.runOnClient(mc -> FpvSession.get().state().propHealth[DroneState.FRONT_RIGHT] = 0.2);
+		ctx.waitTicks(3);
+		assertTrue(warning(ctx) == FpvSession.Warning.PROP_DAMAGE, "PROP DAMAGE, got " + warning(ctx));
+		ctx.takeScreenshot("46-prop-damage");
+		ctx.getInput().pressKey(Bindings.key(Action.RESET));
+		ctx.waitTicks(3);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().worstPropHealth()) == 1, "R fits new props in creative");
+		exitGoggles(ctx);
+
+		world.getServer().runCommand("gamemode survival @a");
+		ctx.waitTicks(2);
+		float[] r = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = player.level();
+			net.blockflight.entity.DroneEntity d = net.blockflight.registry.ModEntities.DRONE.create(level,
+				net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			d.setPos(player.getX() + 2, player.getY(), player.getZ());
+			level.addFreshEntity(d);
+			d.setWear(0.3F, new float[] {1, 0.2F, 1, 1}, 0);
+			var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+			player.setItemInHand(hand, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.SPARE_PROPS, 3));
+			service(d, player);
+			float worst = 1;
+			for (float h : d.propHealth()) worst = Math.min(worst, h);
+			float left = player.getItemInHand(hand).getCount();
+			player.setItemInHand(hand, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.LIPO_BATTERY));
+			service(d, player);
+			float droneCharge = d.batteryCharge();
+			float heldCharge = net.blockflight.item.BatteryItem.charge(player.getItemInHand(hand));
+			player.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+			d.discard();
+			return new float[] {worst, left, droneCharge, heldCharge};
+		});
+		world.getServer().runCommand("gamemode creative @a");
+		System.out.println("[blockflight-test] service: props " + r[0] + ", spares left " + r[1] + ", drone pack " + r[2] + ", old pack " + r[3]);
+		assertTrue(r[0] == 1, "Spare Props fix all four props");
+		assertTrue(r[1] == 2, "and one set is used up");
+		assertTrue(r[2] == 1, "a full LiPo goes into the drone");
+		assertTrue(Math.abs(r[3] - 0.3) < 1e-4, "and the drone's 30% pack comes back");
+	}
+
+	private static void service(net.blockflight.entity.DroneEntity d, net.minecraft.world.entity.player.Player player) {
+		//? if >=26.1 {
+		d.interact(player, net.minecraft.world.InteractionHand.MAIN_HAND, d.position());
+		//?} else {
+		/*d.interact(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+		*///?}
+	}
+
+	/** Strong steady wind blows a hovering quad downwind; under a roof it's calm. */
+	private void wind(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		ctx.runOnClient(mc -> {
+			ClientConfig.WindSettings w = ClientConfig.get().wind;
+			w.enabled = true;
+			w.strength = 2;
+			w.gusts = 0;
+			w.weather = false;
+		});
+		enterQuickDeploy(ctx);
+		ctx.runOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			st.resetAt(st.pos.x, st.pos.y + 10, st.pos.z, 0);
+		});
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		float hover = hoverStick(ctx);
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, hover, 0)));
+		ctx.waitTicks(5);
+		double[] a = ctx.computeOnClient(mc -> new double[] {
+			FpvSession.get().state().pos.x, FpvSession.get().state().pos.z, FpvSession.get().input().wind.x, FpvSession.get().input().wind.z});
+		ctx.waitTicks(60);
+		double[] b = ctx.computeOnClient(mc -> new double[] {FpvSession.get().state().pos.x, FpvSession.get().state().pos.z});
+		double windSpeed = Math.hypot(a[2], a[3]);
+		double downwind = ((b[0] - a[0]) * a[2] + (b[1] - a[1]) * a[3]) / Math.max(1e-6, windSpeed);
+		System.out.println("[blockflight-test] wind " + windSpeed + " m/s, drifted " + downwind + " m downwind in 3 s");
+		assertTrue(windSpeed > 1, "there should be wind up here: " + windSpeed);
+		assertTrue(downwind > 0.5, "the quad drifts with the wind: " + downwind);
+		ctx.takeScreenshot("47-wind");
+
+		// A roof over the quad: no wind.
+		net.minecraft.core.BlockPos at = ctx.computeOnClient(mc -> net.minecraft.core.BlockPos.containing(
+			FpvSession.get().state().pos.x, FpvSession.get().state().pos.y, FpvSession.get().state().pos.z));
+		String roof = String.format(java.util.Locale.ROOT, "fill %d %d %d %d %d %d ", at.getX() - 3, at.getY() + 3, at.getZ() - 3,
+			at.getX() + 3, at.getY() + 3, at.getZ() + 3);
+		world.getServer().runCommand(roof + "minecraft:glass");
+		ctx.waitTicks(5);
+		double sheltered = ctx.computeOnClient(mc -> FpvSession.get().input().wind.length());
+		world.getServer().runCommand(roof + "minecraft:air");
+		assertTrue(sheltered == 0, "no wind under a roof: " + sheltered);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		exitGoggles(ctx);
+		ctx.runOnClient(mc -> ClientConfig.get().wind.enabled = false);
+	}
+
+	/** The GPS Rescue switch flies the quad home from out in the field and lands it there. */
+	private void gpsRescue(ClientGameTestContext ctx) {
+		float hover = hoverStick(ctx);
+		ctx.runOnClient(mc -> JoystickManager.get().profile().bindings.put(Action.GPS_RESCUE.name(), SwitchBinding.axis(4, 0.33, 1.01)));
+		enterQuickDeploy(ctx);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		ctx.runOnClient(mc -> {
+			JoystickManager.get().setTestAxes(new float[] {0, 0, hover, 0, -1});
+			FpvSession f = FpvSession.get();
+			f.state().resetAt(f.home().x + 18, f.home().y + 6, f.home().z + 12, 30);
+			f.state().motor = net.blockflight.physics.DronePhysics.hoverMotorFraction(ProfileStore.active());
+		});
+		ctx.waitTicks(2);
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(new float[] {0, 0, hover, 0, 1}));
+		ctx.waitTicks(3);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().rescuing()), "the switch starts GPS Rescue");
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().modeName()).equals("RESCUE"), "the OSD says RESCUE");
+		ctx.waitTicks(60);
+		ctx.takeScreenshot("48-gps-rescue");
+		ctx.waitFor(mc -> !FpvSession.get().state().armed, 20 * 75);
+		double[] end = ctx.computeOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			return new double[] {Math.hypot(st.pos.x - FpvSession.get().home().x, st.pos.z - FpvSession.get().home().z), st.onGround ? 1 : 0};
+		});
+		System.out.println("[blockflight-test] GPS Rescue landed " + end[0] + " m from home, on ground " + end[1]);
+		assertTrue(end[0] < 4, "landed at home: " + end[0] + " m off");
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().rescuing()), "the rescue is over");
+		ctx.runOnClient(mc -> {
+			JoystickManager.get().setTestAxes(new float[] {0, 0, -1, 0, -1});
+			JoystickManager.get().profile().bindings.remove(Action.GPS_RESCUE.name());
+		});
+		ctx.waitTicks(2);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		exitGoggles(ctx);
+	}
+
+	/** A powered Drone Jammer next to the quad cuts the link: failsafe, and GPS Rescue takes over. */
+	private void jammer(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		enterQuickDeploy(ctx);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		float hover = hoverStick(ctx);
+		ctx.runOnClient(mc -> {
+			JoystickManager.get().setTestAxes(sticks(0, 0, hover, 0));
+			FpvSession f = FpvSession.get();
+			f.state().resetAt(f.state().pos.x, f.state().pos.y + 4, f.state().pos.z, 0);
+		});
+		net.minecraft.core.BlockPos home = ctx.computeOnClient(mc -> net.minecraft.core.BlockPos.containing(
+			FpvSession.get().home().x, FpvSession.get().home().y, FpvSession.get().home().z));
+		String jammer = String.format(java.util.Locale.ROOT, "%d %d %d", home.getX() - 3, home.getY(), home.getZ() - 3);
+		String power = String.format(java.util.Locale.ROOT, "%d %d %d", home.getX() - 3, home.getY() + 1, home.getZ() - 3);
+		world.getServer().runCommand("setblock " + jammer + " blockflight:drone_jammer");
+		world.getServer().runCommand("setblock " + power + " minecraft:redstone_block");
+		ctx.waitTicks(3);
+		boolean powered = world.getServer().computeOnServer(srv -> {
+			var state = srv.overworld().getBlockState(home.offset(-3, 0, -3));
+			return state.is(net.blockflight.registry.ModBlocks.DRONE_JAMMER) && state.getValue(net.blockflight.block.JammerBlock.POWERED);
+		});
+		assertTrue(powered, "redstone powers the jammer");
+		ctx.waitFor(mc -> FpvSession.get().drone().jam() > 0.99, 40);
+		ctx.waitFor(mc -> FpvSession.get().rescuing() || !FpvSession.get().state().armed, 20);
+		boolean rescuing = ctx.computeOnClient(mc -> FpvSession.get().rescuing());
+		assertTrue(rescuing, "a jammed link is a failsafe, and GPS Rescue takes over");
+		assertTrue(warning(ctx) == FpvSession.Warning.FAILSAFE, "FAILSAFE shows, got " + warning(ctx));
+		ctx.waitTicks(10);
+		ctx.takeScreenshot("49-jammed");
+		world.getServer().runCommand("setblock " + power + " minecraft:air");
+		ctx.waitFor(mc -> FpvSession.get().drone().jam() < 0.01, 40);
+		ctx.waitTicks(5);
+		if (ctx.computeOnClient(mc -> FpvSession.get().rescuing())) {
+			// Link back: a firm stick move takes control back from the rescue.
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0.6f, 0, hover, 0)));
+			ctx.waitTicks(3);
+			assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().rescuing()), "moving a stick takes control back once the link is back");
+		}
+		world.getServer().runCommand("setblock " + jammer + " minecraft:air");
+		if (ctx.computeOnClient(mc -> FpvSession.get().state().armed)) {
+			ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		}
+		exitGoggles(ctx);
+	}
+
+	/** Watching: a piloted drone on R3 shows up through the goggles; nothing on R6. */
+	private void spectating(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		ctx.runOnClient(mc -> ClientConfig.get().videoChannel = 2);
+		int id = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = player.level();
+			net.blockflight.entity.DroneEntity d = net.blockflight.registry.ModEntities.DRONE.create(level,
+				net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			d.setPos(player.getX() + 6, player.getY() + 5, player.getZ() + 6);
+			level.addFreshEntity(d);
+			d.setPilot(java.util.UUID.randomUUID());
+			d.setPilotName("Tester");
+			d.setVideo(2, 25, 120);
+			return d.getId();
+		});
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.WATCH));
+		ctx.waitFor(mc -> net.blockflight.client.session.VideoReceiver.get().watching(), 40);
+		assertTrue(ctx.computeOnClient(mc -> mc.getCameraEntity() != null && mc.getCameraEntity().getId() == id), "the goggles show the drone on R3");
+		ctx.waitTicks(10);
+		ctx.takeScreenshot("50-watching");
+		ctx.getInput().pressKey(Bindings.key(Action.WATCH));
+		ctx.waitTicks(3);
+		assertTrue(!ctx.computeOnClient(mc -> net.blockflight.client.session.VideoReceiver.get().watching()), "Watch again stops watching");
+		assertTrue(ctx.computeOnClient(mc -> mc.getCameraEntity() == mc.player), "back in the pilot's eyes");
+		ctx.runOnClient(mc -> ClientConfig.get().videoChannel = 5);
+		ctx.getInput().pressKey(Bindings.key(Action.WATCH));
+		ctx.waitTicks(3);
+		assertTrue(!ctx.computeOnClient(mc -> net.blockflight.client.session.VideoReceiver.get().watching()), "nothing to watch on R6");
+		world.getServer().runOnServer(srv -> {
+			var e = srv.overworld().getEntity(id);
+			if (e != null) e.discard();
+		});
+		ctx.waitTicks(3);
 	}
 }

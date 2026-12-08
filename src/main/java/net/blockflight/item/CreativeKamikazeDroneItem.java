@@ -50,6 +50,7 @@ public class CreativeKamikazeDroneItem extends DroneItem {
 			(int) KamikazePayload.CREATIVE_PAYLOAD_GRAMS, blastPower(stack)).withStyle(ChatFormatting.RED));
 		builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone").withStyle(ChatFormatting.GRAY));
 		builder.accept(Component.translatable("tooltip.blockflight.creative_kamikaze_drone.set_power").withStyle(ChatFormatting.GRAY));
+		appendWear(stack, builder);
 	}
 
 	/** Server: the player set the blast power of the Creative Kamikaze Drone in their hand. Anything else is ignored. */

@@ -15,21 +15,26 @@ import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
+import net.blockflight.physics.Battery;
 import net.blockflight.physics.Collider;
 import net.blockflight.physics.DronePhysics;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.FlightMode;
+import net.blockflight.physics.GpsRescue;
+import net.blockflight.physics.Wind;
 import net.blockflight.physics.ImpactFuse;
 import net.blockflight.rc.Channel;
 import net.blockflight.rc.ControllerProfile;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
@@ -50,7 +55,11 @@ public final class FpvSession {
 		CRASH("CRASH"),
 		WATER("WATER"),
 		THROTTLE("THROTTLE"),
-		ARM_SWITCH("ARM SWITCH");
+		ARM_SWITCH("ARM SWITCH"),
+		BATTERY_EMPTY("BATTERY EMPTY"),
+		LAND_NOW("LAND NOW"),
+		LOW_BATTERY("LOW BATTERY"),
+		PROP_DAMAGE("PROP DAMAGE");
 
 		public final String text;
 
@@ -72,8 +81,12 @@ public final class FpvSession {
 	private final DronePhysics physics = new DronePhysics();
 	private final DroneState state = new DroneState();
 	private final DroneState prev = new DroneState();
+	/** What the physics flies with: the pilot's sticks, or GPS Rescue's; plus the wind. */
 	private final FlightInput input = new FlightInput();
+	/** The pilot's sticks. */
+	private final FlightInput sticks = new FlightInput();
 	private final SignalModel signal = new SignalModel();
+	private final GpsRescue rescue = new GpsRescue();
 
 	private boolean active;
 	private Kind kind = Kind.ENTITY;
@@ -113,6 +126,31 @@ public final class FpvSession {
 	private int detonationTicks;
 	/** Whether the server was last asked to light the drone (it starts every flight unlit). */
 	private boolean lightSent;
+	// GPS Rescue.
+	private boolean rescuing;
+	/** Started by a failsafe (control comes back when the link does and the pilot moves a stick), not the switch. */
+	private boolean rescueByFailsafe;
+	private double rescueThrottle;
+	private int rescueTicks;
+	private boolean jammed;
+	/** Video from other drones on our channel bleeding into ours, 0..1. */
+	private double interference;
+	/** Server rules from 0.4.0 servers (null: none received, e.g. vanilla server). */
+	private ModPayloads.@Nullable ServerRules2S2C rules2;
+	/** The battery and props carry over between flights (survival, server rule): no free refills on reset. */
+	private boolean wearPersistent;
+	/** Wear last sent to the server, and ticks since. */
+	private float wearChargeSent = -1;
+	private final float[] wearPropsSent = new float[4];
+	private float wearVoltageSent;
+	private int wearTicks;
+	private double lastWorstProp = 1;
+	/** Average current (A) over the last ~10 s, for the flight-time estimate. */
+	private double averageCurrent;
+	/** Video transmitter settings last sent to the server. */
+	private int videoChannelSent = -2;
+	private float videoAngleSent;
+	private float videoFovSent;
 	/** The drone state last sent to the server, and how many ticks it has stayed the same since. */
 	private ModPayloads.@Nullable DroneStateC2S stateSent;
 	private int stateUnchangedTicks;
@@ -120,6 +158,11 @@ public final class FpvSession {
 
 	public static FpvSession get() {
 		return INSTANCE;
+	}
+
+	/** Looking through goggles: flying, or watching someone else's video. The vanilla HUD, hand and mouse look are off. */
+	public static boolean lookingThroughGoggles() {
+		return INSTANCE.active() || VideoReceiver.get().watching();
 	}
 
 	private FpvSession() {
@@ -194,6 +237,9 @@ public final class FpvSession {
 	}
 
 	public void requestExit() {
+		if (active()) {
+			sendWear(true);
+		}
 		if (kind == Kind.ENTITY && ClientPlayNetworking.canSend(ModPayloads.ExitFpvC2S.TYPE)) {
 			ClientPlayNetworking.send(new ModPayloads.ExitFpvC2S());
 		}
@@ -205,9 +251,33 @@ public final class FpvSession {
 		serverAllowsFreecam = rules.allowFreecam();
 	}
 
+	public void onServerRules2(ModPayloads.ServerRules2S2C rules) {
+		rules2 = rules;
+	}
+
+	/** The 0.4.0 server rules, or null if the server didn't send any. */
+	public ModPayloads.@Nullable ServerRules2S2C rules2() {
+		return rules2;
+	}
+
+	/** The server's battery charge and prop health for the drone we just started flying (survival wear). */
+	public void onWearStart(ModPayloads.DroneWearS2C p) {
+		if (active() && drone.getId() == p.droneId() && wearPersistent) {
+			Battery.setCharge(state, p.charge());
+			for (int i = 0; i < 4 && i < p.props().length; i++) {
+				state.propHealth[i] = Math.max(0, Math.min(1, p.props()[i]));
+			}
+			lastWorstProp = state.worstPropHealth();
+			prev.copyFrom(state);
+			wearChargeSent = p.charge();
+			System.arraycopy(p.props(), 0, wearPropsSent, 0, 4);
+		}
+	}
+
 	public void onDisconnect() {
 		stop();
 		serverAllowsFreecam = null;
+		rules2 = null;
 	}
 
 	/** Starts flying a client-only camera rig: nothing exists on the server. */
@@ -302,6 +372,22 @@ public final class FpvSession {
 		detonationSent = false;
 		lightSent = false;
 		stateSent = null;
+		stopRescue();
+		jammed = false;
+		interference = 0;
+		videoChannelSent = -2;
+		// A fresh pack and new props, unless they carry over (then the server's values arrive in onWearStart).
+		wearPersistent = k == Kind.ENTITY && rules2 != null && rules2.persistentWear() && mc.player != null
+			&& !mc.player.isCreative() && !mc.player.isSpectator();
+		Battery.refill(state);
+		state.repairProps();
+		lastWorstProp = 1;
+		averageCurrent = 0;
+		wearChargeSent = 1;
+		java.util.Arrays.fill(wearPropsSent, 1F);
+		wearVoltageSent = 0;
+		wearTicks = 0;
+		prev.copyFrom(state);
 		if (k == Kind.FREECAM && ClientConfig.get().vision == ClientConfig.Vision.DRONE_LIGHT) {
 			//? if >=26.1 {
 			mc.gui.hud.setOverlayMessage(Component.translatable("message.blockflight.light_needs_server"), false);
@@ -328,6 +414,9 @@ public final class FpvSession {
 		state.armed = false;
 		input.set(0, 0, 0, 0);
 		input.turtle = false;
+		sticks.set(0, 0, 0, 0);
+		sticks.turtle = false;
+		stopRescue();
 		Bindings.clearToggle(Action.ARM);
 		payloadArmed = false;
 		payloadArmedSent = false;
@@ -393,6 +482,9 @@ public final class FpvSession {
 		frameStart.set(state.pos);
 		while (accumulator >= DronePhysics.DT && steps < 50) {
 			prev.copyFrom(state);
+			if (rescuing) {
+				rescue.control(state, profile, input, DronePhysics.DT);
+			}
 			DronePhysics.Event ev = physics.step(state, input, profile, collider);
 			if (payloadArmed && ImpactFuse.triggers(state.impactVelocity, state.rot, profile.cameraAngle)
 				&& detonate(state.pos.x, state.pos.y, state.pos.z)) {
@@ -415,6 +507,7 @@ public final class FpvSession {
 		if (steps == 50) accumulator = 0;
 		alpha = accumulator / DronePhysics.DT;
 		if (state.armed) armedSeconds += frameDt;
+		afterSteps(profile, frameDt);
 		if (state.pos.y < mc.level.getMinY() - 32) {
 			reset(); // fell out of the world
 		}
@@ -512,14 +605,38 @@ public final class FpvSession {
 		JoystickManager js = JoystickManager.get();
 		ControllerProfile cp = js.profile();
 		if (cp == null || !js.isConnected() || !cp.isComplete()) {
-			input.set(0, 0, 0, 0);
-			return;
+			sticks.set(0, 0, 0, 0);
+		} else {
+			float[] axes = js.axes();
+			sticks.set(cp.read(Channel.ROLL, axes), cp.read(Channel.PITCH, axes), cp.read(Channel.YAW, axes), cp.read(Channel.THROTTLE, axes));
+			sticks.mode = Bindings.isOn(Action.ANGLE_MODE) ? FlightMode.ANGLE
+				: Bindings.isOn(Action.HORIZON_MODE) ? FlightMode.HORIZON : FlightMode.ACRO;
+			sticks.turtle = state.armed && Bindings.isOn(Action.TURTLE);
 		}
-		float[] axes = js.axes();
-		input.set(cp.read(Channel.ROLL, axes), cp.read(Channel.PITCH, axes), cp.read(Channel.YAW, axes), cp.read(Channel.THROTTLE, axes));
-		input.mode = Bindings.isOn(Action.ANGLE_MODE) ? FlightMode.ANGLE
-			: Bindings.isOn(Action.HORIZON_MODE) ? FlightMode.HORIZON : FlightMode.ACRO;
-		input.turtle = state.armed && Bindings.isOn(Action.TURTLE);
+		if (!rescuing) {
+			input.set(sticks.roll, sticks.pitch, sticks.yaw, sticks.throttle);
+			input.mode = sticks.mode;
+			input.turtle = sticks.turtle;
+		}
+	}
+
+	/** After the physics steps of a frame: battery cut-off, prop damage, rescue touchdown, flight-time average. */
+	private void afterSteps(DroneProfile profile, double frameDt) {
+		if (state.armed && profile.batteryEnabled && state.batteryEmpty) {
+			disarm(true); // the pack is spent
+		}
+		double worst = state.worstPropHealth();
+		if (worst < lastWorstProp - 0.05) {
+			DroneSounds.playLocal(SoundEvents.ITEM_BREAK.value(), state.pos, 0.7F, 1.9F);
+		}
+		lastWorstProp = worst;
+		if (rescuing && rescue.phase() == GpsRescue.Phase.LANDED) {
+			disarm(true);
+			overlay("message.blockflight.rescue_landed");
+		}
+		if (state.armed) {
+			averageCurrent += (state.batteryCurrent - averageCurrent) * Math.min(1, frameDt / 10.0);
+		}
 	}
 
 	private void handleEvent(DronePhysics.Event ev) {
@@ -527,6 +644,8 @@ public final class FpvSession {
 		if (ev == DronePhysics.Event.CRASH) {
 			crashed = true;
 			DroneSounds.playLocal(SoundEvents.ITEM_BREAK.value(), state.pos, 0.8F, 1.3F);
+		} else if (ev == DronePhysics.Event.BATTERY_EMPTY) {
+			DroneSounds.playLocal(SoundEvents.BEACON_DEACTIVATE, state.pos, 0.8F, 1.6F);
 		} else if (ev == DronePhysics.Event.WATER) {
 			wentInWater = true;
 			DroneSounds.playLocal(SoundEvents.GENERIC_EXTINGUISH_FIRE, state.pos, 0.6F, 1.6F);
@@ -583,8 +702,15 @@ public final class FpvSession {
 			if (active || pendingDroneId >= 0) stop();
 			return;
 		}
-		if (Bindings.fired(Action.TOGGLE_GOGGLES)) requestToggle();
-		if (Bindings.fired(Action.QUICK_DEPLOY)) requestQuickDeploy();
+		if (Bindings.fired(Action.TOGGLE_GOGGLES)) {
+			if (VideoReceiver.get().watching()) {
+				VideoReceiver.get().stop(); // goggles off
+			} else {
+				requestToggle();
+			}
+		}
+		if (Bindings.fired(Action.QUICK_DEPLOY) && !VideoReceiver.get().watching()) requestQuickDeploy();
+		if (Bindings.fired(Action.WATCH) && !active() && pendingDroneId < 0) VideoReceiver.get().toggle();
 		if (Bindings.fired(Action.TOGGLE_OSD)) {
 			OsdStore.get().enabled = !OsdStore.get().enabled;
 			OsdStore.save();
@@ -618,11 +744,17 @@ public final class FpvSession {
 
 		ClientConfig cfg = ClientConfig.get();
 		boolean failsafeAtEdge = cfg.rangeEdge == ClientConfig.RangeEdge.FAILSAFE;
-		signal.update(mc.level, mc.player.getEyePosition(), new Vec3(state.pos.x, state.pos.y, state.pos.z), serverRange,
-			cfg.signalObstruction, cfg.signalLoss, failsafeAtEdge);
-		failsafe = failsafeAtEdge && signal.lost();
+		Vec3 eye = mc.player.getEyePosition();
+		Vec3 dronePos = new Vec3(state.pos.x, state.pos.y, state.pos.z);
+		double jam = kind == Kind.ENTITY ? drone.jam() : 0;
+		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY ? cfg.videoChannel : -1);
+		signal.update(mc.level, eye, dronePos, serverRange, cfg.signalObstruction, cfg.signalLoss, failsafeAtEdge, jam, interference);
+		jammed = signal.jammed();
+		failsafe = (failsafeAtEdge && signal.lost()) || jammed;
+		updateWind(mc, cfg);
 
 		updateArming(radioOk);
+		updateRescue(radioOk);
 		if (isKamikaze()) {
 			updatePayload();
 			if (Bindings.fired(Action.DETONATE) && payloadArmed) {
@@ -651,6 +783,8 @@ public final class FpvSession {
 		if (kind != Kind.ENTITY || !ClientPlayNetworking.canSend(ModPayloads.DroneStateC2S.TYPE)) {
 			return; // freecam: nothing to tell the server
 		}
+		sendWear(false);
+		sendVideo(cfg);
 		if (isKamikaze() && payloadArmed != payloadArmedSent && ClientPlayNetworking.canSend(ModPayloads.ArmPayloadC2S.TYPE)) {
 			// So the server can set the payload off if the drone gets shot down.
 			ClientPlayNetworking.send(new ModPayloads.ArmPayloadC2S(drone.getId(), payloadArmed));
@@ -687,10 +821,20 @@ public final class FpvSession {
 			refused = null;
 		}
 		if (state.armed) {
-			if (!armSwitch) {
+			boolean linkDown = !radioOk || failsafe;
+			if (rescuing) {
+				// The pilot can still disarm, if the radio is there to do it with.
+				if (radioOk && !armSwitch) {
+					disarm(false);
+				}
+			} else if (linkDown) {
+				if (rescueAllowed() && ClientConfig.get().failsafe == ClientConfig.FailsafeProcedure.GPS_RESCUE) {
+					startRescue(true);
+				} else {
+					disarm(true);
+				}
+			} else if (!armSwitch) {
 				disarm(false);
-			} else if (!radioOk || failsafe) {
-				disarm(true);
 			}
 			return;
 		}
@@ -716,14 +860,170 @@ public final class FpvSession {
 		if (failsafe) return Warning.FAILSAFE;
 		if (crashed) return Warning.CRASH;
 		if (wentInWater) return Warning.WATER;
+		if (ProfileStore.active().batteryEnabled && state.batteryEmpty) return Warning.BATTERY_EMPTY;
 		if (needSwitchCycle) return Warning.ARM_SWITCH;
-		if (input.throttle > 0.05) return Warning.THROTTLE;
+		if (sticks.throttle > 0.05) return Warning.THROTTLE;
+		return null;
+	}
+
+	/** Battery and prop warnings, shown in flight too. */
+	private @Nullable Warning flightWarning() {
+		DroneProfile p = ProfileStore.active();
+		if (p.batteryEnabled) {
+			if (state.batteryEmpty) return Warning.BATTERY_EMPTY;
+			if (state.batteryCharge < Battery.CRITICAL_CHARGE) return Warning.LAND_NOW;
+			if (state.batteryCharge * 100 < p.lowBatteryPercent) return Warning.LOW_BATTERY;
+		}
+		if (p.propDamage && state.worstPropHealth() < 0.5) return Warning.PROP_DAMAGE;
 		return null;
 	}
 
 	private void disarm(boolean requireCycle) {
 		state.armed = false;
 		if (requireCycle) needSwitchCycle = true;
+		stopRescue();
+	}
+
+	// ------------------------------------------------------------------ GPS Rescue
+
+	/** The server (if it has the mod) allows GPS Rescue. */
+	private boolean rescueAllowed() {
+		return rules2 == null || rules2.allowGpsRescue();
+	}
+
+	private void startRescue(boolean byFailsafe) {
+		ClientConfig cfg = ClientConfig.get();
+		rescue.speed = cfg.rescueSpeed;
+		rescue.descentSpeed = cfg.rescueDescentSpeed;
+		rescue.start(state, home, home.y + cfg.rescueAltitude);
+		rescue.raiseAltitude(terrainAltitude());
+		rescuing = true;
+		rescueByFailsafe = byFailsafe;
+		rescueThrottle = sticks.throttle;
+		rescueTicks = 0;
+	}
+
+	private void stopRescue() {
+		if (rescuing) {
+			rescuing = false;
+			input.set(sticks.roll, sticks.pitch, sticks.yaw, sticks.throttle);
+			input.mode = sticks.mode;
+			input.turtle = sticks.turtle;
+		}
+	}
+
+	/** GPS Rescue switch, terrain updates, and handing control back after a failsafe. */
+	private void updateRescue(boolean radioOk) {
+		boolean rescueSwitch = Bindings.isOn(Action.GPS_RESCUE);
+		if (!rescuing) {
+			if (state.armed && rescueSwitch && rescueAllowed()) {
+				startRescue(false);
+			}
+			return;
+		}
+		if (!rescueByFailsafe && !rescueSwitch) {
+			stopRescue();
+			return;
+		}
+		if (rescueByFailsafe && radioOk && !failsafe && rescueSwitch) {
+			rescueByFailsafe = false; // the pilot now holds it with the switch
+		}
+		if (rescueByFailsafe && radioOk && !failsafe) {
+			boolean moved = Math.abs(sticks.roll) > 0.3 || Math.abs(sticks.pitch) > 0.3 || Math.abs(sticks.yaw) > 0.3
+				|| Math.abs(sticks.throttle - rescueThrottle) > 0.3;
+			if (moved) {
+				stopRescue();
+				return;
+			}
+		}
+		if (++rescueTicks % 20 == 0) {
+			rescue.raiseAltitude(terrainAltitude());
+		}
+	}
+
+	/** Highest ground between the drone and home (loaded chunks), plus a margin: the least GPS Rescue flies at. */
+	private double terrainAltitude() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null) return home.y;
+		int top = mc.level.getMinY();
+		int samples = 16;
+		for (int i = 0; i <= samples; i++) {
+			double t = i / (double) samples;
+			int x = (int) Math.floor(state.pos.x + (home.x - state.pos.x) * t);
+			int z = (int) Math.floor(state.pos.z + (home.z - state.pos.z) * t);
+			top = Math.max(top, mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
+		}
+		return top + 8;
+	}
+
+	// ------------------------------------------------------------------ wind
+
+	private void updateWind(Minecraft mc, ClientConfig cfg) {
+		ClientConfig.WindSettings w = cfg.wind;
+		if (!w.enabled || w.strength <= 0 || isGhost()) {
+			input.wind.zero();
+			input.turbulence = 0;
+			return;
+		}
+		BlockPos pos = BlockPos.containing(state.pos.x, state.pos.y, state.pos.z);
+		double ground = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ());
+		boolean open = mc.level.canSeeSky(pos);
+		double weather = w.weather ? Wind.weatherFactor(mc.level.getRainLevel(1F), mc.level.getThunderLevel(1F)) : 1;
+		Wind.at(mc.level.getGameTime(), state.pos.x, state.pos.z, open ? state.pos.y - ground : 0, weather, w.strength, w.gusts, input.wind);
+		input.turbulence = Wind.turbulence(input.wind, w.gusts);
+	}
+
+	// ------------------------------------------------------------------ server sync
+
+	/** Tells the server the battery charge, prop health and voltage when they changed (always if force). */
+	private void sendWear(boolean force) {
+		if (kind != Kind.ENTITY || drone == null || !ClientPlayNetworking.canSend(ModPayloads.DroneWearC2S.TYPE)) {
+			return;
+		}
+		wearTicks++;
+		float charge = (float) state.batteryCharge;
+		float voltage = (float) state.batteryVoltage;
+		boolean changed = Math.abs(charge - wearChargeSent) > 0.002 || Math.abs(voltage - wearVoltageSent) > 0.05;
+		boolean propsChanged = false;
+		for (int i = 0; i < 4; i++) {
+			if (Math.abs(state.propHealth[i] - wearPropsSent[i]) > 0.001) propsChanged = true;
+		}
+		if (!force && !(propsChanged && wearTicks >= 2) && !(changed && wearTicks >= 10)) {
+			return;
+		}
+		float[] props = new float[4];
+		for (int i = 0; i < 4; i++) {
+			props[i] = (float) state.propHealth[i];
+		}
+		ClientPlayNetworking.send(new ModPayloads.DroneWearC2S(drone.getId(), charge, props, voltage));
+		wearChargeSent = charge;
+		wearVoltageSent = voltage;
+		System.arraycopy(props, 0, wearPropsSent, 0, 4);
+		wearTicks = 0;
+	}
+
+	/** Tells the server our video channel and camera, for people watching. */
+	private void sendVideo(ClientConfig cfg) {
+		DroneProfile p = ProfileStore.active();
+		float angle = (float) p.cameraAngle;
+		float fov = (float) p.fov;
+		if (cfg.videoChannel == videoChannelSent && angle == videoAngleSent && fov == videoFovSent) {
+			return;
+		}
+		if (ClientPlayNetworking.canSend(ModPayloads.VideoC2S.TYPE)) {
+			ClientPlayNetworking.send(new ModPayloads.VideoC2S(drone.getId(), cfg.videoChannel, angle, fov));
+		}
+		videoChannelSent = cfg.videoChannel;
+		videoAngleSent = angle;
+		videoFovSent = fov;
+	}
+
+	private static void overlay(String key) {
+		//? if >=26.1 {
+		Minecraft.getInstance().gui.hud.setOverlayMessage(Component.translatable(key), false);
+		//?} else {
+		/*Minecraft.getInstance().gui.setOverlayMessage(Component.translatable(key), false);
+		*///?}
 	}
 
 	/** Back to the launch point, disarmed. */
@@ -739,6 +1039,13 @@ public final class FpvSession {
 		Bindings.clearToggle(Action.ARM_PAYLOAD);
 		payloadArmed = false;
 		payloadNeedsCycle = Bindings.isOn(Action.ARM_PAYLOAD);
+		if (!wearPersistent) {
+			// Creative, Freecam, or wear off on this server: a fresh pack and new props, like a sim's reset.
+			Battery.refill(state);
+			state.repairProps();
+			lastWorstProp = 1;
+			prev.copyFrom(state);
+		}
 	}
 
 	// ------------------------------------------------------------------ queries for camera / OSD / renderer
@@ -775,12 +1082,32 @@ public final class FpvSession {
 		if (!active()) return null;
 		if (rxLoss) return Warning.RX_LOSS;
 		if (failsafe) return Warning.FAILSAFE;
-		if (state.armed) return null;
+		if (state.armed) return flightWarning();
 		if (refused != null && needSwitchCycle) return refused;
 		Warning w = armingBlocker(JoystickManager.get().isConnected());
 		// Only nag about throttle once the pilot is actually trying to arm.
 		if (w == Warning.THROTTLE && !Bindings.isOn(Action.ARM)) return null;
-		return w;
+		return w != null ? w : flightWarning();
+	}
+
+	/** The flight mode as the OSD shows it ("RESCUE" while GPS Rescue flies). */
+	public String modeName() {
+		return rescuing ? "RESCUE" : input.mode.osdName;
+	}
+
+	public boolean rescuing() {
+		return rescuing;
+	}
+
+	public boolean wearPersistent() {
+		return wearPersistent;
+	}
+
+	/** Minutes left on the pack at the recent average current, or NaN before there's an average. */
+	public double minutesLeft() {
+		DroneProfile p = ProfileStore.active();
+		if (!p.batteryEnabled || averageCurrent < 0.5) return Double.NaN;
+		return state.batteryCharge * p.batteryCapacityMah / 1000.0 / averageCurrent * 60.0;
 	}
 
 	public FlightMode flightMode() {

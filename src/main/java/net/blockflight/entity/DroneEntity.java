@@ -1,5 +1,6 @@
 package net.blockflight.entity;
 
+import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -12,6 +13,7 @@ import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
 import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
+import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
 import net.blockflight.server.PilotSessions;
 import net.minecraft.core.BlockPos;
@@ -76,6 +78,16 @@ public class DroneEntity extends Entity {
 	private static final EntityDataAccessor<Float> DATA_MOTOR = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Boolean> DATA_ARMED = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Boolean> DATA_PILOTED = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
+	// What people watching the pilot's video need (see VideoC2S); also the jamming, which the pilot sees too.
+	private static final EntityDataAccessor<Integer> DATA_VTX = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Float> DATA_CAMERA_ANGLE = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Float> DATA_FOV = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<String> DATA_PILOT_NAME = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.STRING);
+	private static final EntityDataAccessor<Float> DATA_VOLTAGE = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Float> DATA_JAM = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+	/** Video channels R1..R8 (Raceband). */
+	public static final int VIDEO_CHANNELS = 8;
+	public static final int[] CHANNEL_MHZ = {5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917};
 
 	/**
 	 * How the drone light changes blocks: tell clients, but no neighbor or shape updates, so it never sets off
@@ -92,6 +104,10 @@ public class DroneEntity extends Entity {
 
 	private @Nullable UUID owner;
 	private @Nullable UUID pilot;
+
+	// Wear, kept with the drone (and its item): the pack's charge and the props' health. Server side.
+	private float batteryCharge = 1F;
+	private final float[] propHealth = {1F, 1F, 1F, 1F};
 
 	// Server-side unpowered simulation.
 	private final DroneState sim = new DroneState();
@@ -121,6 +137,12 @@ public class DroneEntity extends Entity {
 		builder.define(DATA_MOTOR, 0F);
 		builder.define(DATA_ARMED, false);
 		builder.define(DATA_PILOTED, false);
+		builder.define(DATA_VTX, -1);
+		builder.define(DATA_CAMERA_ANGLE, 30F);
+		builder.define(DATA_FOV, 110F);
+		builder.define(DATA_PILOT_NAME, "");
+		builder.define(DATA_VOLTAGE, 0F);
+		builder.define(DATA_JAM, 0F);
 	}
 
 	//? if <26.1 {
@@ -269,10 +291,101 @@ public class DroneEntity extends Entity {
 		lightWanted = false;
 		clearLight();
 		getEntityData().set(DATA_PILOTED, pilot != null);
+		getEntityData().set(DATA_VTX, -1);
+		getEntityData().set(DATA_JAM, 0F);
+		getEntityData().set(DATA_VOLTAGE, 0F);
 		if (pilot == null) {
 			getEntityData().set(DATA_ARMED, false);
+			getEntityData().set(DATA_PILOT_NAME, "");
 			simInitialized = false;
 		}
+	}
+
+	/** The name people watching the video see. */
+	public void setPilotName(String name) {
+		getEntityData().set(DATA_PILOT_NAME, name);
+	}
+
+	public String pilotName() {
+		return getEntityData().get(DATA_PILOT_NAME);
+	}
+
+	// ------------------------------------------------------------------ video and jamming
+
+	/** The pilot's video transmitter: channel 0..7 (R1..R8, -1 = off), camera uptilt and horizontal FOV. */
+	public void setVideo(int channel, float cameraAngle, float fov) {
+		getEntityData().set(DATA_VTX, channel >= 0 && channel < VIDEO_CHANNELS ? channel : -1);
+		getEntityData().set(DATA_CAMERA_ANGLE, Float.isFinite(cameraAngle) ? Math.max(-10, Math.min(80, cameraAngle)) : 30F);
+		getEntityData().set(DATA_FOV, Float.isFinite(fov) ? Math.max(60, Math.min(170, fov)) : 110F);
+	}
+
+	/** Video channel 0..7 this drone transmits on, or -1. */
+	public int videoChannel() {
+		return getEntityData().get(DATA_VTX);
+	}
+
+	public float cameraAngle() {
+		return getEntityData().get(DATA_CAMERA_ANGLE);
+	}
+
+	public float cameraFov() {
+		return getEntityData().get(DATA_FOV);
+	}
+
+	/** The pack voltage the pilot reported (0 = unknown). */
+	public float voltage() {
+		return getEntityData().get(DATA_VOLTAGE);
+	}
+
+	/** How badly jammers around the drone drown its links, 0..1 (1 = lost). Set by the server each tick. */
+	public float jam() {
+		return getEntityData().get(DATA_JAM);
+	}
+
+	public void setJam(float jam) {
+		float old = jam();
+		if (Math.abs(jam - old) > 0.01F || (jam == 0) != (old == 0) || (jam >= 1) != (old >= 1)) {
+			getEntityData().set(DATA_JAM, jam);
+		}
+	}
+
+	/** "R3" for channel 2. */
+	public static String channelName(int channel) {
+		return channel >= 0 && channel < VIDEO_CHANNELS ? "R" + (channel + 1) : "-";
+	}
+
+	// ------------------------------------------------------------------ wear
+
+	/** Battery charge, 0..1. */
+	public float batteryCharge() {
+		return batteryCharge;
+	}
+
+	/** Health of the four props (0..1), front left, front right, rear left, rear right. A copy. */
+	public float[] propHealth() {
+		return propHealth.clone();
+	}
+
+	/** Sets the wear (server side): charge 0..1, prop health 0..1 each, and the voltage people watching see. */
+	public void setWear(float charge, float[] props, float voltage) {
+		batteryCharge = clamp01(charge, batteryCharge);
+		for (int i = 0; i < 4 && i < props.length; i++) {
+			propHealth[i] = clamp01(props[i], propHealth[i]);
+		}
+		if (Float.isFinite(voltage)) {
+			getEntityData().set(DATA_VOLTAGE, Math.max(0, voltage));
+		}
+	}
+
+	private static float clamp01(float v, float fallback) {
+		return Float.isFinite(v) ? Math.max(0, Math.min(1, v)) : fallback;
+	}
+
+	private boolean propsDamaged() {
+		for (float h : propHealth) {
+			if (h < 1) return true;
+		}
+		return false;
 	}
 
 	public boolean isPiloted() {
@@ -393,6 +506,12 @@ public class DroneEntity extends Entity {
 	/*public InteractionResult interact(Player player, InteractionHand hand) {
 	*///?}
 		ItemStack held = player.getItemInHand(hand);
+		if (held.is(ModItems.LIPO_BATTERY) || held.is(ModItems.SPARE_PROPS)) {
+			if (!level().isClientSide()) {
+				serviceWith(player, held);
+			}
+			return InteractionResult.SUCCESS;
+		}
 		if (held.is(ModItems.RADIO)) {
 			if (!level().isClientSide()) {
 				if (!canBeFlownBy(player)) {
@@ -418,6 +537,37 @@ public class DroneEntity extends Entity {
 		return InteractionResult.PASS;
 	}
 
+	/** Swaps the pack for a LiPo Battery, or fits Spare Props. Not while someone flies it. */
+	private void serviceWith(Player player, ItemStack held) {
+		if (isPiloted()) {
+			Blockflight.overlay(player, Component.translatable("message.blockflight.drone_busy"));
+			return;
+		}
+		if (held.is(ModItems.SPARE_PROPS)) {
+			if (!propsDamaged()) {
+				Blockflight.overlay(player, Component.translatable("message.blockflight.props_fine"));
+				return;
+			}
+			java.util.Arrays.fill(propHealth, 1F);
+			held.consume(1, player);
+			Blockflight.overlay(player, Component.translatable("message.blockflight.props_replaced"));
+			level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.NEUTRAL, 0.7F, 1.6F);
+			return;
+		}
+		// Battery swap: the drone gets the held pack, the player gets the drone's pack back.
+		float incoming = held.getOrDefault(ModComponents.BATTERY_CHARGE, 1F);
+		float outgoing = batteryCharge;
+		batteryCharge = incoming;
+		if (outgoing >= 1F) {
+			held.remove(ModComponents.BATTERY_CHARGE);
+		} else {
+			held.set(ModComponents.BATTERY_CHARGE, outgoing);
+		}
+		Blockflight.overlay(player, Component.translatable("message.blockflight.battery_swapped",
+			Math.round(incoming * 100), Math.round(outgoing * 100)));
+		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.NEUTRAL, 0.6F, 1.5F);
+	}
+
 	/** Extra mass (grams) this drone carries on top of the profile it is flown with. */
 	public double payloadGrams() {
 		return 0;
@@ -435,11 +585,23 @@ public class DroneEntity extends Entity {
 
 	/** This drone as an item stack, carrying whatever the item stores (e.g. a kamikaze's payload). */
 	protected ItemStack droneStack() {
-		return new ItemStack(droneItem());
+		ItemStack stack = new ItemStack(droneItem());
+		if (batteryCharge < 1F) {
+			stack.set(ModComponents.BATTERY_CHARGE, batteryCharge);
+		}
+		if (propsDamaged()) {
+			stack.set(ModComponents.PROP_HEALTH, List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]));
+		}
+		return stack;
 	}
 
-	/** Takes on what the item it was placed from stores (e.g. a kamikaze's payload). */
+	/** Takes on what the item it was placed from stores (its battery and props; a kamikaze's payload). */
 	public void copyFromStack(ItemStack stack) {
+		batteryCharge = clamp01(stack.getOrDefault(ModComponents.BATTERY_CHARGE, 1F), 1F);
+		List<Float> props = stack.getOrDefault(ModComponents.PROP_HEALTH, List.of());
+		for (int i = 0; i < 4; i++) {
+			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
+		}
 	}
 
 	private void pickUp(Player player) {
@@ -538,12 +700,20 @@ public class DroneEntity extends Entity {
 		output.storeNullable("owner", UUIDUtil.CODEC, owner);
 		Quaternionfc q = getEntityData().get(DATA_ROTATION);
 		output.store("rotation", ExtraCodecs.QUATERNIONF, new Quaternionf(q));
+		output.putFloat("battery", batteryCharge);
+		output.store("props", Codec.FLOAT.listOf(), List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]));
 	}
 
 	@Override
 	protected void readAdditionalSaveData(ValueInput input) {
 		owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
 		input.read("rotation", ExtraCodecs.QUATERNIONF).ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
+		// Drones saved before 0.4.0 have a full pack and new props.
+		batteryCharge = clamp01(input.getFloatOr("battery", 1F), 1F);
+		List<Float> props = input.read("props", Codec.FLOAT.listOf()).orElse(List.of());
+		for (int i = 0; i < 4; i++) {
+			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
+		}
 	}
 
 	/** All drones (of every kind) in a level owned by the player. */

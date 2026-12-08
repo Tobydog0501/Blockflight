@@ -8,18 +8,24 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Analog video link model. The range is capped by what the client has loaded around the pilot (render distance)
  * and by the server's limit; signal fades out over the last 25% of range, and solid blocks between the pilot and
- * the drone eat into it.
+ * the drone eat into it. Jammers cut both links regardless of the pilot's signal-loss setting; other drones on the
+ * same video channel only add static to the picture.
  */
 public final class SignalModel {
 	private double signal = 1;
 	private double distance;
 	private int range = 160;
+	private boolean jammed;
+	private double interference;
 
 	/**
 	 * @param lossAmount 0..1: how strongly distance and terrain weaken the link (0 = perfect signal everywhere)
 	 * @param failsafeAtEdge whether the link drops completely past the range limit
+	 * @param jam 0..1 from jammers (1 = no link at all)
+	 * @param interference 0..1 static from other video transmitters on the same channel
 	 */
-	public void update(Level level, Vec3 pilotEye, Vec3 drone, int serverRange, boolean obstruction, double lossAmount, boolean failsafeAtEdge) {
+	public void update(Level level, Vec3 pilotEye, Vec3 drone, int serverRange, boolean obstruction, double lossAmount, boolean failsafeAtEdge,
+		double jam, double interference) {
 		range = rangeFor(serverRange);
 
 		double dx = drone.x - pilotEye.x;
@@ -30,7 +36,9 @@ public final class SignalModel {
 			loss += obstructionLoss(level, pilotEye, drone);
 		}
 		double target = Math.max(0, Math.min(1, 1 - Math.max(0, Math.min(1, lossAmount)) * loss));
-		boolean cut = failsafeAtEdge && distance >= range;
+		target = Math.min(target, 1 - Math.max(0, Math.min(1, jam)));
+		jammed = jam >= 0.999;
+		boolean cut = (failsafeAtEdge && distance >= range) || jammed;
 		if (cut) {
 			target = 0;
 		}
@@ -39,6 +47,7 @@ public final class SignalModel {
 		if (cut) {
 			signal = 0;
 		}
+		this.interference += (Math.max(0, Math.min(1, interference)) - this.interference) * 0.3;
 	}
 
 	/** Usable range in blocks: what the client has loaded around the pilot, capped by the server. */
@@ -71,6 +80,18 @@ public final class SignalModel {
 
 	public void reset() {
 		signal = 1;
+		interference = 0;
+		jammed = false;
+	}
+
+	/** Jammers have cut the link completely. */
+	public boolean jammed() {
+		return jammed;
+	}
+
+	/** How much snow the picture shows, 0..1: a weak link, plus video from others on the same channel. */
+	public double staticLevel() {
+		return Math.max(0, Math.min(1, 1 - signal + interference));
 	}
 
 	public double signal() {

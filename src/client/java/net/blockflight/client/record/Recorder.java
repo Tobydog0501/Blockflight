@@ -234,7 +234,7 @@ public final class Recorder {
 		state = State.RECORDING;
 		String info = formatLabel + " " + grabber.width() + "x" + grabber.height() + " " + fps + "fps";
 		Blockflight.LOGGER.info("FPV recorder: recording {} ({} frames) to {}", info, grabber.format().ffmpegName, encoder.file);
-		if (!FpvSession.get().active()) {
+		if (!FpvSession.lookingThroughGoggles()) {
 			// In the goggles the OSD shows REC instead (an action-bar line would end up in OSD recordings).
 			//? if >=26.1 {
 			mc.gui.hud.setOverlayMessage(Component.literal("● REC  " + info).withStyle(ChatFormatting.RED), false);

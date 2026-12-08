@@ -30,6 +30,8 @@ public final class Presets {
 		p.rollRates = new AxisRates(1.0, 0.75, 0.1);
 		p.pitchRates = new AxisRates(1.0, 0.75, 0.1);
 		p.yawRates = new AxisRates(1.0, 0.65, 0.0);
+		p.batteryCapacityMah = 1100;
+		p.batteryMaxCurrentA = 150;
 		return p;
 	}
 
@@ -54,6 +56,10 @@ public final class Presets {
 		p.rollRates = new AxisRates(0.9, 0.6, 0.2);
 		p.pitchRates = new AxisRates(0.9, 0.6, 0.2);
 		p.yawRates = new AxisRates(0.9, 0.5, 0.1);
+		p.batteryCells = 4;
+		p.batteryCapacityMah = 850;
+		p.batteryMaxCurrentA = 50;
+		p.batteryResistanceMilliohm = 40;
 		return p;
 	}
 
@@ -79,6 +85,10 @@ public final class Presets {
 		p.rollRates = new AxisRates(1.0, 0.65, 0.1);
 		p.pitchRates = new AxisRates(1.0, 0.65, 0.1);
 		p.yawRates = new AxisRates(1.0, 0.6, 0.0);
+		p.batteryCells = 1;
+		p.batteryCapacityMah = 300;
+		p.batteryMaxCurrentA = 16;
+		p.batteryResistanceMilliohm = 35;
 		return p;
 	}
 
@@ -100,6 +110,32 @@ public final class Presets {
 		p.rollRates = new AxisRates(150, 500, 0.5);
 		p.pitchRates = new AxisRates(150, 500, 0.5);
 		p.yawRates = new AxisRates(150, 400, 0.4);
+		p.batteryCapacityMah = 3000;
+		p.batteryMaxCurrentA = 90;
+		p.batteryResistanceMilliohm = 40;
 		return p;
+	}
+
+	/**
+	 * Brings a profile saved by an older version up to date. Returns true if it changed (so it should be saved).
+	 * Profiles from before 0.4.0 get the battery of the preset with the same name, or one that suits their weight.
+	 */
+	public static boolean upgrade(DroneProfile p) {
+		if (p.version >= DroneProfile.CURRENT_VERSION) {
+			return false;
+		}
+		if (p.version < 2) {
+			DroneProfile preset = all().stream().filter(x -> x.name.equals(p.name)).findFirst().orElse(null);
+			if (preset != null) {
+				p.batteryCells = preset.batteryCells;
+				p.batteryCapacityMah = preset.batteryCapacityMah;
+				p.batteryMaxCurrentA = preset.batteryMaxCurrentA;
+				p.batteryResistanceMilliohm = preset.batteryResistanceMilliohm;
+			} else {
+				Battery.fitTo(p);
+			}
+		}
+		p.version = DroneProfile.CURRENT_VERSION;
+		return true;
 	}
 }

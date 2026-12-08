@@ -73,6 +73,8 @@ public final class OsdConfig {
 	/** Analog video static strength, 0 = never. */
 	public double staticStrength = 1.0;
 	public boolean metric = true;
+	/** Battery element: average cell voltage ("3.85V") instead of the whole pack ("23.1V"). */
+	public boolean perCellVoltage = false;
 	public Map<OsdElement, Placement> elements = defaultElements();
 
 	public static Map<OsdElement, Placement> defaultElements() {

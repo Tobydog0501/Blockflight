@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "powered=false": {
+      "model": "blockflight:block/drone_jammer"
+    },
+    "powered=true": {
+      "model": "blockflight:block/drone_jammer_on"
+    }
+  }
+}

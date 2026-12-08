@@ -2,6 +2,7 @@ package net.blockflight.client.session;
 
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.ProfileStore;
+import net.blockflight.entity.DroneEntity;
 import net.blockflight.physics.DroneProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -78,6 +79,20 @@ public final class FpvCamera {
 		return true;
 	}
 
+	/** The FPV view from someone else's drone, as their goggles show it (video channels). */
+	public void computeWatched(DroneEntity d, float partialTicks) {
+		Vec3 p = d.getPosition(partialTicks);
+		Quaternionf q = d.rotO.slerp(d.rot, partialTicks, new Quaternionf());
+		Quaterniond droneRot = new Quaterniond(q.x, q.y, q.z, q.w);
+		Quaterniond cam = new Quaterniond(droneRot).rotateX(Math.toRadians(d.cameraAngle()));
+		Vector3d mount = droneRot.transform(new Vector3d(MOUNT));
+		position = new Vec3(p.x + mount.x, p.y + DroneEntity.CENTER_OFFSET + mount.y, p.z + mount.z);
+		rotation.set((float) cam.x, (float) cam.y, (float) cam.z, (float) cam.w);
+		fullRotation = true;
+		detached = false;
+		chaseYaw = Float.NaN;
+	}
+
 	private void lookAt(Vec3 from, Vec3 to) {
 		Vec3 d = to.subtract(from);
 		double horiz = Math.sqrt(d.x * d.x + d.z * d.z);
@@ -87,9 +102,14 @@ public final class FpvCamera {
 
 	/** Vertical FOV (degrees) for the FPV view, from the profile's horizontal FOV and the window aspect ratio. */
 	public static float fpvVerticalFov() {
+		return verticalFov(ProfileStore.active().fov);
+	}
+
+	/** Vertical FOV (degrees) for a horizontal FOV, at the window's aspect ratio. */
+	public static float verticalFov(double horizontalFov) {
 		Minecraft mc = Minecraft.getInstance();
 		double aspect = (double) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
-		double h = Math.toRadians(Mth.clamp(ProfileStore.active().fov, 60, 170));
+		double h = Math.toRadians(Mth.clamp(horizontalFov, 60, 170));
 		return (float) Math.toDegrees(2 * Math.atan(Math.tan(h / 2) / aspect));
 	}
 }

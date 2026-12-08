@@ -26,26 +26,36 @@ public class FpvMenuScreen extends FpvBaseScreen {
 		super(Component.translatable("screen.blockflight.menu"), parent);
 	}
 
+	/** Width of one menu column; the menu is two of them. */
+	private static final int COLUMN = 130;
+	/** Row spacing: seven rows fit above Done at a 240-pixel-high GUI. */
+	private static final int ROW = 22;
+
 	@Override
 	protected void init() {
-		int bw = 200;
+		int bw = COLUMN * 2 + 4;
 		int x = width / 2 - bw / 2;
-		int y = 56;
+		int y = 50;
 		addRenderableWidget(CycleButton.<ClientConfig.DroneType>builder(t -> Component.literal(t.displayName), ClientConfig.get().droneType)
 			.withValues(java.util.List.of(ClientConfig.DroneType.values()))
 			.create(x, y, bw, 20, Component.literal("Drone type"), (btn, t) -> {
 				ClientConfig.get().droneType = t;
 				ClientConfig.save();
 			}));
-		addRenderableWidget(Button.builder(Component.literal("Controller Calibration"), b -> Gfx.setScreen(new CalibrationScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Switch Bindings"), b -> Gfx.setScreen(new BindingsScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Drone Profiles"), b -> Gfx.setScreen(new ProfilesScreen(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Physics"), b -> Gfx.setScreen(SettingsScreens.physics(this))).bounds(x, y += 24, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Rates & Throttle"), b -> Gfx.setScreen(new RatesScreen(this))).bounds(x + bw / 2 + 2, y, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Camera"), b -> Gfx.setScreen(SettingsScreens.camera(this))).bounds(x, y += 24, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("OSD"), b -> Gfx.setScreen(new OsdSettingsScreen(this))).bounds(x + bw / 2 + 2, y, bw / 2 - 2, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Recording (DVR)"), b -> Gfx.setScreen(SettingsScreens.recording(this))).bounds(x, y += 24, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(x, height - 28, bw, 20).build());
+		row(x, y += ROW, "Calibration", () -> new CalibrationScreen(this), "Switch Bindings", () -> new BindingsScreen(this));
+		row(x, y += ROW, "Drone Profiles", () -> new ProfilesScreen(this), "Physics", () -> SettingsScreens.physics(this));
+		row(x, y += ROW, "Rates & Throttle", () -> new RatesScreen(this), "Battery & Props", () -> SettingsScreens.battery(this));
+		row(x, y += ROW, "Camera", () -> SettingsScreens.camera(this), "OSD", () -> new OsdSettingsScreen(this));
+		row(x, y += ROW, "Video & Failsafe", () -> SettingsScreens.video(this), "Wind & Weather", () -> SettingsScreens.wind(this));
+		row(x, y += ROW, "Recording (DVR)", () -> SettingsScreens.recording(this), "Server Rules", () -> new ServerRulesScreen(this));
+		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(width / 2 - 100, height - 28, 200, 20).build());
+	}
+
+	private void row(int x, int y, String left, java.util.function.Supplier<Screen> leftScreen, String right,
+		java.util.function.Supplier<Screen> rightScreen) {
+		addRenderableWidget(Button.builder(Component.literal(left), b -> Gfx.setScreen(leftScreen.get())).bounds(x, y, COLUMN, 20).build());
+		addRenderableWidget(Button.builder(Component.literal(right), b -> Gfx.setScreen(rightScreen.get()))
+			.bounds(x + COLUMN + 4, y, COLUMN, 20).build());
 	}
 
 	@Override
@@ -81,8 +91,9 @@ public class FpvMenuScreen extends FpvBaseScreen {
 			float[] axes = js.axes();
 			StickMode m = cp.mode();
 			int cy = 122;
-			OsdRenderer.drawStick(g, width / 2 - 135, cy, v(cp, m.leftHorizontal, axes), v(cp, m.leftVertical, axes));
-			OsdRenderer.drawStick(g, width / 2 + 135, cy, v(cp, m.rightHorizontal, axes), v(cp, m.rightVertical, axes));
+			int dx = COLUMN + 32;
+			OsdRenderer.drawStick(g, width / 2 - dx, cy, v(cp, m.leftHorizontal, axes), v(cp, m.leftVertical, axes));
+			OsdRenderer.drawStick(g, width / 2 + dx, cy, v(cp, m.rightHorizontal, axes), v(cp, m.rightVertical, axes));
 		}
 	}
 

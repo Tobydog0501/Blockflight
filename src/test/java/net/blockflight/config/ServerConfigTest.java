@@ -3,6 +3,7 @@ package net.blockflight.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
 import org.junit.jupiter.api.Test;
@@ -80,5 +81,42 @@ class ServerConfigTest {
 		assertEquals(8, ServerConfig.parse("{\"droneLightLevel\": 8}").droneLightLevel);
 		assertEquals(15, ServerConfig.parse("{\"droneLightLevel\": 99}").droneLightLevel);
 		assertEquals(0, ServerConfig.parse("{\"droneLightLevel\": -3}").droneLightLevel);
+	}
+
+	@Test
+	void zeroFourRulesDefaultOnForOldFiles() {
+		// Files from before 0.4.0 have none of the new rules: wear, rescue and watching are on, jammers at defaults.
+		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 5}");
+		assertTrue(cfg.persistentWear);
+		assertTrue(cfg.allowGpsRescue);
+		assertTrue(cfg.allowSpectating);
+		assertEquals(48, cfg.jammerRadius);
+		assertEquals(64, cfg.handheldJammerRange);
+		assertEquals(20F, cfg.handheldJammerAngle);
+		assertEquals(6, cfg.configVersion);
+	}
+
+	@Test
+	void jammerRulesAreClamped() {
+		ServerConfig cfg = ServerConfig.parse("{\"jammerRadius\": 9999, \"handheldJammerRange\": -5, \"handheldJammerAngle\": 400,"
+			+ " \"maxRangeBlocks\": -1}");
+		assertEquals(ServerConfig.MAX_JAMMER_RANGE, cfg.jammerRadius);
+		assertEquals(0, cfg.handheldJammerRange);
+		assertEquals(90F, cfg.handheldJammerAngle);
+		assertEquals(0, cfg.maxRangeBlocks);
+		assertEquals(1F, ServerConfig.parse("{\"handheldJammerAngle\": 0}").handheldJammerAngle);
+	}
+
+	@Test
+	void rulesRoundTripThroughJson() {
+		// The Server Rules screen sends toJson() back; reading it must give the same rules.
+		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 6, \"persistentWear\": false, \"jammerRadius\": 12,"
+			+ " \"quickDeploy\": \"ALWAYS\", \"kamikazeMaxExplosionPower\": 7}");
+		ServerConfig back = ServerConfig.parse(cfg.toJson());
+		assertEquals(cfg.toJson(), back.toJson());
+		assertFalse(back.persistentWear);
+		assertEquals(12, back.jammerRadius);
+		assertEquals(ServerConfig.QuickDeploy.ALWAYS, back.quickDeploy);
+		assertEquals(7F, back.kamikazeMaxExplosionPower);
 	}
 }

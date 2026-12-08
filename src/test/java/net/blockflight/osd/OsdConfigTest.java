@@ -74,4 +74,19 @@ class OsdConfigTest {
 		assertEquals(OsdConfig.ColorPreset.GREEN, OsdConfig.ColorPreset.of(0x50FF50));
 		assertEquals(OsdConfig.ColorPreset.CUSTOM, OsdConfig.ColorPreset.of(0x123456));
 	}
+
+	@Test
+	void zeroFourElementsDefaults() {
+		// An OSD layout from before 0.4.0 gets the new elements at their defaults.
+		OsdConfig c = new OsdConfig();
+		c.elements = new HashMap<>();
+		c.elements.put(OsdElement.TIMER, new Placement(true, 0.5, 0.5));
+		c.sanitize();
+		assertTrue(c.placement(OsdElement.BATTERY).enabled);
+		assertTrue(c.placement(OsdElement.MAH_DRAWN).enabled);
+		assertFalse(c.placement(OsdElement.CURRENT).enabled);
+		assertFalse(c.placement(OsdElement.WIND).enabled);
+		assertFalse(c.placement(OsdElement.VIDEO_CHANNEL).enabled);
+		assertFalse(c.perCellVoltage);
+	}
 }

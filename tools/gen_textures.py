@@ -170,4 +170,121 @@ for y in range(128):
         row.append(c if c != T else hexc("1d2430"))
     icon.append(row)
 write_png(os.path.join(ROOT, "icon.png"), icon)
+
+# ---------------------------------------------------------------- 0.4.0 items (16x16)
+LIPO = [
+    "................",
+    "................",
+    "...........rk...",
+    "..........rk....",
+    "..YYYYYYYYYYY...",
+    "..YBBBBBBBBBYk..",
+    "..YBWWWBBBBBYk..",
+    "..YBBBBBBBBBYk..",
+    "..YBBGGGGGBBYk..",
+    "..YBBBBBBBBBYk..",
+    "..YBBBBBBBBBYk..",
+    "..YYYYYYYYYYYk..",
+    "...kkkkkkkkkkk..",
+    "................",
+    "................",
+    "................",
+]
+LIPO_PAL = {".": T, "Y": hexc("2a2a2a"), "B": hexc("3a64c8"), "W": hexc("e8e8e8"), "G": hexc("ffd24a"),
+            "r": hexc("e8463a"), "k": hexc("141414")}
+
+PROPS = [
+    "................",
+    ".........rr.....",
+    "........rrrr....",
+    "........rrr.....",
+    ".......rrr......",
+    "..rrr.rrr.......",
+    ".rrrrrMMrr......",
+    "..rrrrMMrrrr....",
+    "......rrr.rrrr..",
+    ".....rrr....rr..",
+    "....rrr.........",
+    "...rrrr.........",
+    "...rrr..........",
+    "....r...........",
+    "................",
+    "................",
+]
+PROPS_PAL = {".": T, "r": hexc("ff8c1a"), "M": hexc("bdbdbd")}
+
+HANDHELD = [
+    "................",
+    ".A..A..A........",
+    ".A..A..A........",
+    ".AAAAAAA........",
+    "..BBBBBBBBBBB...",
+    "..BCCCCCCCCBB...",
+    "..BCRRRRRRCBBB..",
+    "..BCCCCCCCCBBB..",
+    "..BBBBBBBBBBB...",
+    "........BBB.....",
+    "........BkB.....",
+    ".......BBkB.....",
+    ".......BBBB.....",
+    ".......BBB......",
+    "................",
+    "................",
+]
+HANDHELD_PAL = {".": T, "A": hexc("9a9a9a"), "B": hexc("4a5a3a"), "C": hexc("2a2a2a"), "R": hexc("ff3a3a"),
+                "k": hexc("1a1a1a")}
+
+for name, art, pal in (("lipo_battery", LIPO, LIPO_PAL), ("spare_props", PROPS, PROPS_PAL),
+                       ("handheld_jammer", HANDHELD, HANDHELD_PAL)):
+    write_png(os.path.join(ROOT, "textures", "item", name + ".png"), from_art(art, pal))
+
+# ---------------------------------------------------------------- drone jammer block (16x16 faces)
+def jammer_side(on):
+    lamp = hexc("ff4040") if on else hexc("5a1a1a")
+    px = []
+    for y in range(16):
+        row = []
+        for x in range(16):
+            edge = x in (0, 15) or y in (0, 15)
+            c = hexc("6e6e6e") if edge else hexc("8a8a8a")
+            if not edge and (x + y * 3) % 7 == 0:
+                c = hexc("7e7e7e")  # brushed metal speckle
+            if 3 <= y <= 10 and 3 <= x <= 12 and (x % 2 == 1):
+                c = hexc("3a3a3a")  # vent slots
+            if 12 <= y <= 13 and 6 <= x <= 9:
+                c = lamp
+            row.append(c)
+        px.append(row)
+    return px
+
+
+def jammer_top(on):
+    glow = hexc("ff6a3a") if on else hexc("4a4a4a")
+    px = []
+    for y in range(16):
+        row = []
+        for x in range(16):
+            edge = x in (0, 15) or y in (0, 15)
+            c = hexc("6e6e6e") if edge else hexc("8a8a8a")
+            if x in (3, 12) and 3 <= y <= 12 or y in (3, 12) and 3 <= x <= 12:
+                c = hexc("b87333")  # copper ring
+            if 6 <= x <= 9 and 6 <= y <= 9:
+                c = hexc("2a2a2a")  # antenna base
+            if 7 <= x <= 8 and 7 <= y <= 8:
+                c = glow
+            row.append(c)
+        px.append(row)
+    return px
+
+
+def jammer_bottom():
+    return [[hexc("6e6e6e") if x in (0, 15) or y in (0, 15) else hexc("5e5e5e") for x in range(16)] for y in range(16)]
+
+
+write_png(os.path.join(ROOT, "textures", "block", "drone_jammer_side.png"), jammer_side(False))
+write_png(os.path.join(ROOT, "textures", "block", "drone_jammer_side_on.png"), jammer_side(True))
+write_png(os.path.join(ROOT, "textures", "block", "drone_jammer_top.png"), jammer_top(False))
+write_png(os.path.join(ROOT, "textures", "block", "drone_jammer_top_on.png"), jammer_top(True))
+write_png(os.path.join(ROOT, "textures", "block", "drone_jammer_bottom.png"), jammer_bottom())
+
 print("textures written")

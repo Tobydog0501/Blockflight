@@ -25,7 +25,9 @@ import net.blockflight.client.render.Gfx;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.client.screen.BlastPowerScreen;
 import net.blockflight.client.screen.FpvMenuScreen;
+import net.blockflight.client.screen.ServerRulesScreen;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.item.CreativeKamikazeDroneItem;
 import net.blockflight.network.ModPayloads;
@@ -72,7 +74,7 @@ public class BlockflightClient implements ClientModInitializer {
 		HudElementRegistry.addLast(Blockflight.id("osd"), new OsdRenderer());
 		for (Identifier id : HIDDEN_IN_FPV) {
 			HudElementRegistry.replaceElement(id, original -> (HudElement) (graphics, delta) -> {
-				if (!FpvSession.get().active()) {
+				if (!FpvSession.lookingThroughGoggles()) {
 					//? if >=26.1 {
 					original.extractRenderState(graphics, delta);
 					//?} else {
@@ -85,13 +87,20 @@ public class BlockflightClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(ModPayloads.SessionStartS2C.TYPE, (p, ctx) -> FpvSession.get().onSessionStart(p));
 		ClientPlayNetworking.registerGlobalReceiver(ModPayloads.SessionEndS2C.TYPE, (p, ctx) -> FpvSession.get().onSessionEnd(p));
 		ClientPlayNetworking.registerGlobalReceiver(ModPayloads.ServerRulesS2C.TYPE, (p, ctx) -> FpvSession.get().onServerRules(p));
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> FpvSession.get().onDisconnect());
+		ClientPlayNetworking.registerGlobalReceiver(ModPayloads.ServerRules2S2C.TYPE, (p, ctx) -> FpvSession.get().onServerRules2(p));
+		ClientPlayNetworking.registerGlobalReceiver(ModPayloads.DroneWearS2C.TYPE, (p, ctx) -> FpvSession.get().onWearStart(p));
+		ClientPlayNetworking.registerGlobalReceiver(ModPayloads.RulesS2C.TYPE, (p, ctx) -> ServerRulesScreen.onRules(p));
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			VideoReceiver.get().stop();
+			FpvSession.get().onDisconnect();
+		});
 
 		Recorder.init();
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> Recorder.get().shutdown());
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			FpvSession.get().tick();
+			VideoReceiver.get().tick();
 			Recorder.get().tick(client);
 			DroneSounds.tick();
 			while (Bindings.openMenu.consumeClick()) {

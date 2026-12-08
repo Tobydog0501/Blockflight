@@ -21,7 +21,15 @@ public enum OsdElement {
 	STICKS("Stick overlay", 0.50, 0.74, Align.CENTER, false),
 	RECORDING("DVR (REC)", 0.98, 0.13, Align.RIGHT, true),
 	/** Kamikaze drones only: payload safe / armed. */
-	PAYLOAD("Payload", 0.02, 0.13, Align.LEFT, true);
+	PAYLOAD("Payload", 0.02, 0.13, Align.LEFT, true),
+	/** Pack voltage (or average cell voltage, see OsdConfig.perCellVoltage). */
+	BATTERY("Battery voltage", 0.02, 0.79, Align.LEFT, true),
+	MAH_DRAWN("mAh drawn", 0.98, 0.84, Align.RIGHT, true),
+	CURRENT("Current (A)", 0.98, 0.79, Align.RIGHT, false),
+	/** Wind speed, with an arrow showing where it blows relative to the camera. */
+	WIND("Wind", 0.50, 0.89, Align.CENTER, false),
+	/** Video channel (R1..R8). */
+	VIDEO_CHANNEL("Video channel", 0.98, 0.18, Align.RIGHT, false);
 
 	public enum Align { LEFT, CENTER, RIGHT }
 

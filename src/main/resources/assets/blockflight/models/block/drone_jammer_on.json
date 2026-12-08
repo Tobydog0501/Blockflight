@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "blockflight:block/drone_jammer_top_on",
+    "bottom": "blockflight:block/drone_jammer_bottom",
+    "side": "blockflight:block/drone_jammer_side_on"
+  }
+}

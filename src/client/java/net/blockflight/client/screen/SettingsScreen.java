@@ -67,6 +67,8 @@ public class SettingsScreen extends FpvBaseScreen {
 		switch (s) {
 			case Setting.Header h -> {
 			}
+			case Setting.Info i -> {
+			}
 			case Setting.Number n -> {
 				var slider = addRenderableWidget(new NumberSlider(x, y, listWidth, 20, n));
 				if (!n.tooltip().isEmpty()) slider.setTooltip(Tooltip.create(Component.literal(n.tooltip())));
@@ -113,6 +115,10 @@ public class SettingsScreen extends FpvBaseScreen {
 		for (Setting s : settings) {
 			if (s instanceof Setting.Header h && y >= TOP - 2 && y + 20 <= bottom()) {
 				Gfx.centered(g, font, h.label(), listX + listWidth / 2, y + 8, 0xFFFFD060);
+			}
+			if (s instanceof Setting.Info i && y >= TOP - 2 && y + 20 <= bottom()) {
+				Gfx.text(g, font, i.label(), listX + 4, y + 6, 0xFFB0B0B0, true);
+				Gfx.text(g, font, i.value(), listX + listWidth - 4 - font.width(i.value()), y + 6, 0xFFFFFFFF, true);
 			}
 			y += ROW;
 		}

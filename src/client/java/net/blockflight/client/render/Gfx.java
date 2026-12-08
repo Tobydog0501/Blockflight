@@ -21,6 +21,15 @@ public final class Gfx {
 	private Gfx() {
 	}
 
+	/** The screen that's open, or null. */
+	public static @Nullable Screen screen() {
+		//? if >=26.1 {
+		return Minecraft.getInstance().gui.screen();
+		//?} else {
+		/*return Minecraft.getInstance().screen;
+		*///?}
+	}
+
 	/** Opens a screen (null closes the current one). */
 	public static void setScreen(@Nullable Screen screen) {
 		//? if >=26.1 {

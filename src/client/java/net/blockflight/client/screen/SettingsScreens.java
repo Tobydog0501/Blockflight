@@ -4,7 +4,19 @@ import java.util.ArrayList;
 import java.util.List;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.ProfileStore;
+import net.blockflight.client.binding.Action;
+import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.render.Gfx;
+import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.VideoReceiver;
+import net.blockflight.entity.DroneEntity;
+import net.blockflight.network.ModPayloads;
+import net.blockflight.physics.Battery;
+import net.blockflight.physics.DroneState;
+import net.blockflight.physics.Wind;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import org.joml.Vector3d;
 import net.blockflight.physics.DronePhysics;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.Rates;
@@ -124,15 +136,233 @@ public final class SettingsScreens {
 			v -> v.displayName, false));
 		s.add(new Setting.Toggle("Freecam: ghost through blocks", () -> c.freecamGhost, v -> c.freecamGhost = v,
 			"Freecam passes through terrain instead of colliding (and never crashes)."));
-		s.add(new Setting.Header("Video link"));
-		s.add(new Setting.Number("Signal loss", () -> c.signalLoss * 100, v -> c.signalLoss = v / 100, 0, 100, 5, "%.0f%%",
-			"How much distance and terrain weaken the video link. 0% = perfect signal everywhere (no static, LQ 100)."));
-		s.add(new Setting.Toggle("Terrain blocks signal", () -> c.signalObstruction, v -> c.signalObstruction = v));
-		s.add(new Setting.Choice<>("At range limit", List.of(ClientConfig.RangeEdge.values()), () -> c.rangeEdge, v -> c.rangeEdge = v,
-			v -> v.displayName, false));
 		s.add(new Setting.Header("Pilot"));
 		s.add(new Setting.Toggle("Exit goggles when hurt", () -> c.exitWhenHurt, v -> c.exitWhenHurt = v));
 		return s;
+	}
+
+	// ------------------------------------------------------------------ Battery & Props
+
+	public static Screen battery(Screen parent) {
+		return new SettingsScreen(Component.literal("Battery & Props - " + ProfileStore.active().name), parent,
+			SettingsScreens::batterySettings, ProfileStore::saveActive, 160) {
+			@Override
+			//? if >=26.1 {
+			protected void extractPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+			//?} else {
+			/*protected void extractPanel(GuiGraphics g, int x, int y, int w, int h) {
+			*///?}
+				DroneProfile p = ProfileStore.active();
+				int line = y + 4;
+				Gfx.text(g, font, "Live numbers", x, line, 0xFFFFD060, true);
+				line += 14;
+				if (!p.batteryEnabled) {
+					Gfx.text(g, font, "Battery off: endless flight.", x, line, 0xFFB0B0B0, true);
+					line += 12;
+				} else {
+					double hover = Battery.hoverCurrent(p);
+					line = stat(g, font, x, line, w, "Full pack", String.format("%.1f V", p.batteryCells * Battery.cellVoltage(1.0)));
+					line = stat(g, font, x, line, w, "Hover current", String.format("%.1f A", hover));
+					line = stat(g, font, x, line, w, "Hover time", String.format("%.1f min", Battery.minutesAt(p, hover)));
+					line = stat(g, font, x, line, w, "Full throttle", String.format("%.0f A", Battery.current(p, 1)));
+					FpvSession session = FpvSession.get();
+					if (session.active()) {
+						DroneState st = session.state();
+						line += 4;
+						Gfx.text(g, font, "This flight", x, line, 0xFFFFD060, true);
+						line += 14;
+						line = stat(g, font, x, line, w, "Charge", String.format("%.0f%%", st.batteryCharge * 100));
+						line = stat(g, font, x, line, w, "Voltage", String.format("%.2f V", st.batteryVoltage));
+						line = stat(g, font, x, line, w, "Drawn", String.format("%.0f mAh", st.batteryDrawnMah));
+						double left = session.minutesLeft();
+						line = stat(g, font, x, line, w, "Time left", Double.isNaN(left) ? "-" : String.format("%.1f min", left));
+					}
+				}
+				line += 8;
+				Gfx.wrap(g, font, Component.literal(
+					"The pack sags under load and thrust fades as it drains; the motors cut when it's empty. "
+						+ "Props break in hard hits (above the toughness) and a broken one pulls the quad to that side. "
+						+ "In survival a drone keeps its charge and props between flights: right-click it with a LiPo Battery "
+						+ "or Spare Props. Elsewhere R gives a fresh pack and new props."), x, line, w, 0xFF909090);
+			}
+		};
+	}
+
+	private static List<Setting> batterySettings() {
+		DroneProfile p = ProfileStore.active();
+		List<Setting> s = new ArrayList<>();
+		s.add(new Setting.Header("Battery (LiPo)"));
+		s.add(new Setting.Toggle("Battery", () -> p.batteryEnabled, v -> p.batteryEnabled = v,
+			"Off: the pack never drains or sags (the motors always have full power)."));
+		s.add(new Setting.Number("Cells", () -> p.batteryCells, v -> p.batteryCells = (int) Math.round(v), 1, 8, 1, "%.0fS",
+			"Cells in series. 1S whoops, 4S cinewhoops, 6S for 5 inch and up."));
+		s.add(new Setting.Number("Capacity", () -> p.batteryCapacityMah, v -> p.batteryCapacityMah = v, 100, 6000, 50, "%.0f mAh"));
+		s.add(new Setting.Number("Max current", () -> p.batteryMaxCurrentA, v -> p.batteryMaxCurrentA = v, 2, 300, 1, "%.0f A",
+			"Current at full throttle. More current drains the pack faster."));
+		s.add(new Setting.Number("Internal resistance", () -> p.batteryResistanceMilliohm, v -> p.batteryResistanceMilliohm = v, 0, 200, 1,
+			"%.0f mΩ", "Whole pack. Higher = more voltage sag when you punch out."));
+		s.add(new Setting.Number("Low battery warning", () -> p.lowBatteryPercent, v -> p.lowBatteryPercent = v, 0, 60, 5, "%.0f%%"));
+		s.add(new Setting.Button("Fit a pack to this drone's weight", () -> Battery.fitTo(p)));
+		s.add(new Setting.Header("Props"));
+		s.add(new Setting.Toggle("Prop damage", () -> p.propDamage, v -> p.propDamage = v,
+			"Hard hits break props: less thrust, shaking, and a pull to the broken side."));
+		s.add(new Setting.Number("Prop toughness", () -> p.propToughness, v -> p.propToughness = v, 1, 40, 0.5, "%.1f m/s",
+			"Hits slower than this don't hurt the props."));
+		return s;
+	}
+
+	// ------------------------------------------------------------------ Video & Failsafe
+
+	public static Screen video(Screen parent) {
+		return new SettingsScreen(Component.literal("Video & Failsafe"), parent, SettingsScreens::videoSettings, ClientConfig::save, 170) {
+			@Override
+			//? if >=26.1 {
+			protected void extractPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+			//?} else {
+			/*protected void extractPanel(GuiGraphics g, int x, int y, int w, int h) {
+			*///?}
+				int line = y + 4;
+				Gfx.text(g, font, "Channels in use nearby", x, line, 0xFFFFD060, true);
+				line += 14;
+				Minecraft mc = Minecraft.getInstance();
+				int mine = ClientConfig.get().videoChannel;
+				boolean any = false;
+				for (DroneEntity d : VideoReceiver.transmitting(mc)) {
+					if (FpvSession.get().active() && d == FpvSession.get().drone()) {
+						continue;
+					}
+					any = true;
+					boolean clash = d.videoChannel() == mine;
+					Gfx.text(g, font, DroneEntity.channelName(d.videoChannel()) + "  " + d.pilotName() + (clash ? "  (yours!)" : ""), x, line,
+						clash ? 0xFFFF7070 : 0xFFFFFFFF, true);
+					line += 12;
+					if (line > y + h / 2) break;
+				}
+				if (!any) {
+					Gfx.text(g, font, mc.level == null ? "Join a world to see them." : "None.", x, line, 0xFFB0B0B0, true);
+					line += 12;
+				}
+				ModPayloads.ServerRules2S2C rules = FpvSession.get().rules2();
+				if (mc.level != null && rules != null) {
+					line += 4;
+					if (!rules.allowSpectating()) {
+						Gfx.text(g, font, "Watching is off on this server.", x, line, 0xFFFF7070, true);
+						line += 12;
+					}
+					if (!rules.allowGpsRescue()) {
+						Gfx.text(g, font, "GPS Rescue is off on this server.", x, line, 0xFFFF7070, true);
+						line += 12;
+					}
+				}
+				line += 8;
+				Gfx.wrap(g, font, Component.literal(
+					"Your channel is what your drone transmits on and what your goggles receive. Press "
+						+ Bindings.key(Action.WATCH).getTranslatedKeyMessage().getString() + " with goggles on to watch the pilot on your channel. "
+						+ "Two pilots on one channel spoil each other's picture. "
+						+ "GPS Rescue flies home and lands when the link fails; bind it to a switch to call it in."), x, line, w, 0xFF909090);
+			}
+		};
+	}
+
+	private static List<Setting> videoSettings() {
+		ClientConfig c = ClientConfig.get();
+		List<Setting> s = new ArrayList<>();
+		s.add(new Setting.Header("Video channel"));
+		List<Integer> channels = new ArrayList<>();
+		for (int i = 0; i < DroneEntity.VIDEO_CHANNELS; i++) {
+			channels.add(i);
+		}
+		s.add(new Setting.Choice<>("Channel", channels, () -> c.videoChannel, v -> c.videoChannel = v,
+			v -> DroneEntity.channelName(v) + " (" + DroneEntity.CHANNEL_MHZ[v] + " MHz)", false));
+		s.add(new Setting.Header("Video link"));
+		s.add(new Setting.Number("Signal loss", () -> c.signalLoss * 100, v -> c.signalLoss = v / 100, 0, 100, 5, "%.0f%%",
+			"How much distance and terrain weaken the video link. 0% = perfect signal everywhere (no static, LQ 100). "
+				+ "Jammers work regardless."));
+		s.add(new Setting.Toggle("Terrain blocks signal", () -> c.signalObstruction, v -> c.signalObstruction = v));
+		s.add(new Setting.Choice<>("At range limit", List.of(ClientConfig.RangeEdge.values()), () -> c.rangeEdge, v -> c.rangeEdge = v,
+			v -> v.displayName, false));
+		s.add(new Setting.Header("Failsafe"));
+		s.add(new Setting.Choice<>("On failsafe", List.of(ClientConfig.FailsafeProcedure.values()), () -> c.failsafe, v -> c.failsafe = v,
+			v -> v.displayName, false));
+		s.add(new Setting.Number("Rescue altitude", () -> c.rescueAltitude, v -> c.rescueAltitude = v, 5, 120, 1, "%.0f m",
+			"GPS Rescue flies home at least this high above the launch point (higher over terrain)."));
+		s.add(new Setting.Number("Rescue speed", () -> c.rescueSpeed, v -> c.rescueSpeed = v, 3, 30, 0.5, "%.1f m/s"));
+		s.add(new Setting.Number("Descent speed", () -> c.rescueDescentSpeed, v -> c.rescueDescentSpeed = v, 0.5, 6, 0.1, "%.1f m/s"));
+		return s;
+	}
+
+	// ------------------------------------------------------------------ Wind & Weather
+
+	public static Screen wind(Screen parent) {
+		return new SettingsScreen(Component.literal("Wind & Weather"), parent, SettingsScreens::windSettings, ClientConfig::save, 160) {
+			private final Vector3d wind = new Vector3d();
+
+			@Override
+			//? if >=26.1 {
+			protected void extractPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+			//?} else {
+			/*protected void extractPanel(GuiGraphics g, int x, int y, int w, int h) {
+			*///?}
+				ClientConfig.WindSettings ws = ClientConfig.get().wind;
+				Minecraft mc = Minecraft.getInstance();
+				int line = y + 4;
+				Gfx.text(g, font, "Wind here", x, line, 0xFFFFD060, true);
+				line += 14;
+				if (mc.level == null || mc.player == null) {
+					Gfx.text(g, font, "Join a world to see it.", x, line, 0xFFB0B0B0, true);
+					line += 12;
+				} else if (!ws.enabled || ws.strength <= 0) {
+					Gfx.text(g, font, "Off: calm air.", x, line, 0xFFB0B0B0, true);
+					line += 12;
+				} else {
+					double weather = ws.weather ? Wind.weatherFactor(mc.level.getRainLevel(1F), mc.level.getThunderLevel(1F)) : 1;
+					double px = mc.player.getX();
+					double pz = mc.player.getZ();
+					double t = mc.level.getGameTime();
+					for (int height : new int[] {2, 10, 30}) {
+						Wind.at(t, px, pz, height, weather, ws.strength, ws.gusts, wind);
+						double speed = Math.sqrt(wind.x * wind.x + wind.z * wind.z);
+						line = stat(g, font, x, line, w, height + " m up", String.format("%.1f m/s  %s", speed, compass(wind)));
+					}
+					line = stat(g, font, x, line, w, "Weather", weather > 2 ? "Thunder" : weather > 1.01 ? "Rain" : "Clear");
+				}
+				line += 8;
+				Gfx.wrap(g, font, Component.literal(
+					"Every player on a server feels the same wind. It changes from day to day, gusts, is weaker near the "
+						+ "ground and calm indoors, and picks up in rain and storms. It pushes the quad and shakes it in gusts; "
+						+ "fly into it and you lose speed."), x, line, w, 0xFF909090);
+			}
+		};
+	}
+
+	/** Where the wind blows from, as a compass point. */
+	private static String compass(Vector3d wind) {
+		String[] points = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+		// Minecraft: north is -Z, east is +X. The wind comes from the opposite of where it blows.
+		double from = (Math.toDegrees(Math.atan2(-wind.x, wind.z)) + 360) % 360;
+		return "from " + points[(int) Math.round(from / 45) % 8];
+	}
+
+	private static List<Setting> windSettings() {
+		ClientConfig.WindSettings w = ClientConfig.get().wind;
+		List<Setting> s = new ArrayList<>();
+		s.add(new Setting.Header("Wind"));
+		s.add(new Setting.Toggle("Wind", () -> w.enabled, v -> w.enabled = v));
+		s.add(new Setting.Number("Strength", () -> w.strength * 100, v -> w.strength = v / 100, 0, 200, 5, "%.0f%%",
+			"100% = about 2.5 m/s at 10 m on an average day."));
+		s.add(new Setting.Number("Gusts", () -> w.gusts * 100, v -> w.gusts = v / 100, 0, 100, 5, "%.0f%%"));
+		s.add(new Setting.Toggle("Weather", () -> w.weather, v -> w.weather = v, "Rain and thunderstorms make it windier."));
+		return s;
+	}
+
+	//? if >=26.1 {
+	private static int stat(GuiGraphicsExtractor g, Font font, int x, int y, int w, String k, String v) {
+	//?} else {
+	/*private static int stat(GuiGraphics g, Font font, int x, int y, int w, String k, String v) {
+	*///?}
+		Gfx.text(g, font, k, x, y, 0xFFB0B0B0, true);
+		Gfx.text(g, font, v, x + w - font.width(v), y, 0xFFFFFFFF, true);
+		return y + 12;
 	}
 
 	public static Screen recording(Screen parent) {

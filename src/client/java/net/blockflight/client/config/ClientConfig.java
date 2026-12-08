@@ -40,7 +40,7 @@ public final class ClientConfig {
 
 	private static ClientConfig instance = new ClientConfig();
 
-	public int version = 2;
+	public int version = 3;
 	/** GLFW/SDL GUID of the selected controller ("" = auto-detect). */
 	public String controllerGuid = "";
 	public String activeProfile = "5\" Freestyle";
@@ -52,7 +52,7 @@ public final class ClientConfig {
 	public Vision vision = Vision.NORMAL;
 	/** What happens when the drone reaches the edge of the usable range. */
 	public enum RangeEdge {
-		FAILSAFE("Failsafe (disarm)"), WALL("Stop at edge");
+		FAILSAFE("Failsafe"), WALL("Stop at edge");
 
 		public final String displayName;
 
@@ -68,6 +68,47 @@ public final class ClientConfig {
 	public RangeEdge rangeEdge = RangeEdge.FAILSAFE;
 	/** Leave FPV automatically when the pilot's body takes damage. */
 	public boolean exitWhenHurt = false;
+
+	/** What the quad does when the link fails (range edge with Failsafe, radio unplugged, jammed). */
+	public enum FailsafeProcedure {
+		DROP("Drop (disarm)"), GPS_RESCUE("GPS Rescue (fly home)");
+
+		public final String displayName;
+
+		FailsafeProcedure(String displayName) {
+			this.displayName = displayName;
+		}
+	}
+
+	public FailsafeProcedure failsafe = FailsafeProcedure.GPS_RESCUE;
+	/** GPS Rescue flies home at least this high above the launch point (m), and higher over terrain. */
+	public double rescueAltitude = 30;
+	/** GPS Rescue ground speed (m/s). */
+	public double rescueSpeed = 12;
+	/** GPS Rescue descent speed (m/s). */
+	public double rescueDescentSpeed = 2;
+	/**
+	 * Video channel 0..7 (R1..R8): what your drone transmits on and what your goggles receive when watching others.
+	 * -1 = not chosen yet (a random one is picked on first launch, so players rarely share one).
+	 */
+	public int videoChannel = -1;
+	public WindSettings wind = new WindSettings();
+
+	/** Wind and weather (see net.blockflight.physics.Wind). */
+	public static final class WindSettings {
+		public boolean enabled = true;
+		/** 0..2, 1 = default (about 2.5 m/s at 10 m on an average day). */
+		public double strength = 1.0;
+		/** 0..1 */
+		public double gusts = 0.5;
+		/** Rain and thunder make it windier. */
+		public boolean weather = true;
+
+		void sanitize() {
+			strength = Double.isFinite(strength) ? Math.max(0, Math.min(2, strength)) : 1.0;
+			gusts = Double.isFinite(gusts) ? Math.max(0, Math.min(1, gusts)) : 0.5;
+		}
+	}
 	public Recording recording = new Recording();
 	/** Hold/Toggle for radio bindings, by action name. Only actions changed from their default are listed. */
 	public Map<String, SwitchMode> radioModes = new HashMap<>();
@@ -148,6 +189,12 @@ public final class ClientConfig {
 			if (c.activeProfile == null) c.activeProfile = "5\" Freestyle";
 			if (c.recording == null) c.recording = new Recording();
 			c.recording.sanitize();
+			if (c.failsafe == null) c.failsafe = FailsafeProcedure.GPS_RESCUE;
+			c.rescueAltitude = clamp(c.rescueAltitude, 5, 120, 30);
+			c.rescueSpeed = clamp(c.rescueSpeed, 3, 30, 12);
+			c.rescueDescentSpeed = clamp(c.rescueDescentSpeed, 0.5, 6, 2);
+			if (c.wind == null) c.wind = new WindSettings();
+			c.wind.sanitize();
 			// Unknown mode names come back as null.
 			if (c.radioModes == null) c.radioModes = new HashMap<>();
 			if (c.keyModes == null) c.keyModes = new HashMap<>();
@@ -156,12 +203,19 @@ public final class ClientConfig {
 			instance = c;
 		}
 		OsdStore.load(Json.readTree(path));
-		instance.version = 2;
+		if (instance.videoChannel < 0 || instance.videoChannel > 7) {
+			instance.videoChannel = new java.util.Random().nextInt(8);
+		}
+		instance.version = 3;
 		save();
 	}
 
 	public static void save() {
 		Json.write(path(), instance);
+	}
+
+	private static double clamp(double v, double min, double max, double fallback) {
+		return Double.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
 	}
 
 	/** Reads a boolean from an old client.json, for migrating settings that moved elsewhere. */

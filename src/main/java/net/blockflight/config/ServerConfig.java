@@ -15,7 +15,7 @@ public final class ServerConfig {
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	/** Bumped when a default or a setting changes in a way existing files should pick up (see {@link #migrate}). */
-	static final int CURRENT_VERSION = 5;
+	static final int CURRENT_VERSION = 6;
 	/** The fixed kamikaze blast of 0.3.0/0.3.1 and of 0.3.2/0.3.3. */
 	private static final float LEGACY_DEFAULT_POWER_V1 = 3.0F;
 	private static final float LEGACY_DEFAULT_POWER_V2 = 6.0F;
@@ -27,6 +27,9 @@ public final class ServerConfig {
 	public static final float MAX_EXPLOSION_POWER = 500.0F;
 	/** The brightest drone light (a light block's highest level). */
 	public static final int MAX_LIGHT_LEVEL = 15;
+	/** Largest jammer radius / handheld jammer range (blocks). */
+	public static final int MAX_JAMMER_RANGE = 256;
+	private static final Gson COMPACT = new Gson();
 	private static ServerConfig instance = new ServerConfig();
 
 	/** Format of the file; missing (0) in files written before 0.3.2. */
@@ -65,13 +68,33 @@ public final class ServerConfig {
 	 * invisible light block that moves with the drone. 0 = drone lights are off on this server.
 	 */
 	public int droneLightLevel = MAX_LIGHT_LEVEL;
+	/**
+	 * Survival pilots' drones keep their battery charge and prop damage between flights: a flat pack needs a LiPo
+	 * Battery swapped in, broken props need Spare Props. Off: every flight starts with a full pack and new props.
+	 * Creative pilots always start fresh.
+	 */
+	public boolean persistentWear = true;
+	/** Pilots may use GPS Rescue (the drone flies itself home on failsafe or on a switch). */
+	public boolean allowGpsRescue = true;
+	/** Players with goggles may watch other pilots' video (on the same channel). */
+	public boolean allowSpectating = true;
+	/** Drone Jammer blocks jam drones within this many blocks while powered (full jam inside half of it). 0 = off. */
+	public int jammerRadius = 48;
+	/** Handheld Jammers reach this far (blocks). 0 = off. */
+	public int handheldJammerRange = 64;
+	/** Half-angle (degrees) of the Handheld Jammer's cone. */
+	public float handheldJammerAngle = 20;
 
 	public static ServerConfig get() {
 		return instance;
 	}
 
+	private static Path path() {
+		return FabricLoader.getInstance().getConfigDir().resolve("blockflight-server.json");
+	}
+
 	public static void load() {
-		Path path = FabricLoader.getInstance().getConfigDir().resolve("blockflight-server.json");
+		Path path = path();
 		try {
 			if (Files.exists(path)) {
 				ServerConfig loaded = parse(Files.readString(path));
@@ -85,6 +108,36 @@ public final class ServerConfig {
 		} catch (IOException | RuntimeException e) {
 			Blockflight.LOGGER.warn("Could not read {}, using defaults", path, e);
 		}
+	}
+
+	/** The rules as compact JSON (for the Server Rules screen). */
+	public String toJson() {
+		return COMPACT.toJson(this);
+	}
+
+	/**
+	 * Replaces the rules with these (sanitized, from the Server Rules screen) and writes the file. Returns false if the
+	 * JSON couldn't be read; nothing changes then.
+	 */
+	public static boolean replaceAndSave(String json) {
+		ServerConfig cfg;
+		try {
+			cfg = parse(json);
+		} catch (RuntimeException e) {
+			return false;
+		}
+		if (cfg == null) {
+			return false;
+		}
+		cfg.configVersion = CURRENT_VERSION;
+		instance = cfg;
+		try {
+			Files.createDirectories(path().getParent());
+			Files.writeString(path(), GSON.toJson(instance));
+		} catch (IOException e) {
+			Blockflight.LOGGER.warn("Could not write {}", path(), e);
+		}
+		return true;
 	}
 
 	/** Brings a file written by an older version up to date, keeping values the server owner changed. */
@@ -120,6 +173,10 @@ public final class ServerConfig {
 		cfg.kamikazeMaxExplosionPower = Float.isFinite(cfg.kamikazeMaxExplosionPower)
 			? Math.max(0, Math.min(MAX_EXPLOSION_POWER, cfg.kamikazeMaxExplosionPower)) : MAX_EXPLOSION_POWER;
 		cfg.droneLightLevel = Math.max(0, Math.min(MAX_LIGHT_LEVEL, cfg.droneLightLevel));
+		cfg.maxRangeBlocks = Math.max(0, cfg.maxRangeBlocks);
+		cfg.jammerRadius = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.jammerRadius));
+		cfg.handheldJammerRange = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.handheldJammerRange));
+		cfg.handheldJammerAngle = Float.isFinite(cfg.handheldJammerAngle) ? Math.max(1, Math.min(90, cfg.handheldJammerAngle)) : 20;
 		return cfg;
 	}
 }

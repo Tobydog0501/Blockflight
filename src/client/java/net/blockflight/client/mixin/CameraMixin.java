@@ -5,6 +5,7 @@ import net.blockflight.client.config.ClientConfig;
 //?}
 import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.VideoReceiver;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 //? if <26.1 {
@@ -71,11 +72,15 @@ public abstract class CameraMixin {
 	private void blockflight$alignWithDrone(Level level, Entity cameraEntity, boolean thirdPerson, boolean mirrored, float partialTicks, CallbackInfo ci) {
 	*///?}
 		FpvSession session = FpvSession.get();
-		if (!session.active() || entity != session.drone()) {
-			return;
-		}
+		VideoReceiver watch = VideoReceiver.get();
 		FpvCamera cam = blockflight$camera;
-		if (!cam.compute(session, partialTicks)) {
+		if (session.active() && entity == session.drone()) {
+			if (!cam.compute(session, partialTicks)) {
+				return;
+			}
+		} else if (watch.watching() && entity == watch.drone()) {
+			cam.computeWatched(watch.drone(), partialTicks);
+		} else {
 			return;
 		}
 		if (cam.fullRotation) {
@@ -101,6 +106,10 @@ public abstract class CameraMixin {
 		FpvSession session = FpvSession.get();
 		if (session.active() && entity == session.drone() && ClientConfig.get().cameraView == ClientConfig.CameraView.FPV) {
 			cir.setReturnValue(FpvCamera.fpvVerticalFov());
+		}
+		VideoReceiver watch = VideoReceiver.get();
+		if (watch.watching() && entity == watch.drone()) {
+			cir.setReturnValue(FpvCamera.verticalFov(watch.drone().cameraFov()));
 		}
 	}
 	//?}

@@ -1,0 +1,167 @@
+package net.blockflight.client.screen;
+
+import com.google.gson.Gson;
+import java.util.ArrayList;
+import java.util.List;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.blockflight.client.render.Gfx;
+import net.blockflight.config.ServerConfig;
+import net.blockflight.network.ModPayloads;
+//? if >=26.1 {
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+//?} else {
+/*import net.minecraft.client.gui.GuiGraphics;
+*///?}
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The server's rules (config/blockflight-server.json). The singleplayer/LAN host and operators can change them here;
+ * everyone else sees them read-only.
+ */
+public class ServerRulesScreen extends SettingsScreen {
+	private static final Gson GSON = new Gson();
+
+	/** The rules as received (null until the server answers). */
+	private @Nullable ServerConfig rules;
+	private String received = "";
+	private boolean canEdit;
+	/** No answer from the server (not in a world, or the server doesn't have the mod). */
+	private boolean waiting;
+
+	public ServerRulesScreen(@Nullable Screen parent) {
+		super(Component.literal("Server Rules"), parent, null, () -> {
+		}, 170);
+		setFactory(this::settings);
+		waiting = Minecraft.getInstance().level != null && ClientPlayNetworking.canSend(ModPayloads.RulesRequestC2S.TYPE);
+		if (waiting) {
+			ClientPlayNetworking.send(new ModPayloads.RulesRequestC2S());
+		}
+	}
+
+	/** The server's rules have arrived. */
+	public boolean loaded() {
+		return rules != null;
+	}
+
+	/** We may change them (singleplayer/LAN host or operator). */
+	public boolean editable() {
+		return canEdit;
+	}
+
+	/** The server sent its rules (we asked when the screen opened, or after a change). */
+	public static void onRules(ModPayloads.RulesS2C p) {
+		if (Gfx.screen() instanceof ServerRulesScreen screen) {
+			try {
+				screen.rules = GSON.fromJson(p.json(), ServerConfig.class);
+			} catch (RuntimeException e) {
+				screen.rules = null;
+			}
+			screen.received = p.json();
+			screen.canEdit = p.canEdit();
+			screen.waiting = false;
+			screen.rebuildWidgets();
+		}
+	}
+
+	private List<Setting> settings() {
+		List<Setting> s = new ArrayList<>();
+		ServerConfig r = rules;
+		if (r == null) {
+			return s;
+		}
+		s.add(new Setting.Header("Pilots"));
+		choice(s, r, "Quick deploy", List.of(ServerConfig.QuickDeploy.values()), () -> r.quickDeploy, v -> r.quickDeploy = v,
+			v -> switch (v) {
+				case CREATIVE_ONLY -> "Creative only";
+				case ALWAYS -> "Everyone";
+				case NEVER -> "Nobody";
+			});
+		toggle(s, "Survival needs goggles", () -> r.requireGoggles, v -> r.requireGoggles = v);
+		toggle(s, "Survival needs a radio", () -> r.requireRadio, v -> r.requireRadio = v);
+		number(s, "Max range (0 = no cap)", () -> r.maxRangeBlocks, v -> r.maxRangeBlocks = (int) Math.round(v), 0, 2048, 16,
+			r.maxRangeBlocks == 0 ? "view distance" : r.maxRangeBlocks + " blocks", "%.0f blocks",
+			"Hard cap on control range. 0 = limited only by the view distance.");
+		toggle(s, "Fly others' drones", () -> r.allowFlyingOthersDrones, v -> r.allowFlyingOthersDrones = v);
+		toggle(s, "Allow Freecam drones", () -> r.allowFreecam, v -> r.allowFreecam = v);
+		toggle(s, "GPS Rescue", () -> r.allowGpsRescue, v -> r.allowGpsRescue = v);
+		toggle(s, "Watching others' video", () -> r.allowSpectating, v -> r.allowSpectating = v);
+		toggle(s, "Survival wear", () -> r.persistentWear, v -> r.persistentWear = v,
+			"Survival drones keep their battery charge and prop damage between flights.");
+		number(s, "Drone light level", () -> r.droneLightLevel, v -> r.droneLightLevel = (int) Math.round(v), 0, ServerConfig.MAX_LIGHT_LEVEL,
+			1, r.droneLightLevel == 0 ? "off" : String.valueOf(r.droneLightLevel), "%.0f", "0 = drone lights off.");
+		s.add(new Setting.Header("Kamikaze"));
+		number(s, "Strongest blast", () -> r.kamikazeMaxExplosionPower, v -> r.kamikazeMaxExplosionPower = (float) v, 0,
+			ServerConfig.MAX_EXPLOSION_POWER, 1, String.format("%.0f", r.kamikazeMaxExplosionPower), "%.0f",
+			"0 = no blasts. TNT is 4. Big blasts can lag the server.");
+		toggle(s, "Blasts break blocks", () -> r.kamikazeBreaksBlocks, v -> r.kamikazeBreaksBlocks = v);
+		s.add(new Setting.Header("Jammers"));
+		number(s, "Jammer block radius", () -> r.jammerRadius, v -> r.jammerRadius = (int) Math.round(v), 0, ServerConfig.MAX_JAMMER_RANGE, 1,
+			r.jammerRadius == 0 ? "off" : r.jammerRadius + " blocks", "%.0f blocks", "0 = jammer blocks off. Full jamming inside half of it.");
+		number(s, "Handheld jammer range", () -> r.handheldJammerRange, v -> r.handheldJammerRange = (int) Math.round(v), 0,
+			ServerConfig.MAX_JAMMER_RANGE, 1, r.handheldJammerRange == 0 ? "off" : r.handheldJammerRange + " blocks", "%.0f blocks",
+			"0 = handheld jammers off.");
+		number(s, "Handheld jammer cone", () -> r.handheldJammerAngle, v -> r.handheldJammerAngle = (float) v, 1, 90, 1,
+			String.format("%.0f°", r.handheldJammerAngle), "%.0f°", "Half-angle of the cone it jams.");
+		return s;
+	}
+
+	private void toggle(List<Setting> s, String label, java.util.function.BooleanSupplier get, java.util.function.Consumer<Boolean> set) {
+		toggle(s, label, get, set, "");
+	}
+
+	private void toggle(List<Setting> s, String label, java.util.function.BooleanSupplier get, java.util.function.Consumer<Boolean> set,
+		String tooltip) {
+		s.add(canEdit ? new Setting.Toggle(label, get, set, tooltip) : new Setting.Info(label, get.getAsBoolean() ? "On" : "Off"));
+	}
+
+	private void number(List<Setting> s, String label, java.util.function.DoubleSupplier get, java.util.function.DoubleConsumer set,
+		double min, double max, double step, String shown, String format, String tooltip) {
+		s.add(canEdit ? new Setting.Number(label, get, set, min, max, step, format, tooltip) : new Setting.Info(label, shown));
+	}
+
+	private <T> void choice(List<Setting> s, ServerConfig r, String label, List<T> values, java.util.function.Supplier<T> get,
+		java.util.function.Consumer<T> set, java.util.function.Function<T, String> name) {
+		s.add(canEdit ? new Setting.Choice<>(label, values, get, set, name, false) : new Setting.Info(label, name.apply(get.get())));
+	}
+
+	@Override
+	public void removed() {
+		ServerConfig r = rules;
+		if (r != null && canEdit) {
+			String json = r.toJson();
+			if (!json.equals(received) && ClientPlayNetworking.canSend(ModPayloads.SetRulesC2S.TYPE)
+				&& json.length() <= ModPayloads.MAX_RULES_JSON) {
+				ClientPlayNetworking.send(new ModPayloads.SetRulesC2S(json));
+			}
+		}
+	}
+
+	@Override
+	//? if >=26.1 {
+	protected void extractPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+	//?} else {
+	/*protected void extractPanel(GuiGraphics g, int x, int y, int w, int h) {
+	*///?}
+		Minecraft mc = Minecraft.getInstance();
+		String text;
+		int color = 0xFFB0B0B0;
+		if (mc.level == null) {
+			text = "Join a world to see and change its Blockflight rules. In singleplayer you can change them; on a server, "
+				+ "operators can.";
+		} else if (waiting) {
+			text = "Asking the server...";
+		} else if (rules == null) {
+			text = "This server doesn't have Blockflight 0.4.0 or later, so its rules can't be shown here.";
+			color = 0xFFFFD060;
+		} else if (canEdit) {
+			text = "Changes are saved to the server's config/blockflight-server.json and apply to everyone when you close "
+				+ "this screen.";
+		} else {
+			text = "Only operators can change these.";
+		}
+		Gfx.wrap(g, font, Component.literal(text), x, y + 4, w, color);
+	}
+}

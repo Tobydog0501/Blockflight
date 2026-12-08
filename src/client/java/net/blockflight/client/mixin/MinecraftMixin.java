@@ -18,7 +18,7 @@ public abstract class MinecraftMixin {
 	//? if >=26.1 {
 	@Inject(method = "pick", at = @At("HEAD"), cancellable = true)
 	private void blockflight$noRemotePick(float partialTicks, CallbackInfo ci) {
-		if (FpvSession.get().active()) {
+		if (FpvSession.lookingThroughGoggles()) {
 			Minecraft self = (Minecraft) (Object) this;
 			self.hitResult = BlockHitResult.miss(Vec3.ZERO, Direction.UP, BlockPos.ZERO);
 			self.crosshairPickEntity = null;

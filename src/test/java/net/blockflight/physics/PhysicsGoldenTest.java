@@ -24,6 +24,17 @@ class PhysicsGoldenTest {
 		{-1.305216692552812, 0.05, 0.30400234562726985, 7.607799640131261E-28, 0.0, 1.0848721994603134E-27, -0.2418432576877416, -3.54365306032996E-4, 0.9703152158043657, 3.0840677306502313E-4, -0.00431322137447239, 6.423511790161527E-4, -0.006165953074081714, 1.2698584924358282E-36, 1.0, 0.0, 0.0, -0.019620000000000002, 0.0, 788.6493239090777, 1.059, },
 	};
 
+	/**
+	 * The core model these numbers were recorded with: no battery and no prop damage (0.4.0 features, tested on their
+	 * own), and the runs set no wind.
+	 */
+	private static DroneProfile plain() {
+		DroneProfile p = new DroneProfile();
+		p.batteryEnabled = false;
+		p.propDamage = false;
+		return p;
+	}
+
 	/** A floor at y = 0 and, if wall, a wall at x = 3. */
 	private static Collider box(boolean wall, double floorY, double waterBelow) {
 		return new Collider() {
@@ -81,7 +92,7 @@ class PhysicsGoldenTest {
 	/** Acro with changing sticks, a climb, a descent through its own prop wash, and response times edited mid-flight. */
 	private static double[] acro() {
 		Run r = new Run();
-		DroneProfile p = new DroneProfile();
+		DroneProfile p = plain();
 		r.s.resetAt(0, 100, 0, 30);
 		r.s.armed = true;
 		Runnable sticks = () -> r.in.set(0.6 * Math.sin(1.3 * t(r)), 0.5 * Math.sin(0.7 * t(r) + 1), 0.4 * Math.sin(0.9 * t(r)), r.in.throttle);
@@ -101,7 +112,7 @@ class PhysicsGoldenTest {
 	/** Angle mode from nearly upside down, then horizon mode with full stick deflections. */
 	private static double[] angleHorizon() {
 		Run r = new Run();
-		DroneProfile p = new DroneProfile();
+		DroneProfile p = plain();
 		r.s.resetAt(0, 50, 0, -45);
 		r.s.rot.rotateZ(Math.toRadians(150));
 		r.s.armed = true;
@@ -118,7 +129,7 @@ class PhysicsGoldenTest {
 	/** Turtle mode flipping an upside-down quad on the floor, then sitting disarmed until it settles. */
 	private static double[] turtle() {
 		Run r = new Run();
-		DroneProfile p = new DroneProfile();
+		DroneProfile p = plain();
 		Collider floor = box(false, 0, Double.NEGATIVE_INFINITY);
 		r.s.resetAt(0, p.hitboxHeight() / 2 + 0.001, 0, 0);
 		r.s.rot.rotateZ(Math.PI);
@@ -136,7 +147,7 @@ class PhysicsGoldenTest {
 	/** A disarmed quad thrown spinning: hits a wall, bounces on the floor (random kicks), then settles flat. */
 	private static double[] tumble() {
 		Run r = new Run();
-		DroneProfile p = new DroneProfile().withPayload(900);
+		DroneProfile p = plain().withPayload(900);
 		Collider course = box(true, 0, Double.NEGATIVE_INFINITY);
 		r.s.resetAt(0, 6, 0, 10);
 		r.s.vel.set(8, 2, -3);
@@ -148,7 +159,7 @@ class PhysicsGoldenTest {
 	/** Falls into water (not waterproof: disarms), then a waterproof quad flies in water down to the bottom. */
 	private static double[] water() {
 		Run r = new Run();
-		DroneProfile p = new DroneProfile();
+		DroneProfile p = plain();
 		Collider pool = box(false, -3, 0);
 		r.s.resetAt(0, 2, 0, 90);
 		r.s.armed = true;
@@ -165,7 +176,7 @@ class PhysicsGoldenTest {
 	/** Armed and fast into the wall and floor: a crash, then the wreck tumbles. */
 	private static double[] crash() {
 		Run r = new Run();
-		DroneProfile p = new DroneProfile();
+		DroneProfile p = plain();
 		Collider course = box(true, 0, Double.NEGATIVE_INFINITY);
 		r.s.resetAt(0, 3, 0, -90);
 		r.s.armed = true;

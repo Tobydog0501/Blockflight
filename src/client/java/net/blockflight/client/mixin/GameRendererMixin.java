@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //? if <26.1 {
 /*import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.session.FpvCamera;
+import net.blockflight.client.session.VideoReceiver;
 import net.minecraft.client.Camera;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -42,13 +43,17 @@ public abstract class GameRendererMixin {
 			&& ClientConfig.get().cameraView == ClientConfig.CameraView.FPV) {
 			cir.setReturnValue(FpvCamera.fpvVerticalFov());
 		}
+		VideoReceiver watch = VideoReceiver.get();
+		if (useFovSetting && watch.watching() && camera.entity() == watch.drone()) {
+			cir.setReturnValue(FpvCamera.verticalFov(watch.drone().cameraFov()));
+		}
 	}
 
 	// While flying, the crosshair must not target blocks/entities around the drone (no remote mining!).
 	// On 26.x pick() moved to Minecraft, see MinecraftMixin.
 	@Inject(method = "pick", at = @At("HEAD"), cancellable = true)
 	private void blockflight$noRemotePick(float partialTicks, CallbackInfo ci) {
-		if (FpvSession.get().active()) {
+		if (FpvSession.lookingThroughGoggles()) {
 			Minecraft mc = Minecraft.getInstance();
 			mc.hitResult = BlockHitResult.miss(Vec3.ZERO, Direction.UP, BlockPos.ZERO);
 			mc.crosshairPickEntity = null;
@@ -60,7 +65,7 @@ public abstract class GameRendererMixin {
 	/** No first-person hand while looking through the drone. */
 	@Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
 	private void blockflight$noHand(CallbackInfo ci) {
-		if (FpvSession.get().active()) {
+		if (FpvSession.lookingThroughGoggles()) {
 			ci.cancel();
 		}
 	}

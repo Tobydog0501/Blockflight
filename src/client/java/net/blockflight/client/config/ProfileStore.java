@@ -31,7 +31,10 @@ public final class ProfileStore {
 			try (Stream<Path> files = Files.list(dir)) {
 				files.filter(f -> f.toString().endsWith(".json")).forEach(f -> {
 					DroneProfile p = Json.read(f, DroneProfile.class);
-					if (p != null) PROFILES.add(p.sanitize());
+					if (p != null) {
+						if (Presets.upgrade(p)) save(p);
+						PROFILES.add(p.sanitize());
+					}
 				});
 			} catch (IOException e) {
 				Blockflight.LOGGER.warn("Could not list drone profiles", e);

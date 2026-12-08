@@ -14,6 +14,8 @@ class DronePhysicsTest {
 		p.idleThrottle = 0;
 		p.throttleMid = 0.5;
 		p.throttleExpo = 0;
+		p.batteryEnabled = false;
+		p.propDamage = false;
 		return p;
 	}
 

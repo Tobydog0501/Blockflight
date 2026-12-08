@@ -4,6 +4,7 @@ import net.fabricmc.api.ModInitializer;
 import net.blockflight.config.LegacyConfig;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.network.ModPayloads;
+import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
@@ -23,6 +24,7 @@ public class Blockflight implements ModInitializer {
 		LegacyConfig.migrate();
 		ServerConfig.load();
 		ModComponents.init();
+		ModBlocks.init();
 		ModEntities.init();
 		ModItems.init();
 		ModPayloads.init();

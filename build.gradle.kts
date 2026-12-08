@@ -4,7 +4,7 @@ plugins {
 	id("dev.kikugie.loom-back-compat")
 }
 
-// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.3.9+26.3.jar
+// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.4.0+26.3.jar
 version = "${sc.properties["mod.version"]}+${sc.current.version}"
 base.archivesName = sc.properties["mod.id"]
 
@@ -29,6 +29,11 @@ loom {
 	}
 }
 
+repositories {
+	// Mod Menu (optional: its Configure button opens the Blockflight menu)
+	maven("https://maven.terraformersmc.com/releases") { name = "TerraformersMC" }
+}
+
 fabricApi {
 	// Adds a "gametest" source set and the runClientGameTest task (automated in-game smoke test).
 	configureTests {
@@ -47,6 +52,9 @@ dependencies {
 	// Use mod* configurations everywhere; loom-back-compat maps them on 26.1+.
 	modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
 	modImplementation("net.fabricmc.fabric-api:fabric-api:${sc.properties["deps.fabric_api"]}")
+	// Only the API is compiled against; Mod Menu stays optional at runtime.
+	modCompileOnly("com.terraformersmc:modmenu:${sc.properties["deps.modmenu"]}") { isTransitive = false }
+	modLocalRuntime("com.terraformersmc:modmenu:${sc.properties["deps.modmenu"]}") { isTransitive = false }
 
 	testImplementation(platform("org.junit:junit-bom:${sc.properties["deps.junit"]}"))
 	testImplementation("org.junit.jupiter:junit-jupiter")

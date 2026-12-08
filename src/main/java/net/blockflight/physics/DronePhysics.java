@@ -32,10 +32,25 @@ public final class DronePhysics {
 	private static final double WASH_CALM_DECAY = Math.pow(0.001, DT);
 	private static final double WASH_DECAY = Math.pow(0.0005, DT);
 
-	public enum Event { NONE, CRASH, WATER }
+	/** Per-step decay of the gust turbulence random walk. */
+	private static final double TURBULENCE_DECAY = Math.pow(0.002, DT);
+	/** Roll/pitch thrust imbalance (fraction of total) a flight controller can still hold level against. */
+	static final double FC_AUTHORITY = 0.15;
+	/** Rotation (rad/s) per unit of thrust imbalance beyond what the flight controller can correct. */
+	private static final double IMBALANCE_RATE = Math.toRadians(3000);
+	/** Prop positions in the body frame (forward = -Z, right = +X), unit length, by DroneState.FRONT_LEFT etc. */
+	private static final double[][] PROP_DIR = {
+		{-Math.sqrt(0.5), -Math.sqrt(0.5)}, {Math.sqrt(0.5), -Math.sqrt(0.5)},
+		{-Math.sqrt(0.5), Math.sqrt(0.5)}, {Math.sqrt(0.5), Math.sqrt(0.5)},
+	};
+
+	/** What the caller should react to. BATTERY_EMPTY: the pack just went flat and the motors cut. */
+	public enum Event { NONE, CRASH, WATER, BATTERY_EMPTY }
 
 	private final Random random;
 	private final Vector3d washNoise = new Vector3d();
+	private final Vector3d turbulenceNoise = new Vector3d();
+	private final Vector3d vibrationNoise = new Vector3d();
 	private final Vector3d tmpA = new Vector3d();
 	private final Vector3d tmpB = new Vector3d();
 	private final Vector3d tmpC = new Vector3d();
@@ -68,44 +83,66 @@ public final class DronePhysics {
 		Event event = Event.NONE;
 
 		// ---------------- Angular ----------------
+		boolean propsHurt = p.propDamage && s.worstPropHealth() < 1;
 		if (s.armed) {
 			Vector3d target = targetRates(s, in, p, tmpA);
+			if (propsHurt) {
+				addImbalance(s, target);
+			}
 			double k = angularK(p.angularResponseMs);
 			s.omega.x += (target.x - s.omega.x) * k;
 			s.omega.y += (target.y - s.omega.y) * k;
 			s.omega.z += (target.z - s.omega.z) * k;
 			applyPropWash(s, p, dt);
+			if (propsHurt) {
+				applyVibration(s, dt);
+			}
 		} else if (s.onGround) {
 			s.omega.mul(GROUND_SPIN_DECAY); // friction with the ground kills spin quickly
 			settleOnGround(s, dt);
 		} else {
 			s.omega.mul(AIR_SPIN_DECAY); // tumbling slowly loses energy in the air
 		}
+		if (in.turbulence > 0 && !s.onGround) {
+			applyTurbulence(s, in.turbulence, dt);
+		}
 		integrateBodyRates(s.rot, s.omega, dt, tmpQ);
 
 		// ---------------- Motors ----------------
 		double command = 0;
-		if (s.armed && !in.turtle) {
+		if (s.armed && !in.turtle && !(p.batteryEnabled && s.batteryEmpty)) {
 			command = ThrottleCurve.motorCommand(in.throttle, p);
 		}
 		double km = motorK(p.motorResponseMs);
 		s.motor += (command - s.motor) * km;
+		double power = 1;
+		if (p.batteryEnabled) {
+			if (Battery.step(s, p, dt)) {
+				event = Event.BATTERY_EMPTY;
+			}
+			power = Battery.thrustScale(s, p);
+		}
+		if (p.propDamage) {
+			power *= s.meanPropHealth();
+		}
 
 		// ---------------- Forces ----------------
 		double mass = p.massKg();
 		Vector3d up = s.up(tmpB);
-		double axialSpeed = Math.max(0, s.vel.dot(up));
+		// The props and the drag work on the airspeed (velocity relative to the wind).
+		Vector3d air = tmpF.set(s.vel).sub(in.wind);
+		double axialSpeed = Math.max(0, air.dot(up));
 		double eff = 1.0 - p.propEfficiencyFalloff * Math.min(1.0, axialSpeed / Math.max(1, p.propPitchSpeed));
 		// Static thrust grows roughly with RPM squared, and RPM roughly with motor output.
-		double thrust = s.motor * s.motor * p.maxThrustNewtons() * eff;
+		double thrust = s.motor * s.motor * p.maxThrustNewtons() * eff * power;
 
 		Vector3d accel = tmpC.set(up).mul(thrust / mass);
 		accel.y -= p.gravity;
 
 		// Body-frame anisotropic quadratic drag.
-		double speed = s.vel.length();
+		double speed = air.length();
 		if (speed > 1e-6) {
-			Vector3d vb = s.rot.transformInverse(tmpD.set(s.vel));
+			Vector3d vb = s.rot.transformInverse(tmpD.set(air));
 			double k = p.airFriction * DRAG_SCALE * speed;
 			vb.set(-vb.x * k * p.airGrip, -vb.y * k * p.topDrag, -vb.z * k);
 			s.rot.transform(vb);
@@ -147,6 +184,9 @@ public final class DronePhysics {
 			// Hard hits knock the quad around; gentle landings and small drops don't.
 			double kick = Math.min(impact - 3.0, 30) * 0.6;
 			s.omega.add(random.nextGaussian() * kick, random.nextGaussian() * kick * 0.3, random.nextGaussian() * kick);
+		}
+		if (p.propDamage && !p.invincible && impact > p.propToughness) {
+			damageProps(s, p);
 		}
 		if (impact > p.crashThreshold && !p.invincible && s.armed) {
 			event = Event.CRASH;
@@ -246,6 +286,63 @@ public final class DronePhysics {
 		washNoise.add(random.nextGaussian() * 60 * dt, random.nextGaussian() * 20 * dt, random.nextGaussian() * 60 * dt);
 		double amp = Math.toRadians(250) * intensity;
 		s.omega.fma(amp * dt * 60, washNoise);
+	}
+
+	/**
+	 * Chips the props that took a hit: the ones facing the direction the quad moved into the obstacle. A hit on the
+	 * top of the frame reaches all four, a landing on its belly none.
+	 */
+	private void damageProps(DroneState s, DroneProfile p) {
+		double speed = s.impactVelocity.length();
+		if (speed <= p.propToughness) {
+			return;
+		}
+		Vector3d dir = s.rot.transformInverse(tmpE.set(s.impactVelocity).div(speed));
+		double amount = Math.min(1.0, (speed - p.propToughness) / 10.0);
+		double top = Math.max(0, dir.y);
+		for (int i = 0; i < 4; i++) {
+			double side = Math.max(0, dir.x * PROP_DIR[i][0] + dir.z * PROP_DIR[i][1]);
+			double exposure = Math.min(1.0, side + top);
+			s.propHealth[i] = Math.max(0, s.propHealth[i] - amount * exposure);
+		}
+	}
+
+	/**
+	 * Uneven props push the quad over towards the weak side. The flight controller makes up for a small imbalance
+	 * (only the vibration remains); past that the quad rolls, pitches or spins away from what the sticks ask.
+	 */
+	private static void addImbalance(DroneState s, Vector3d target) {
+		double[] h = s.propHealth;
+		double total = Math.max(1e-6, h[0] + h[1] + h[2] + h[3]);
+		double right = ((h[0] + h[2]) - (h[1] + h[3])) / total; // > 0: the right side is weaker
+		double front = ((h[2] + h[3]) - (h[0] + h[1])) / total; // > 0: the front is weaker
+		double yaw = ((h[0] + h[3]) - (h[1] + h[2])) / total;
+		double torque = Math.min(1.0, s.motor * 2.5); // idle props push little
+		target.z -= beyondAuthority(right) * IMBALANCE_RATE * torque; // roll right = negative Z
+		target.x -= beyondAuthority(front) * IMBALANCE_RATE * torque; // nose down = negative X
+		target.y -= beyondAuthority(yaw) * IMBALANCE_RATE * 0.3 * torque;
+	}
+
+	private static double beyondAuthority(double imbalance) {
+		return Math.signum(imbalance) * Math.max(0, Math.abs(imbalance) - FC_AUTHORITY);
+	}
+
+	/** Damaged props shake the quad, more the worse they are and the faster they spin. */
+	private void applyVibration(DroneState s, double dt) {
+		double amp = (1.0 - s.meanPropHealth()) * s.motor;
+		if (amp <= 0) {
+			return;
+		}
+		vibrationNoise.mul(WASH_DECAY);
+		vibrationNoise.add(random.nextGaussian() * 60 * dt, random.nextGaussian() * 20 * dt, random.nextGaussian() * 60 * dt);
+		s.omega.fma(Math.toRadians(400) * amp * dt * 60, vibrationNoise);
+	}
+
+	/** Gusts knock the quad around a little, like prop wash. */
+	private void applyTurbulence(DroneState s, double turbulence, double dt) {
+		turbulenceNoise.mul(TURBULENCE_DECAY);
+		turbulenceNoise.add(random.nextGaussian() * 40 * dt, random.nextGaussian() * 15 * dt, random.nextGaussian() * 40 * dt);
+		s.omega.fma(Math.toRadians(90) * Math.min(1, turbulence) * dt * 60, turbulenceNoise);
 	}
 
 	/** A resting, disarmed quad slowly falls flat onto its top or bottom. */

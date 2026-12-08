@@ -1,9 +1,13 @@
 package net.blockflight.client.render;
 
+import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.input.JoystickManager;
 import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.VideoReceiver;
+import net.blockflight.entity.DroneEntity;
+import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
 import net.blockflight.rc.Channel;
 import net.blockflight.rc.ControllerProfile;
@@ -44,6 +48,22 @@ public final class OsdData {
 	/** Radians; positive = nose up. */
 	public double pitch;
 	public float verticalFov = 90;
+	/** Watching someone else's video (only what the video shows is known). */
+	public boolean watching;
+	public boolean batteryEnabled;
+	/** Pack voltage under load, V (0 = unknown). */
+	public double voltage;
+	public int cells = 6;
+	public double mahDrawn;
+	public double current;
+	/** Battery charge 0..1. */
+	public double charge = 1;
+	/** Wind speed (m/s) and where it blows to, relative to the camera's heading (degrees, 0 = away from you). */
+	public double windSpeed;
+	public double windRelative;
+	public int videoChannel = -1;
+	/** Static on the picture, 0..1. */
+	public double staticLevel;
 	public double leftX;
 	public double leftY;
 	public double rightX;
@@ -52,7 +72,7 @@ public final class OsdData {
 	public static OsdData fromSession(FpvSession session) {
 		OsdData d = new OsdData();
 		DroneState s = session.state();
-		d.mode = session.flightMode().osdName;
+		d.mode = session.modeName();
 		d.freecam = session.kind() == FpvSession.Kind.FREECAM;
 		d.kamikaze = session.isKamikaze();
 		d.payloadArmed = session.payloadArmed();
@@ -63,6 +83,15 @@ public final class OsdData {
 		d.warning = w != null ? w.text : null;
 		d.turtle = session.input().turtle;
 		d.signal = session.signal().signal();
+		d.staticLevel = session.signal().staticLevel();
+		DroneProfile profile = ProfileStore.active();
+		d.batteryEnabled = profile.batteryEnabled;
+		d.voltage = s.batteryVoltage;
+		d.cells = profile.batteryCells;
+		d.mahDrawn = s.batteryDrawnMah;
+		d.current = s.batteryCurrent;
+		d.charge = s.batteryCharge;
+		d.videoChannel = session.kind() == FpvSession.Kind.ENTITY ? ClientConfig.get().videoChannel : -1;
 		d.linkQuality = (int) Math.round(d.signal * 100);
 		d.distance = (int) session.signal().distance();
 		d.range = session.signal().range();
@@ -82,6 +111,9 @@ public final class OsdData {
 		d.roll = Math.atan2(-right.y, Math.sqrt(right.x * right.x + right.z * right.z));
 		d.pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
 		d.verticalFov = FpvCamera.fpvVerticalFov();
+		Vector3d wind = session.input().wind;
+		d.windSpeed = Math.sqrt(wind.x * wind.x + wind.z * wind.z);
+		d.windRelative = (Math.toDegrees(Math.atan2(wind.x, -wind.z)) - d.heading + 720) % 360;
 
 		JoystickManager js = JoystickManager.get();
 		ControllerProfile cp = js.profile();
@@ -99,6 +131,42 @@ public final class OsdData {
 	private static double stick(ControllerProfile cp, Channel ch, float[] axes) {
 		double v = cp.read(ch, axes);
 		return ch == Channel.THROTTLE ? v * 2 - 1 : v;
+	}
+
+	/** What someone watching another pilot's video sees: the picture, and what the drone's video can tell. */
+	public static OsdData fromWatched(VideoReceiver receiver) {
+		OsdData d = new OsdData();
+		DroneEntity drone = receiver.drone();
+		if (drone == null) {
+			return d;
+		}
+		d.watching = true;
+		d.mode = "RX " + DroneEntity.channelName(drone.videoChannel());
+		d.profile = drone.pilotName();
+		d.armed = drone.isArmed();
+		d.signal = receiver.signal().signal();
+		d.linkQuality = (int) Math.round(d.signal * 100);
+		d.staticLevel = receiver.signal().staticLevel();
+		d.voltage = drone.voltage();
+		d.batteryEnabled = d.voltage > 0;
+		d.cells = 0;
+		net.minecraft.world.phys.Vec3 v = drone.getDeltaMovement();
+		d.speed = v.length() * 20;
+		d.verticalSpeed = v.y * 20;
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc.level != null) {
+			int ground = mc.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, drone.getBlockX(), drone.getBlockZ());
+			d.altitude = drone.getY() - ground;
+		}
+		Quaterniond q = new Quaterniond(drone.rot.x, drone.rot.y, drone.rot.z, drone.rot.w);
+		Vector3d fwd = q.transform(new Vector3d(0, 0, -1));
+		Vector3d right = q.transform(new Vector3d(1, 0, 0));
+		d.heading = (Math.toDegrees(Math.atan2(fwd.x, -fwd.z)) + 360) % 360;
+		d.roll = Math.atan2(-right.y, Math.sqrt(right.x * right.x + right.z * right.z));
+		d.pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
+		d.verticalFov = FpvCamera.verticalFov(drone.cameraFov());
+		d.videoChannel = drone.videoChannel();
+		return d;
 	}
 
 	/** Plausible mid-flight numbers for previewing the layout. */
@@ -127,6 +195,15 @@ public final class OsdData {
 		d.leftY = -0.2;
 		d.rightX = 0.35;
 		d.rightY = 0.5;
+		d.batteryEnabled = true;
+		d.voltage = 22.8;
+		d.cells = 6;
+		d.mahDrawn = 412;
+		d.current = 18.4;
+		d.charge = 0.68;
+		d.windSpeed = 3.4;
+		d.windRelative = 60;
+		d.videoChannel = 2;
 		return d;
 	}
 }

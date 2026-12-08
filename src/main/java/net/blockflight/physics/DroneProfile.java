@@ -6,7 +6,9 @@ package net.blockflight.physics;
  * Units: SI, 1 block = 1 meter.
  */
 public final class DroneProfile {
-	public int version = 1;
+	/** 2 = has a battery (0.4.0). Older files get a pack that suits them when loaded. */
+	public static final int CURRENT_VERSION = 2;
+	public int version = CURRENT_VERSION;
 	public String name = "5\" Freestyle";
 
 	// --- Drone ---
@@ -38,6 +40,25 @@ public final class DroneProfile {
 	public boolean invincible = false;
 	/** If true, flying into water does not disarm. */
 	public boolean waterproof = false;
+
+	// --- Battery (see Battery) ---
+	/** Simulate the LiPo: voltage sag, drain, and the motors cutting out when it's empty. */
+	public boolean batteryEnabled = true;
+	/** Cells in series (1S..8S). */
+	public int batteryCells = 6;
+	public double batteryCapacityMah = 1300;
+	/** Current at full throttle (A). */
+	public double batteryMaxCurrentA = 120;
+	/** Internal resistance of the whole pack (mOhm): more = more sag under load. */
+	public double batteryResistanceMilliohm = 30;
+	/** "LOW BATTERY" warning below this much charge (%). */
+	public double lowBatteryPercent = 25;
+
+	// --- Prop damage ---
+	/** Hard hits chip the props: less thrust, vibration, and a broken prop can't be flown. */
+	public boolean propDamage = true;
+	/** Impact speed (m/s) a prop survives undamaged. */
+	public double propToughness = 6;
 
 	// --- World ---
 	public double gravity = 9.81;
@@ -105,7 +126,17 @@ public final class DroneProfile {
 		massGrams = Math.max(1, massGrams);
 		hitboxSize = Rates.clamp(hitboxSize, 0.05, 1.0);
 		throttleMid = Rates.clamp(throttleMid, 0.05, 0.95);
+		batteryCells = Math.max(1, Math.min(8, batteryCells));
+		batteryCapacityMah = finite(batteryCapacityMah, 1300, 50, 30000);
+		batteryMaxCurrentA = finite(batteryMaxCurrentA, 120, 1, 500);
+		batteryResistanceMilliohm = finite(batteryResistanceMilliohm, 30, 0, 1000);
+		lowBatteryPercent = finite(lowBatteryPercent, 25, 0, 90);
+		propToughness = finite(propToughness, 6, 0.5, 100);
 		return this;
+	}
+
+	private static double finite(double v, double fallback, double min, double max) {
+		return Double.isFinite(v) ? Rates.clamp(v, min, max) : fallback;
 	}
 
 	/**
@@ -154,6 +185,14 @@ public final class DroneProfile {
 		p.idleThrottle = idleThrottle;
 		p.maxAngle = maxAngle;
 		p.selfLevelStrength = selfLevelStrength;
+		p.batteryEnabled = batteryEnabled;
+		p.batteryCells = batteryCells;
+		p.batteryCapacityMah = batteryCapacityMah;
+		p.batteryMaxCurrentA = batteryMaxCurrentA;
+		p.batteryResistanceMilliohm = batteryResistanceMilliohm;
+		p.lowBatteryPercent = lowBatteryPercent;
+		p.propDamage = propDamage;
+		p.propToughness = propToughness;
 		return p;
 	}
 }

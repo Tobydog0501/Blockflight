@@ -19,6 +19,13 @@ import net.blockflight.network.ModPayloads.BeepC2S;
 import net.blockflight.network.ModPayloads.DetonateC2S;
 import net.blockflight.network.ModPayloads.DroneLightC2S;
 import net.blockflight.network.ModPayloads.DroneStateC2S;
+import net.blockflight.network.ModPayloads.DroneWearC2S;
+import net.blockflight.network.ModPayloads.DroneWearS2C;
+import net.blockflight.network.ModPayloads.RulesRequestC2S;
+import net.blockflight.network.ModPayloads.RulesS2C;
+import net.blockflight.network.ModPayloads.ServerRules2S2C;
+import net.blockflight.network.ModPayloads.SetRulesC2S;
+import net.blockflight.network.ModPayloads.VideoC2S;
 import net.blockflight.network.ModPayloads.EnterFpvC2S;
 import net.blockflight.network.ModPayloads.ExitFpvC2S;
 import net.blockflight.network.ModPayloads.QuickDeployC2S;
@@ -33,6 +40,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -67,18 +75,58 @@ public final class PilotSessions {
 		ServerPlayNetworking.registerGlobalReceiver(DetonateC2S.TYPE, (p, ctx) -> detonate(ctx.player(), p));
 		ServerPlayNetworking.registerGlobalReceiver(ArmPayloadC2S.TYPE, (p, ctx) -> armPayload(ctx.player(), p));
 		ServerPlayNetworking.registerGlobalReceiver(DroneLightC2S.TYPE, (p, ctx) -> droneLight(ctx.player(), p));
+		ServerPlayNetworking.registerGlobalReceiver(DroneWearC2S.TYPE, (p, ctx) -> wear(ctx.player(), p));
+		ServerPlayNetworking.registerGlobalReceiver(VideoC2S.TYPE, (p, ctx) -> video(ctx.player(), p));
+		ServerPlayNetworking.registerGlobalReceiver(RulesRequestC2S.TYPE, (p, ctx) -> sendRulesJson(ctx.player()));
+		ServerPlayNetworking.registerGlobalReceiver(SetRulesC2S.TYPE, (p, ctx) -> setRules(ctx.player(), p.json()));
 		ServerPlayNetworking.registerGlobalReceiver(SetBlastPowerC2S.TYPE, (p, ctx) -> CreativeKamikazeDroneItem.setBlastPower(
 			ctx.player(), p.offhand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, p.power()));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> end(handler.player, null));
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-			if (ServerPlayNetworking.canSend(handler.player, ServerRulesS2C.TYPE)) {
-				ServerPlayNetworking.send(handler.player, new ServerRulesS2C(ServerConfig.get().allowFreecam));
-			}
-		});
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> sendRules(handler.player));
 		ServerTickEvents.END_SERVER_TICK.register(PilotSessions::tick);
 		// Let go of every drone before the world is saved, so no drone light is left behind in it.
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> SESSIONS.values().forEach(s -> releaseDrone(server, s)));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> SESSIONS.clear());
+	}
+
+	/** The rules clients need to know (both rule payloads). */
+	private static void sendRules(ServerPlayer player) {
+		ServerConfig cfg = ServerConfig.get();
+		if (ServerPlayNetworking.canSend(player, ServerRulesS2C.TYPE)) {
+			ServerPlayNetworking.send(player, new ServerRulesS2C(cfg.allowFreecam));
+		}
+		if (ServerPlayNetworking.canSend(player, ServerRules2S2C.TYPE)) {
+			ServerPlayNetworking.send(player, new ServerRules2S2C(cfg.allowSpectating, cfg.allowGpsRescue, cfg.persistentWear,
+				cfg.requireGoggles, maxRange(player.level().getServer())));
+		}
+	}
+
+	/** Whether a player may change the server rules: the singleplayer/LAN host, or an operator. */
+	public static boolean canEditRules(ServerPlayer player) {
+		MinecraftServer server = player.level().getServer();
+		return server.isSingleplayerOwner(player.nameAndId()) || player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+	}
+
+	private static void sendRulesJson(ServerPlayer player) {
+		ServerPlayNetworking.send(player, new RulesS2C(ServerConfig.get().toJson(), canEditRules(player)));
+	}
+
+	/** The Server Rules screen saved new rules: check, save, and tell everyone. */
+	private static void setRules(ServerPlayer player, String json) {
+		if (!canEditRules(player)) {
+			Blockflight.overlay(player, Component.translatable("message.blockflight.rules_denied"));
+			sendRulesJson(player);
+			return;
+		}
+		if (!ServerConfig.replaceAndSave(json)) {
+			Blockflight.overlay(player, Component.translatable("message.blockflight.rules_invalid"));
+		} else {
+			Blockflight.LOGGER.info("{} changed the Blockflight server rules", player.getName().getString());
+		}
+		for (ServerPlayer p : player.level().getServer().getPlayerList().getPlayers()) {
+			sendRules(p);
+		}
+		sendRulesJson(player);
 	}
 
 	/** Horizontal control range in blocks for this server. */
@@ -164,10 +212,14 @@ public final class PilotSessions {
 
 	private static void start(ServerPlayer player, DroneEntity drone) {
 		drone.setPilot(player.getUUID());
+		drone.setPilotName(player.getName().getString());
 		SESSIONS.put(player.getUUID(), new Session(drone.getUUID(), drone.getId()));
 		ServerPlayNetworking.send(player, new SessionStartS2C(
 			drone.getId(), drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ(), drone.getYRot(), maxRange(player.level().getServer())
 		));
+		if (ServerPlayNetworking.canSend(player, DroneWearS2C.TYPE)) {
+			ServerPlayNetworking.send(player, new DroneWearS2C(drone.getId(), drone.batteryCharge(), drone.propHealth()));
+		}
 	}
 
 	private static void quickDeploy(ServerPlayer player) {
@@ -247,6 +299,46 @@ public final class PilotSessions {
 		}
 		q.normalize();
 		drone.applyState(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), q, Math.max(0, Math.min(1, p.motor())), p.armed());
+	}
+
+	/** Whether this player's drones keep their battery charge and prop damage (survival, with the rule on). */
+	public static boolean wearPersists(ServerPlayer player) {
+		return ServerConfig.get().persistentWear && !player.isCreative() && !player.isSpectator();
+	}
+
+	/** The pilot's battery and props changed. Survival pilots with persistent wear can only use them up. */
+	private static void wear(ServerPlayer player, DroneWearC2S p) {
+		DroneEntity drone = sessionDrone(player, p.droneId());
+		if (drone == null || p.props() == null || p.props().length < 4) {
+			return;
+		}
+		float charge = p.charge();
+		float[] props = p.props().clone();
+		if (wearPersists(player)) {
+			charge = Math.min(charge, drone.batteryCharge());
+			float[] stored = drone.propHealth();
+			for (int i = 0; i < 4; i++) {
+				props[i] = Math.min(props[i], stored[i]);
+			}
+		}
+		drone.setWear(charge, props, p.voltage());
+	}
+
+	/** The pilot's video transmitter settings, for people watching. */
+	private static void video(ServerPlayer player, VideoC2S p) {
+		DroneEntity drone = sessionDrone(player, p.droneId());
+		if (drone != null) {
+			drone.setVideo(p.channel(), p.cameraAngle(), p.fov());
+		}
+	}
+
+	/** The drone this player flies, if droneId is it. */
+	private static @Nullable DroneEntity sessionDrone(ServerPlayer player, int droneId) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session == null || session.droneId != droneId) {
+			return null;
+		}
+		return player.level().getEntity(session.droneUuid) instanceof DroneEntity d && !d.isRemoved() ? d : null;
 	}
 
 	/** A kamikaze pilot's payload went off: blow up the drone and end the session. */
@@ -360,6 +452,8 @@ public final class PilotSessions {
 			} else if (!player.getUUID().equals(drone.getPilot())) {
 				it.remove();
 				ServerPlayNetworking.send(player, new SessionEndS2C("message.blockflight.drone_lost"));
+			} else {
+				Jamming.update(player.level(), drone);
 			}
 		}
 	}

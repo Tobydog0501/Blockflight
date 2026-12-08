@@ -27,7 +27,11 @@ public enum Action {
 	/** Kamikaze drones: makes the payload live (impact fuse and Detonate). Independent of motor arming. */
 	ARM_PAYLOAD("arm_payload", InputConstants.KEY_Y, SwitchMode.HOLD, SwitchMode.TOGGLE),
 	/** Kamikaze drones: sets off an armed payload. */
-	DETONATE("detonate", InputConstants.KEY_U);
+	DETONATE("detonate", InputConstants.KEY_U),
+	/** GPS Rescue: the quad flies itself home and lands while this is on. */
+	GPS_RESCUE("gps_rescue", InputConstants.UNKNOWN.getValue(), SwitchMode.HOLD, SwitchMode.TOGGLE),
+	/** Watch the video of the pilot on your channel (goggles on, not flying), or stop watching. */
+	WATCH("watch", InputConstants.KEY_I);
 
 	public enum Kind { ON_OFF, TRIGGER }
 

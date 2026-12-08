@@ -4,6 +4,10 @@
   "item.blockflight.creative_kamikaze_drone": "Creative Kamikaze Drone",
   "item.blockflight.goggles": "FPV Goggles",
   "item.blockflight.radio": "Radio Transmitter",
+  "item.blockflight.lipo_battery": "LiPo Battery",
+  "item.blockflight.spare_props": "Spare Props",
+  "item.blockflight.handheld_jammer": "Handheld Drone Jammer",
+  "block.blockflight.drone_jammer": "Drone Jammer",
   "entity.blockflight.drone": "FPV Drone",
   "entity.blockflight.kamikaze_drone": "Kamikaze Drone",
   "entity.blockflight.creative_kamikaze_drone": "Creative Kamikaze Drone",
@@ -14,6 +18,11 @@
   "tooltip.blockflight.radio.linked": "Linked to a drone",
   "tooltip.blockflight.radio.unlinked": "Right-click a drone to link it",
   "tooltip.blockflight.radio.linked_kamikaze": "Linked to a kamikaze drone",
+  "tooltip.blockflight.battery.charge": "Charge: %s%%",
+  "tooltip.blockflight.battery": "Right-click a drone to swap packs. Craft with redstone dust to recharge.",
+  "tooltip.blockflight.spare_props": "Right-click a drone to replace its props",
+  "tooltip.blockflight.handheld_jammer": "Hold right-click to jam drones you aim at",
+  "tooltip.blockflight.drone.wear": "Battery %s%% · Props %s/4",
 
   "key.category.blockflight.fpv": "Blockflight",
   "key.blockflight.menu": "Open Blockflight menu",
@@ -30,6 +39,8 @@
   "key.blockflight.record": "Record video (DVR)",
   "key.blockflight.arm_payload": "Arm payload (kamikaze)",
   "key.blockflight.detonate": "Detonate payload (kamikaze)",
+  "key.blockflight.gps_rescue": "GPS Rescue",
+  "key.blockflight.watch": "Watch video (your channel)",
 
   "screen.blockflight.menu": "Blockflight",
 
@@ -52,5 +63,18 @@
   "message.blockflight.light_needs_server": "Drone light needs a drone entity on a server with Blockflight - Freecam flies unlit.",
   "message.blockflight.light_disabled": "Drone lights are disabled on this server.",
   "message.blockflight.detonated": "Payload detonated.",
-  "message.blockflight.blast_power_set": "Blast power: %s"
+  "message.blockflight.blast_power_set": "Blast power: %s",
+  "message.blockflight.battery_swapped": "Battery swapped: %s%% in, %s%% out.",
+  "message.blockflight.props_fine": "The props are fine.",
+  "message.blockflight.props_replaced": "Props replaced.",
+  "message.blockflight.rules_denied": "Only operators can change the Blockflight server rules.",
+  "message.blockflight.rules_invalid": "Those server rules couldn't be read - nothing changed.",
+  "message.blockflight.rescue_landed": "GPS Rescue: landed.",
+  "message.blockflight.watch_needs_server": "Watching needs a server with Blockflight 0.4.0 or later.",
+  "message.blockflight.watch_disabled": "Watching other pilots is disabled on this server.",
+  "message.blockflight.watch_need_goggles": "Wear FPV goggles to watch.",
+  "message.blockflight.no_video": "No video on %s.",
+  "message.blockflight.no_video_in_use": "No video on %s (in use: %s).",
+  "message.blockflight.watching": "Watching %s: %s",
+  "message.blockflight.video_lost": "Video lost."
 }

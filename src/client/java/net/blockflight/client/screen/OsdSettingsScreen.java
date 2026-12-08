@@ -41,6 +41,8 @@ public class OsdSettingsScreen extends SettingsScreen {
 		s.add(new Setting.Number("Size", () -> c.scale, v -> c.scale = v, 0.5, 2.5, 0.05, "%.2fx"));
 		s.add(new Setting.Toggle("Blink warnings", () -> c.blinkWarnings, v -> c.blinkWarnings = v));
 		s.add(new Setting.Toggle("Metric units", () -> c.metric, v -> c.metric = v));
+		s.add(new Setting.Toggle("Battery: volts per cell", () -> c.perCellVoltage, v -> c.perCellVoltage = v,
+			"Show the average cell voltage (3.85V) instead of the whole pack (23.1V)."));
 		s.add(new Setting.Header("Center"));
 		s.add(new Setting.Choice<>("Crosshair", List.of(OsdConfig.CrosshairStyle.values()), () -> c.crosshair, v -> c.crosshair = v,
 			v -> v.displayName, false));

@@ -69,6 +69,7 @@ public class KamikazeDroneEntity extends DroneEntity {
 
 	@Override
 	public void copyFromStack(ItemStack stack) {
+		super.copyFromStack(stack);
 		setPayloadPower(stack.getOrDefault(ModComponents.KAMIKAZE_PAYLOAD, defaultPayloadPower()));
 	}
 

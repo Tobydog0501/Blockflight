@@ -176,6 +176,74 @@ public final class ModPayloads {
 		}
 	}
 
+	/**
+	 * The pilot's battery charge (0..1), prop health (4 x 0..1) and pack voltage, sent when they change. The server keeps
+	 * them on the drone (survival pilots can only use them up, see ServerConfig.persistentWear), and shows the voltage
+	 * to people watching the video.
+	 */
+	public record DroneWearC2S(int droneId, float charge, float[] props, float voltage) implements CustomPacketPayload {
+		public static final Type<DroneWearC2S> TYPE = new Type<>(Blockflight.id("drone_wear"));
+		public static final StreamCodec<FriendlyByteBuf, DroneWearC2S> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeVarInt(p.droneId);
+				buf.writeFloat(p.charge);
+				writeProps(buf, p.props);
+				buf.writeFloat(p.voltage);
+			},
+			buf -> new DroneWearC2S(buf.readVarInt(), buf.readFloat(), readProps(buf), buf.readFloat())
+		);
+
+		@Override
+		public Type<DroneWearC2S> type() {
+			return TYPE;
+		}
+	}
+
+	/**
+	 * The pilot's video transmitter: channel (0..7 = R1..R8) and the camera's uptilt and horizontal FOV, so people
+	 * watching see what the pilot sees.
+	 */
+	public record VideoC2S(int droneId, int channel, float cameraAngle, float fov) implements CustomPacketPayload {
+		public static final Type<VideoC2S> TYPE = new Type<>(Blockflight.id("video"));
+		public static final StreamCodec<FriendlyByteBuf, VideoC2S> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeVarInt(p.droneId);
+				buf.writeVarInt(p.channel);
+				buf.writeFloat(p.cameraAngle);
+				buf.writeFloat(p.fov);
+			},
+			buf -> new VideoC2S(buf.readVarInt(), buf.readVarInt(), buf.readFloat(), buf.readFloat())
+		);
+
+		@Override
+		public Type<VideoC2S> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server Rules screen: send me the rules. */
+	public record RulesRequestC2S() implements CustomPacketPayload {
+		public static final Type<RulesRequestC2S> TYPE = new Type<>(Blockflight.id("rules_request"));
+		public static final StreamCodec<FriendlyByteBuf, RulesRequestC2S> CODEC = StreamCodec.unit(new RulesRequestC2S());
+
+		@Override
+		public Type<RulesRequestC2S> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server Rules screen: save these rules (JSON of ServerConfig). Only for the host and operators. */
+	public record SetRulesC2S(String json) implements CustomPacketPayload {
+		public static final Type<SetRulesC2S> TYPE = new Type<>(Blockflight.id("set_rules"));
+		public static final StreamCodec<FriendlyByteBuf, SetRulesC2S> CODEC =
+			StreamCodec.of((buf, p) -> buf.writeUtf(p.json, MAX_RULES_JSON), buf -> new SetRulesC2S(buf.readUtf(MAX_RULES_JSON)));
+
+		@Override
+		public Type<SetRulesC2S> type() {
+			return TYPE;
+		}
+	}
+
 	/** The server accepted a pilot; the client switches its camera to the drone. */
 	public record SessionStartS2C(int droneId, double homeX, double homeY, double homeZ, float homeYaw, int maxRange) implements CustomPacketPayload {
 		public static final Type<SessionStartS2C> TYPE = new Type<>(Blockflight.id("session_start"));
@@ -209,6 +277,65 @@ public final class ModPayloads {
 		}
 	}
 
+	/** Right after SessionStartS2C: the drone's battery charge and prop health as the server has them. */
+	public record DroneWearS2C(int droneId, float charge, float[] props) implements CustomPacketPayload {
+		public static final Type<DroneWearS2C> TYPE = new Type<>(Blockflight.id("drone_wear_start"));
+		public static final StreamCodec<FriendlyByteBuf, DroneWearS2C> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeVarInt(p.droneId);
+				buf.writeFloat(p.charge);
+				writeProps(buf, p.props);
+			},
+			buf -> new DroneWearS2C(buf.readVarInt(), buf.readFloat(), readProps(buf))
+		);
+
+		@Override
+		public Type<DroneWearS2C> type() {
+			return TYPE;
+		}
+	}
+
+	/**
+	 * More server rules (0.4.0), sent on join and whenever they change, next to ServerRulesS2C. maxRange is the control
+	 * range in blocks.
+	 */
+	public record ServerRules2S2C(boolean allowSpectating, boolean allowGpsRescue, boolean persistentWear, boolean requireGoggles,
+		int maxRange) implements CustomPacketPayload {
+		public static final Type<ServerRules2S2C> TYPE = new Type<>(Blockflight.id("server_rules_2"));
+		public static final StreamCodec<FriendlyByteBuf, ServerRules2S2C> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeBoolean(p.allowSpectating);
+				buf.writeBoolean(p.allowGpsRescue);
+				buf.writeBoolean(p.persistentWear);
+				buf.writeBoolean(p.requireGoggles);
+				buf.writeVarInt(p.maxRange);
+			},
+			buf -> new ServerRules2S2C(buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readVarInt())
+		);
+
+		@Override
+		public Type<ServerRules2S2C> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server Rules screen: the rules (JSON of ServerConfig), and whether this player may change them. */
+	public record RulesS2C(String json, boolean canEdit) implements CustomPacketPayload {
+		public static final Type<RulesS2C> TYPE = new Type<>(Blockflight.id("rules"));
+		public static final StreamCodec<FriendlyByteBuf, RulesS2C> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeUtf(p.json, MAX_RULES_JSON);
+				buf.writeBoolean(p.canEdit);
+			},
+			buf -> new RulesS2C(buf.readUtf(MAX_RULES_JSON), buf.readBoolean())
+		);
+
+		@Override
+		public Type<RulesS2C> type() {
+			return TYPE;
+		}
+	}
+
 	/** Sent on join by servers that run the mod. */
 	public record ServerRulesS2C(boolean allowFreecam) implements CustomPacketPayload {
 		public static final Type<ServerRulesS2C> TYPE = new Type<>(Blockflight.id("server_rules"));
@@ -219,6 +346,22 @@ public final class ModPayloads {
 		public Type<ServerRulesS2C> type() {
 			return TYPE;
 		}
+	}
+
+	public static final int MAX_RULES_JSON = 8192;
+
+	private static void writeProps(FriendlyByteBuf buf, float[] props) {
+		for (int i = 0; i < 4; i++) {
+			buf.writeFloat(i < props.length ? props[i] : 1F);
+		}
+	}
+
+	private static float[] readProps(FriendlyByteBuf buf) {
+		float[] props = new float[4];
+		for (int i = 0; i < 4; i++) {
+			props[i] = buf.readFloat();
+		}
+		return props;
 	}
 
 	public static void init() {
@@ -236,6 +379,10 @@ public final class ModPayloads {
 		c2s.register(ArmPayloadC2S.TYPE, ArmPayloadC2S.CODEC);
 		c2s.register(SetBlastPowerC2S.TYPE, SetBlastPowerC2S.CODEC);
 		c2s.register(DroneLightC2S.TYPE, DroneLightC2S.CODEC);
+		c2s.register(DroneWearC2S.TYPE, DroneWearC2S.CODEC);
+		c2s.register(VideoC2S.TYPE, VideoC2S.CODEC);
+		c2s.register(RulesRequestC2S.TYPE, RulesRequestC2S.CODEC);
+		c2s.register(SetRulesC2S.TYPE, SetRulesC2S.CODEC);
 
 		//? if >=26.1 {
 		PayloadTypeRegistry<RegistryFriendlyByteBuf> s2c = PayloadTypeRegistry.clientboundPlay();
@@ -245,5 +392,8 @@ public final class ModPayloads {
 		s2c.register(SessionStartS2C.TYPE, SessionStartS2C.CODEC);
 		s2c.register(SessionEndS2C.TYPE, SessionEndS2C.CODEC);
 		s2c.register(ServerRulesS2C.TYPE, ServerRulesS2C.CODEC);
+		s2c.register(DroneWearS2C.TYPE, DroneWearS2C.CODEC);
+		s2c.register(ServerRules2S2C.TYPE, ServerRules2S2C.CODEC);
+		s2c.register(RulesS2C.TYPE, RulesS2C.CODEC);
 	}
 }

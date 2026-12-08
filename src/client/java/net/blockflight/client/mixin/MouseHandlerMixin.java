@@ -12,7 +12,7 @@ public abstract class MouseHandlerMixin {
 	/** The pilot's head stays still while wearing goggles. */
 	@Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
 	private void blockflight$noTurn(double mousea, CallbackInfo ci) {
-		if (FpvSession.get().active()) {
+		if (FpvSession.lookingThroughGoggles()) {
 			ci.cancel();
 		}
 	}

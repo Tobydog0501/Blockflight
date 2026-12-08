@@ -25,6 +25,28 @@ public final class DroneState {
 	 */
 	public final Vector3d impactVelocity = new Vector3d();
 
+	// --- Battery (see Battery). Kept across resets: whoever resets decides whether the pack is refilled.
+	/** State of charge, 0..1. */
+	public double batteryCharge = 1.0;
+	/** mAh drawn since this pack was plugged in. */
+	public double batteryDrawnMah;
+	/** Pack voltage under the current load (0 = not computed yet). */
+	public double batteryVoltage;
+	/** Current drawn (A). */
+	public double batteryCurrent;
+	/** How long the voltage has been under the cut-off. */
+	public double batteryLowSeconds;
+	/** The pack is spent: the motors stay off until it is refilled or swapped. */
+	public boolean batteryEmpty;
+
+	// --- Props. Kept across resets, like the battery.
+	public static final int FRONT_LEFT = 0;
+	public static final int FRONT_RIGHT = 1;
+	public static final int REAR_LEFT = 2;
+	public static final int REAR_RIGHT = 3;
+	/** Health of each prop, 1 = intact, 0 = gone; indexed by {@link #FRONT_LEFT} etc. */
+	public final double[] propHealth = {1, 1, 1, 1};
+
 	public DroneState copyFrom(DroneState o) {
 		pos.set(o.pos);
 		vel.set(o.vel);
@@ -35,7 +57,28 @@ public final class DroneState {
 		onGround = o.onGround;
 		inWater = o.inWater;
 		impactVelocity.set(o.impactVelocity);
+		batteryCharge = o.batteryCharge;
+		batteryDrawnMah = o.batteryDrawnMah;
+		batteryVoltage = o.batteryVoltage;
+		batteryCurrent = o.batteryCurrent;
+		batteryLowSeconds = o.batteryLowSeconds;
+		batteryEmpty = o.batteryEmpty;
+		System.arraycopy(o.propHealth, 0, propHealth, 0, 4);
 		return this;
+	}
+
+	/** Average prop health, 0..1. */
+	public double meanPropHealth() {
+		return (propHealth[0] + propHealth[1] + propHealth[2] + propHealth[3]) / 4.0;
+	}
+
+	/** Lowest prop health, 0..1. */
+	public double worstPropHealth() {
+		return Math.min(Math.min(propHealth[0], propHealth[1]), Math.min(propHealth[2], propHealth[3]));
+	}
+
+	public void repairProps() {
+		java.util.Arrays.fill(propHealth, 1.0);
 	}
 
 	public Vector3d up(Vector3d dest) {

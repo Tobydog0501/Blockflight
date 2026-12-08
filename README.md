@@ -41,8 +41,20 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   - Horizon line: line, dashed or pitch ladder, plus optional sidebars. Like Betaflight's artificial horizon, it
     shows the drone's attitude, so a level drone has it through the crosshair whatever the camera tilt.
   - A compass, vertical speed and a stick overlay.
+- **LiPo battery.** The pack sags under load, thrust fades as it drains, and the motors cut when it's empty. In
+  survival a drone keeps its charge and its props between flights. See [Battery and props](#battery-and-props).
+- **Prop damage.** Hard hits break props: less thrust, more shake, and a pull towards the broken side.
+- **Wind and weather.** Every player on a server feels the same wind. It's stronger up high and in storms, and
+  calm indoors. See [Wind](#wind).
+- **GPS Rescue.** On failsafe, or from a switch, the quad climbs, flies home and lands. See [GPS Rescue](#gps-rescue).
+- **Video channels.** Each pilot transmits on R1–R8. With goggles on, you can watch whoever flies on your channel.
+  Two pilots on one channel spoil each other's picture. See [Video channels](#video-channels-and-watching).
+- **Jammers.** A redstone-powered Drone Jammer block and a Handheld Drone Jammer cut drones' links. See
+  [Jammers](#jammers).
+- **Mod Menu.** If [Mod Menu](https://modrinth.com/mod/modmenu) is installed, its *Configure* button opens the
+  same menu as **K**.
 - **Analog video link.** Static grows near the edge of range and when terrain blocks the signal. Past the range
-  limit the quad failsafes. Under *Camera › Video link* you can:
+  limit the quad failsafes. Under *Video & Failsafe* you can:
   - turn **Signal loss** down (0% gives a perfect signal everywhere);
   - turn off **Terrain blocks signal**;
   - set **At range limit** to *Stop at edge*. This is an invisible wall instead of a failsafe, so you never lose the
@@ -190,13 +202,98 @@ live in `config/blockflight/osd.json`, so you can share layouts.
   2. Wear the goggles on your head.
   3. Press **H** to put the goggles on and take them off.
 - **Arming** works like Betaflight: throttle low, then flip the arm switch from OFF to ON. If arming is refused, the
-  OSD shows why (THROTTLE, ARM SWITCH, CRASH, FAILSAFE, RX LOSS, CALIBRATE RADIO). After a refusal, a crash or a
+  OSD shows why (THROTTLE, ARM SWITCH, CRASH, FAILSAFE, RX LOSS, BATTERY EMPTY, CALIBRATE RADIO). After a refusal, a crash or a
   reset, flip the switch off and on again.
 - **R** resets the quad to its launch point, disarmed.
 - **Turtle mode** (bound switch, while armed) flips a crashed quad over with the sticks.
 - **V** cycles the camera view: FPV, chase, line of sight from your body.
 - Your body stays where you stand, so mobs can still get you. Range is limited by your render distance and the
   server's view distance. Raise them for more range.
+
+## Battery and props
+
+Every drone profile has a LiPo pack (*K → Battery & Props*): cells, capacity, the current it draws at full
+throttle, and internal resistance. The presets come with typical packs: 6S 1300 mAh (5" Freestyle), 6S 1100 mAh
+(5" Racer), 4S 850 mAh (3" Cinewhoop), 1S 300 mAh (Tiny Whoop) and 6S 3000 mAh (7" Long Range). Profiles from before
+0.4.0 get the pack of the preset with the same name, or one that suits their weight.
+
+- **Voltage sag.** Punching out pulls the voltage down, and the motors lose power with it. A full pack has more
+  punch than a tired one.
+- **Warnings:** LOW BATTERY below the profile's warning level (25% by default), LAND NOW below 10%, BATTERY EMPTY
+  when the motors cut. An empty pack disarms the quad and won't arm again until it's replaced.
+- **OSD:** voltage (whole pack, or per cell under *OSD › Battery: volts per cell*), mAh drawn, and current (off by
+  default). The settings screen shows the hover current and the hover time on a full pack, and the time left while
+  flying.
+- **Props** break in hits faster than the profile's *Prop toughness* (6 m/s by default). The props facing the hit
+  take the damage; a hit on the top damages all four, and a landing on the belly none. A damaged prop gives less
+  thrust and more vibration. A badly broken one pulls the quad towards its side, harder than the flight controller
+  can correct. PROP DAMAGE shows when a prop is below half. Turn *Prop damage* off per profile.
+
+**Upkeep.**
+
+- **Survival:** a drone keeps its charge and its props between flights, also when you pick it up. With the drone on
+  the ground (nobody flying it):
+  - right-click it with a **LiPo Battery** to swap packs (you get the old pack back, with its charge);
+  - right-click it with **Spare Props** to fit a new set.
+
+  Craft a LiPo Battery with redstone dust to recharge it. Server owners can turn this off with `persistentWear`.
+- **Creative and Freecam** (and servers with `persistentWear` off): each flight starts with a full pack and new
+  props, and **R** refills and repairs.
+
+## Wind
+
+*K → Wind & Weather* turns the wind on or off (on by default), and sets its strength (0–200%), gusts, and whether the
+weather makes it windier.
+
+- The wind is worked out from the game time and the place, so every player on a server feels the same wind with
+  nothing to sync. Each in-game day has its own direction and strength.
+- About 2.5 m/s at 10 m up on an average day at 100%. It's weaker near the ground, and calm where the sky isn't
+  visible (indoors, in caves, under trees).
+- Rain makes it 1.6× as strong, and a thunderstorm 2.5×.
+- It pushes the quad, shakes it in gusts, and slows you down when you fly into it. The OSD can show it (*Wind*
+  element, off by default) as an arrow relative to where you're looking.
+
+## GPS Rescue
+
+Like Betaflight's GPS Rescue: the quad climbs to a safe altitude, flies back over its launch point, descends slowly
+and disarms on touchdown. Close to home (under 10 m) it just lands where it is. It looks at the terrain between the
+quad and home and climbs over it, and climbs higher if it gets stuck. It flies in angle mode and holds off the wind.
+
+- **On failsafe:** *K → Video & Failsafe › On failsafe* is *GPS Rescue* by default. The failsafe can be the range
+  limit (with *At range limit: Failsafe*), the radio being unplugged, or a jammer. Set it to *Drop* to disarm
+  instead, as before 0.4.0. When the link comes back, move a stick firmly to take control again.
+- **From a switch:** bind **GPS Rescue** in *Switch Bindings*. It rescues while the switch is on (Hold on the radio,
+  Toggle on a key; no key by default).
+- Rescue altitude (30 m above home by default), speed (12 m/s) and descent speed (2 m/s) are in
+  *Video & Failsafe*. The OSD shows RESCUE as the flight mode.
+- Servers can turn it off with `allowGpsRescue`.
+
+## Video channels and watching
+
+Your video channel (R1–R8, the raceband channels, 5658–5917 MHz) is set in *K → Video & Failsafe*. A random one is
+picked the first time you play, so players rarely share one. It's what your drone transmits on and what your goggles
+receive. The screen lists the channels in use nearby, with the pilots' names.
+
+- **Watching:** not flying, goggles on (in survival, if the server requires goggles), press **I**. You see the video of
+  the nearest pilot on your channel, with a small OSD (their name, flight mode, speed, altitude, voltage). The
+  picture gets snowy with distance, terrain and jammers. Press **I** or **H** again to stop. If nobody is on your
+  channel, you're told which channels are in use.
+- **Interference:** two pilots on the same channel spoil each other's picture. The closer transmitter wins, so the
+  further one gets a lot of static. Interference only affects the video, never the control link.
+- Only Drone-entity drones transmit. Freecam has nothing on the server to watch.
+- Servers can turn watching off with `allowSpectating`.
+
+## Jammers
+
+- **Drone Jammer** (block): on while it has a redstone signal, like a lamp. It jams every drone within the server's
+  `jammerRadius` (48 blocks by default), and fully inside half of that.
+- **Handheld Drone Jammer:** hold right-click to jam drones within a cone in front of you (64 blocks,
+  20° by default). It wears out as you use it; repair it with redstone dust.
+- Jamming adds static and lowers LQ, whatever the pilot's *Signal loss* setting. Full jamming is a failsafe, so the
+  quad drops or, with GPS Rescue, flies home (and out of the jam). People watching the drone's video see the static
+  too.
+- Freecam drones can't be jammed, because they don't exist on the server. Set `allowFreecam: false` if jammers
+  matter on your server.
 
 ## Vision
 
@@ -260,6 +357,8 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 | J   | Record video (toggle)           |
 | Y   | Arm payload (toggle, kamikaze)  |
 | U   | Detonate payload (kamikaze)     |
+| I   | Watch video (your channel)      |
+| -   | GPS Rescue (bind a key or switch) |
 
 **Keyboard (debug) radio.** Selectable in the calibration screen, in Mode 2:
 
@@ -274,11 +373,16 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 - **Radio Transmitter**: copper, levers, redstone and iron.
 - **Kamikaze Drone**: an FPV Drone and 1 to 5 TNT (shapeless). More TNT makes a bigger, heavier payload.
 - The **Creative Kamikaze Drone** has no recipe.
+- **LiPo Battery**: copper, redstone and a slime ball. Craft any LiPo Battery with redstone dust to recharge it.
+- **Spare Props** (4): paper and a stick.
+- **Drone Jammer**: iron, copper, redstone and a lightning rod.
+- **Handheld Drone Jammer**: iron, copper, redstone and a lightning rod.
 
 ## Configuration files
 
 - `config/blockflight/client.json`: selected controller, active profile, drone type, camera view, vision, recording
-  settings, Hold/Toggle modes changed from their defaults (`radioModes`, `keyModes`).
+  settings, wind, video channel, failsafe and GPS Rescue settings, Hold/Toggle modes changed from their defaults
+  (`radioModes`, `keyModes`).
 - `config/blockflight/osd.json`: OSD look and layout.
 - `config/blockflight/controllers/<guid>.json`: calibration and switch bindings, one file per radio.
 - `config/blockflight/profiles/*.json`: drone profiles. The presets are 5" Freestyle, 5" Racer, 3" Cinewhoop, Tiny Whoop
@@ -301,6 +405,15 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
       `500.0`.
   - `kamikazeBreaksBlocks`: whether that blast breaks blocks (default `true`)
   - `droneLightLevel`: brightness of the *Drone light* vision, 1 to 15 (default `15`); `0` turns drone lights off
+  - `persistentWear`: survival drones keep their battery charge and prop damage between flights (default `true`)
+  - `allowGpsRescue` (default `true`)
+  - `allowSpectating`: players may watch other pilots' video (default `true`)
+  - `jammerRadius`: how far Drone Jammer blocks reach, up to 256 (default `48`; `0` turns them off)
+  - `handheldJammerRange` (default `64`; `0` turns them off) and `handheldJammerAngle`, the cone's half-angle in
+    degrees (default `20`)
+
+  The singleplayer/LAN host and operators can change all of these in-game under *K → Server Rules*. Everyone else
+  can see them there.
 
 Versions 0.1.x used the id `fpvmod`. On first launch, `config/fpvmod/` and `config/fpvmod-server.json` are moved to
 the new names, so calibration, bindings and profiles carry over. Drones, goggles and radios in worlds from 0.1.x
@@ -361,7 +474,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.3.9 && git push origin v0.3.9`.
+  2. Tag the commit: `git tag v0.4.0 && git push origin v0.4.0`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -408,7 +521,7 @@ Notes for porting:
 ## Known limitations
 
 - Collision uses an axis-aligned box, which doesn't rotate with the quad. Hitting mobs and players isn't simulated.
-- There's no battery or voltage-sag simulation yet.
+- Watching needs the pilot's drone to be loaded near you (within the entity tracking range).
 - If the server crashes (rather than stops) while someone flies with *Drone light*, one invisible light block can be
   left where the drone was. Hold a Light item to see it, and break it.
 - The calibration wizard's radio path needs a real radio to verify. Automated tests drive it with the keyboard

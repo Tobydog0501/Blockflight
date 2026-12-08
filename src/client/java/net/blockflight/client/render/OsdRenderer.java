@@ -8,6 +8,8 @@ import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.OsdStore;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.VideoReceiver;
+import net.blockflight.entity.DroneEntity;
 import net.blockflight.osd.OsdConfig;
 import net.blockflight.osd.OsdElement;
 import net.blockflight.osd.Placement;
@@ -49,6 +51,11 @@ public final class OsdRenderer implements HudElement {
 	/*public void render(GuiGraphics g, DeltaTracker deltaTracker) {
 	*///?}
 		FpvSession session = FpvSession.get();
+		VideoReceiver watch = VideoReceiver.get();
+		if (!session.active() && watch.watching()) {
+			drawWatched(g, watch);
+			return;
+		}
 		if (!session.active()) {
 			if (Recorder.get().isRecording()) {
 				Font font = Minecraft.getInstance().font;
@@ -64,7 +71,7 @@ public final class OsdRenderer implements HudElement {
 		boolean fpv = ClientConfig.get().cameraView == ClientConfig.CameraView.FPV;
 
 		if (fpv && cfg.staticStrength > 0) {
-			drawStatic(g, w, h, (1 - data.signal) * cfg.staticStrength);
+			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength);
 		}
 		if (!cfg.enabled) {
 			return;
@@ -79,6 +86,36 @@ public final class OsdRenderer implements HudElement {
 			}
 		}
 	}
+
+	/** Someone else's video: their picture with what it can show of the OSD (no sticks, timer, home...). */
+	//? if >=26.1 {
+	private void drawWatched(GuiGraphicsExtractor g, VideoReceiver watch) {
+	//?} else {
+	/*private void drawWatched(GuiGraphics g, VideoReceiver watch) {
+	*///?}
+		OsdConfig cfg = OsdStore.get();
+		int w = g.guiWidth();
+		int h = g.guiHeight();
+		OsdData data = OsdData.fromWatched(watch);
+		if (cfg.staticStrength > 0) {
+			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength);
+		}
+		if (!cfg.enabled) {
+			return;
+		}
+		drawCrosshair(g, cfg, w / 2, h / 2);
+		drawHorizon(g, cfg, data, w, h);
+		for (OsdElement e : OsdElement.values()) {
+			if (cfg.placement(e).enabled && WATCHED_ELEMENTS.contains(e)) {
+				drawElement(g, cfg, data, e, w, h, false, false);
+			}
+		}
+	}
+
+	/** What a spectator's OSD can show. */
+	private static final java.util.Set<OsdElement> WATCHED_ELEMENTS = java.util.EnumSet.of(OsdElement.FLIGHT_MODE,
+		OsdElement.PROFILE_NAME, OsdElement.ARM_STATUS, OsdElement.HEADING, OsdElement.LINK_QUALITY, OsdElement.SPEED,
+		OsdElement.VERTICAL_SPEED, OsdElement.ALTITUDE, OsdElement.RECORDING, OsdElement.BATTERY, OsdElement.VIDEO_CHANNEL);
 
 	// ------------------------------------------------------------------ elements
 
@@ -146,6 +183,31 @@ public final class OsdRenderer implements HudElement {
 				show = (d.kamikaze || editor) && (!d.payloadArmed || blinkOn || editor);
 			}
 			case HOME -> text = homeArrow(d) + " " + Math.round(Math.sqrt(d.homeDx * d.homeDx + d.homeDz * d.homeDz)) + "m";
+			case BATTERY -> {
+				boolean perCell = cfg.perCellVoltage && d.cells > 0;
+				double v = perCell ? d.voltage / d.cells : d.voltage;
+				text = String.format(perCell ? "%.2fV" : "%.1fV", v);
+				boolean low = d.batteryEnabled && !d.watching && d.charge < 0.2;
+				color = low ? warn : color;
+				show = (d.batteryEnabled || editor) && (!low || blinkOn || editor);
+			}
+			case MAH_DRAWN -> {
+				text = Math.round(d.mahDrawn) + "mAh";
+				show = d.batteryEnabled || editor;
+			}
+			case CURRENT -> {
+				text = String.format("%.1fA", d.current);
+				show = d.batteryEnabled || editor;
+			}
+			case WIND -> {
+				text = ARROWS[(int) Math.round(((d.windRelative % 360) + 360) % 360 / 45.0) % 8] + " "
+					+ (cfg.metric ? String.format("%.0f M/S", d.windSpeed) : String.format("%.0f MPH", d.windSpeed * 2.237));
+				show = d.windSpeed > 0.2 || editor;
+			}
+			case VIDEO_CHANNEL -> {
+				text = DroneEntity.channelName(d.videoChannel) + " " + (d.videoChannel >= 0 ? DroneEntity.CHANNEL_MHZ[d.videoChannel] : "");
+				show = d.videoChannel >= 0 || editor;
+			}
 			case HEADING -> {
 				return drawCompass(g, cfg, d, e, w, h, dimmed);
 			}
