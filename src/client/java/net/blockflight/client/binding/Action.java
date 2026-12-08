@@ -31,7 +31,11 @@ public enum Action {
 	/** GPS Rescue: the quad flies itself home and lands while this is on. */
 	GPS_RESCUE("gps_rescue", InputConstants.UNKNOWN.getValue(), SwitchMode.HOLD, SwitchMode.TOGGLE),
 	/** Watch the video of the pilot on your channel (goggles on, not flying), or stop watching. */
-	WATCH("watch", InputConstants.KEY_I);
+	WATCH("watch", InputConstants.KEY_I),
+	/**
+	 * Replay Mod: pause / play the replay. Hold: on = paused. Toggle: each press flips it. No key, Replay Mod has P.
+	 */
+	REPLAY_PAUSE("replay_pause", InputConstants.UNKNOWN.getValue(), SwitchMode.TOGGLE, SwitchMode.TOGGLE);
 
 	public enum Kind { ON_OFF, TRIGGER }
 

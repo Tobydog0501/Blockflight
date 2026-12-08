@@ -17,6 +17,10 @@ public final class ControllerProfile {
 	public boolean calibrated = false;
 	/** Switch bindings keyed by action name. */
 	public Map<String, SwitchBinding> bindings = new java.util.HashMap<>();
+	/** Axis of the pot that sets the replay speed (Replay Mod), or -1. */
+	public int replaySpeedAxis = -1;
+	/** Turns the replay speed pot around (top = slowest). */
+	public boolean replaySpeedReversed = false;
 
 	public int axisFor(Channel ch) {
 		Integer i = channelAxis.get(ch);
@@ -54,6 +58,18 @@ public final class ControllerProfile {
 		}
 		AxisCalibration cal = calibration(axis);
 		return ch == Channel.THROTTLE ? cal.unipolar(raw[axis]) : cal.bipolar(raw[axis]);
+	}
+
+	/** The replay speed pot's position, 0..1 (bottom..top), or NaN if no pot is bound or it isn't reported. */
+	public double replaySpeedPot(float[] raw) {
+		int axis = replaySpeedAxis;
+		if (axis < 0 || raw == null || axis >= raw.length) {
+			return Double.NaN;
+		}
+		AxisCalibration cal = calibration(axis);
+		// A pot left alone during calibration has no endpoints: read it over the full raw range.
+		double v = cal.span() > 0.5 ? cal.unipolar(raw[axis]) : AxisCalibration.clamp((raw[axis] + 1) / 2.0, 0, 1);
+		return replaySpeedReversed ? 1 - v : v;
 	}
 
 	public ControllerProfile sanitize() {

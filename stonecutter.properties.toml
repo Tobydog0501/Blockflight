@@ -2,7 +2,7 @@
 mod.id = "blockflight"
 mod.name = "Blockflight"
 # Release version. A release tag must match: vX.Y.Z
-mod.version = "0.4.0"
+mod.version = "0.4.1"
 
 deps.fabric_loader = "0.20.1"
 deps.junit = "5.11.4"
@@ -15,9 +15,12 @@ mod.mc_compat = "~1.21.11"
 mod.mc_releases = ["1.21.11"]
 deps.fabric_api = "0.141.6+1.21.11"
 deps.modmenu = "17.0.1"
+# Dev runtime only (-Preplaymod)
+deps.replaymod = "1.21.11-2.6.28"
 
 ["26.3"]
 mod.mc_compat = "~26.3"
 mod.mc_releases = ["26.3"]
 deps.fabric_api = "0.167.0+26.3"
 deps.modmenu = "21.0.2"
+deps.replaymod = "26.3-2.6.28"

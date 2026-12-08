@@ -6,8 +6,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 - **Calibration wizard.** It records stick endpoints and centers, auto-detects which axis is throttle, yaw, pitch
   and roll (and their directions), and detects your stick mode (Mode 1/2/3/4).
 - **Switch bindings.** Flip a switch to bind it, as in Betaflight's Modes tab. Actions: arm, angle/horizon mode,
-  turtle mode, beeper, reset, goggles, quick deploy, camera view, OSD, DVR recording, and arm payload / detonate for
-  kamikaze drones. Every action also has a keyboard key in
+  turtle mode, beeper, reset, goggles, quick deploy, camera view, OSD, DVR recording, arm payload / detonate for
+  kamikaze drones, and play/pause for Replay Mod replays (plus a pot for the replay speed). Every action also has a keyboard key in
   *Options › Controls › Key Binds › Blockflight*. Each on/off action (arm, modes, turtle, beeper, recording, payload) can be
   set to **Hold** (on while the switch is in position or the button/key is held) or **Toggle** (each press turns it
   on or off), separately for the radio and the key.
@@ -25,6 +25,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   - **Drone entity:** a real, synced drone that other players see. Needs the mod on the server.
   - **Freecam:** a client-only camera rig with the same physics. It needs nothing on the server, so it works on
     vanilla servers too, and can optionally ghost through blocks.
+- **[Replay Mod](#replay-mod) support:** fly a Freecam drone through a replay, also while it's paused, and pause
+  the replay or change its speed from the radio.
 - **Kamikaze drone** with an explosive payload. It goes off when it hits something nose-first, or when you press
   Detonate, while its payload is armed. More TNT makes a bigger blast and a heavier drone. A creative-only version
   carries a fixed 1.2 kg payload with a blast power you set from 1 to 500. See [Kamikaze drone](#kamikaze-drone).
@@ -359,12 +361,51 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 | U   | Detonate payload (kamikaze)     |
 | I   | Watch video (your channel)      |
 | -   | GPS Rescue (bind a key or switch) |
+| -   | Replay: play / pause (bind a key or switch) |
 
 **Keyboard (debug) radio.** Selectable in the calibration screen, in Mode 2:
 
 - W/S: throttle
 - A/D: yaw
 - Arrow keys: pitch and roll
+
+## Replay Mod
+
+With [Replay Mod](https://www.replaymod.com/) installed, you can fly a drone through a replay as a camera.
+
+- **Fly:** open a replay and press **H** (or flip your goggles switch). In a replay you always fly
+  **Freecam**, whatever *Fly as* says and whatever the recorded server allowed. A replay has no server, and Replay
+  Mod's own camera can go anywhere anyway. The drone starts at the replay camera's eyes, with the same physics,
+  rates, OSD, camera views and vision as always.
+- **Real time:** the drone flies at normal speed whatever the replay speed is, even while the replay is paused, so
+  you can fly through a frozen moment or a slow-motion scene. Arming, switches, the menu and the DVR keep working
+  while the replay is paused.
+- **Recording the shot:** use the [DVR](#recording-dvr). With *Record OSD* off (the default), the video is the
+  clean camera picture, without Replay Mod's timeline.
+- **Where you stand:** signal, *Line of sight* and the range are measured from where you deployed. When you take
+  the goggles off, the replay camera goes back there.
+- **Recorded flights** play back as ordinary drones: a flight in the recording never takes over your camera.
+- **The flight ends** if Replay Mod takes the camera (a camera path, or clicking an entity), or when you jump
+  backwards in the timeline, because Replay Mod reloads the world.
+- **Keys.** While a replay is open, Replay Mod switches off other mods' keys that are on one of its own keys.
+  - For Blockflight these are **B** (quick deploy), **N** (arm), **J** (record), **K** (menu), **V** (camera view)
+    and **I** (watch). In a replay, use radio switches for those actions, or move them to free keys in
+    *Options › Controls › Key Binds › Blockflight*.
+  - **H** (goggles) still works: Blockflight reads it itself. It also toggles Replay Mod's path preview.
+
+### Pause and speed from the radio
+
+- **Play / pause:** bind **Replay: play / pause** in *Switch Bindings* to a button or switch.
+  - *Toggle* (the default): each press pauses or plays, like Replay Mod's P key.
+  - *Hold*: the switch position decides. ON is paused, OFF is playing.
+- **Speed pot:** at the bottom of *Switch Bindings*, click *Bind* next to **Replay speed (pot)** and turn the pot
+  (S1 on a Pocket) from one end to the other.
+  - Center is 1x. The lower half slows down to 0.1x, and the upper half speeds up to 7.75x, in the steps of Replay
+    Mod's speed slider. A small zone around center stays at 1x.
+  - The pot moves Replay Mod's slider, so the mouse and P keep working. It only takes over when you turn it.
+  - *Normal / Reverse* flips the direction. The live readout shows the speed the pot is set to.
+  - In EdgeTX, the pot has to output on a channel, the same as a switch. Add a mixer line with source S1, for
+    example on CH6.
 
 ## Recipes
 
@@ -451,7 +492,12 @@ Building needs JDK 21 and 25. Gradle downloads them automatically via the foojay
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
+# Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
+SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
 ```
+
+`-Preplaymod` also puts Replay Mod in `runClient`. The mod itself only talks to Replay Mod by reflection
+(`client/compat/ReplayModCompat`), so the jar has no dependency on it.
 
 CI doesn't run the in-game test, because it's too slow and flaky on free GitHub runners. Run it for each version
 before tagging a release.
@@ -474,7 +520,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.4.0 && git push origin v0.4.0`.
+  2. Tag the commit: `git tag v0.4.1 && git push origin v0.4.1`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -490,7 +536,9 @@ The game test covers:
 - the Creative Kamikaze Drone: fixed weight, the blast power slider and its limits;
 - the survival rules (goggles, radio linking, quick deploy refused);
 - a resting drone falling once the block under it is broken;
-- a dedicated-server round trip.
+- a dedicated-server round trip;
+- with `-Preplaymod` (instead of all of the above): a recorded flight not taking over the replay, Freecam in a
+  replay (also while it's paused), the radio's play/pause in Hold and Toggle mode, and the speed pot.
 
 It writes screenshots to `versions/<mc>/build/run/clientGameTest/screenshots/`.
 
@@ -524,6 +572,8 @@ Notes for porting:
 - Watching needs the pilot's drone to be loaded near you (within the entity tracking range).
 - If the server crashes (rather than stops) while someone flies with *Drone light*, one invisible light block can be
   left where the drone was. Hold a Light item to see it, and break it.
+- While a replay is paused, the motor sound keeps the pitch it had when the replay was paused. Minecraft updates
+  sounds on game ticks, and a paused replay has none.
 - The calibration wizard's radio path needs a real radio to verify. Automated tests drive it with the keyboard
   device.
 

@@ -41,6 +41,7 @@
   "key.blockflight.detonate": "Detonate payload (kamikaze)",
   "key.blockflight.gps_rescue": "GPS Rescue",
   "key.blockflight.watch": "Watch video (your channel)",
+  "key.blockflight.replay_pause": "Replay: play / pause",
 
   "screen.blockflight.menu": "Blockflight",
 
@@ -76,5 +77,8 @@
   "message.blockflight.no_video": "No video on %s.",
   "message.blockflight.no_video_in_use": "No video on %s (in use: %s).",
   "message.blockflight.watching": "Watching %s: %s",
+  "message.blockflight.replay_paused": "Replay paused",
+  "message.blockflight.replay_playing": "Replay playing (%s)",
+  "message.blockflight.replay_speed": "Replay speed %s",
   "message.blockflight.video_lost": "Video lost."
 }

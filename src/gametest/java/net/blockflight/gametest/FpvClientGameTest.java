@@ -38,6 +38,7 @@ import net.blockflight.rc.SwitchMode;
  * End-to-end smoke test: quick-deploys a drone in a creative world, flies it with simulated sticks,
  * and screenshots the FPV / chase / line-of-sight views and the settings screens.
  * Run with: SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   (26.x, no display needed)
+ *  (Replay Mod: add -Preplaymod to run ReplayModGameTest instead)
  *       or: xvfb-run -a ./gradlew :1.21.11:runClientGameTest           (GLFW versions need a virtual X display)
  * Screenshots end up in versions/<mc>/build/run/clientGameTest/screenshots.
  */
@@ -69,6 +70,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
+		if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("replaymod")) {
+			return; // -Preplaymod runs ReplayModGameTest only: Replay Mod would record (and slow down) every world here
+		}
 		ctx.runOnClient(mc -> {
 			JoystickManager js = JoystickManager.get();
 			js.poll();

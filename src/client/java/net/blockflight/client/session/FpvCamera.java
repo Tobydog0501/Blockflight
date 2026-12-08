@@ -69,7 +69,7 @@ public final class FpvCamera {
 				detached = true;
 			}
 			case LINE_OF_SIGHT -> {
-				position = mc.player.getEyePosition(partialTicks);
+				position = session.pilotEye(partialTicks);
 				lookAt(position, new Vec3(dronePos.x, dronePos.y, dronePos.z));
 				fullRotation = false;
 				detached = true;

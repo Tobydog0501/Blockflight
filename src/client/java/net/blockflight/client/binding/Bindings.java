@@ -33,6 +33,9 @@ public final class Bindings {
 	private static final Map<Action, Boolean> state = new EnumMap<>(Action.class);
 	private static final Map<Action, Boolean> triggered = new EnumMap<>(Action.class);
 	private static boolean primed;
+	/** The goggles key, read directly inside Replay Mod replays: down last frame, and pressed since the last update. */
+	private static boolean gogglesKeyWas;
+	private static boolean gogglesPressed;
 
 	private Bindings() {
 	}
@@ -70,6 +73,10 @@ public final class Bindings {
 			while (key.consumeClick()) {
 				keyClicked = true;
 			}
+			if (a == Action.TOGGLE_GOGGLES) {
+				keyClicked |= gogglesPressed;
+				gogglesPressed = false;
+			}
 			boolean radio = false;
 			if (profile != null && js.isConnected()) {
 				SwitchBinding b = profile.binding(a.name());
@@ -91,6 +98,32 @@ public final class Bindings {
 			}
 		}
 		primed = true;
+	}
+
+	/**
+	 * Called every frame while a Replay Mod replay is open. Replay Mod unbinds every other mod's key that is on one of
+	 * its replay keys while a replay is open (H is its path preview). Flying is what we're there for, so the goggles
+	 * key is read directly, every frame so that a quick tap isn't missed between two ticks.
+	 */
+	public static void pollReplayKeys() {
+		boolean down = keyboardKeyDown(KEYS.get(Action.TOGGLE_GOGGLES));
+		if (down && !gogglesKeyWas) {
+			gogglesPressed = true;
+		}
+		gogglesKeyWas = down;
+	}
+
+	/** Whether a keyboard key mapping's key is physically down. False for mouse buttons and unbound keys. */
+	private static boolean keyboardKeyDown(KeyMapping mapping) {
+		//? if >=26.1 {
+		InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(mapping);
+		if (key.getType() != InputConstants.Type.KEYBOARD || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
+		return InputConstants.isKeyDown(key.getValue());
+		//?} else {
+		/*InputConstants.Key key = KeyBindingHelper.getBoundKeyOf(mapping);
+		if (key.getType() != InputConstants.Type.KEYSYM || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
+		return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key.getValue());
+		*///?}
 	}
 
 	/** Whether an ON_OFF action is currently on (held, or toggled on by the radio or the key). */

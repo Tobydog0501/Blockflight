@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.render.Gfx;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.network.ModPayloads;
@@ -35,7 +36,9 @@ public class ServerRulesScreen extends SettingsScreen {
 		super(Component.literal("Server Rules"), parent, null, () -> {
 		}, 170);
 		setFactory(this::settings);
-		waiting = Minecraft.getInstance().level != null && ClientPlayNetworking.canSend(ModPayloads.RulesRequestC2S.TYPE);
+		// A replay has no server to ask (it only replays the recorded one's channel list).
+		waiting = Minecraft.getInstance().level != null && !ReplayModCompat.inReplay()
+			&& ClientPlayNetworking.canSend(ModPayloads.RulesRequestC2S.TYPE);
 		if (waiting) {
 			ClientPlayNetworking.send(new ModPayloads.RulesRequestC2S());
 		}

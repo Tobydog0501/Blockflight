@@ -1,6 +1,7 @@
 package net.blockflight.client.mixin;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.session.FpvSession;
 import net.minecraft.client.DeltaTracker;
@@ -31,7 +32,7 @@ public abstract class GameRendererMixin {
 	/*@Inject(method = "renderLevel", at = @At("HEAD"))
 	*///?}
 	private void blockflight$beforeCamera(DeltaTracker deltaTracker, CallbackInfo ci) {
-		FpvSession.get().onFrame();
+		BlockflightClient.onFrame();
 	}
 
 	//? if <26.1 {

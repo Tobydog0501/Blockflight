@@ -5,7 +5,7 @@
 	"name": "Blockflight game tests",
 	"environment": "*",
 	"entrypoints": {
-		"fabric-client-gametest": ["net.blockflight.gametest.FpvClientGameTest"]
+		"fabric-client-gametest": ["net.blockflight.gametest.FpvClientGameTest", "net.blockflight.gametest.ReplayModGameTest"]
 	},
 	"depends": {
 		"blockflight": "*"

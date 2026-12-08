@@ -223,6 +223,8 @@ public class CalibrationScreen extends FpvBaseScreen {
 				work.channelAxis.putAll(saved.channelAxis);
 				for (AxisCalibration c : saved.axes) work.axes.add(c.copy());
 				work.bindings.putAll(saved.bindings);
+				work.replaySpeedAxis = saved.replaySpeedAxis;
+				work.replaySpeedReversed = saved.replaySpeedReversed;
 			}
 		}
 	}

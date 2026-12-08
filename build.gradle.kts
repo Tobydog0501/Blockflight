@@ -4,7 +4,7 @@ plugins {
 	id("dev.kikugie.loom-back-compat")
 }
 
-// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.4.0+26.3.jar
+// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.4.1+26.3.jar
 version = "${sc.properties["mod.version"]}+${sc.current.version}"
 base.archivesName = sc.properties["mod.id"]
 
@@ -32,6 +32,11 @@ loom {
 repositories {
 	// Mod Menu (optional: its Configure button opens the Blockflight menu)
 	maven("https://maven.terraformersmc.com/releases") { name = "TerraformersMC" }
+	// Replay Mod, for testing in dev only (-Preplaymod)
+	exclusiveContent {
+		forRepository { maven("https://api.modrinth.com/maven") { name = "Modrinth" } }
+		filter { includeGroup("maven.modrinth") }
+	}
 }
 
 fabricApi {
@@ -55,6 +60,10 @@ dependencies {
 	// Only the API is compiled against; Mod Menu stays optional at runtime.
 	modCompileOnly("com.terraformersmc:modmenu:${sc.properties["deps.modmenu"]}") { isTransitive = false }
 	modLocalRuntime("com.terraformersmc:modmenu:${sc.properties["deps.modmenu"]}") { isTransitive = false }
+	// Replay Mod in the dev client and game tests with -Preplaymod. The mod only talks to it by reflection.
+	if (providers.gradleProperty("replaymod").isPresent) {
+		modLocalRuntime("maven.modrinth:replaymod:${sc.properties["deps.replaymod"]}") { isTransitive = false }
+	}
 
 	testImplementation(platform("org.junit:junit-bom:${sc.properties["deps.junit"]}"))
 	testImplementation("org.junit.jupiter:junit-jupiter")

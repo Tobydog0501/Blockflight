@@ -6,6 +6,7 @@ import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.OsdStore;
 import net.blockflight.client.config.ProfileStore;
+import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.input.JoystickManager;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.entity.DroneEntity;
@@ -99,6 +100,15 @@ public final class FpvSession {
 	private final Vector3d home = new Vector3d();
 	private float homeYaw;
 	private int serverRange = 160;
+	/**
+	 * Flying inside a Replay Mod replay: where the pilot stands (the replay camera's eye at launch) and which way it
+	 * looked. Replay Mod's camera follows the drone, so the pilot can't be taken from it while flying.
+	 */
+	private @Nullable Vec3 replayPilotEye;
+	private float replayPilotYRot;
+	private float replayPilotXRot;
+	/** Prop spin of the drone we fly, advanced per frame (the replay may be paused, a freecam rig has no synced motor). */
+	private float propAngle;
 
 	private double accumulator;
 	private long lastFrameNanos;
@@ -185,7 +195,8 @@ public final class FpvSession {
 
 	/** True if the server runs this mod (so entity drones are possible). */
 	public static boolean serverHasMod() {
-		return ClientPlayNetworking.canSend(ModPayloads.EnterFpvC2S.TYPE);
+		// A replay replays the recorded server's channel list, but there is no server to talk to.
+		return !ReplayModCompat.inReplay() && ClientPlayNetworking.canSend(ModPayloads.EnterFpvC2S.TYPE);
 	}
 
 	public void requestToggle() {
@@ -209,8 +220,14 @@ public final class FpvSession {
 		}
 	}
 
-	/** Freecam if chosen, or as a fallback when the server doesn't have the mod. Never for a kamikaze drone. */
+	/**
+	 * Freecam if chosen, or as a fallback when the server doesn't have the mod. Never for a kamikaze drone. Always in a
+	 * Replay Mod replay, which has no server.
+	 */
 	private boolean useFreecam() {
+		if (ReplayModCompat.inReplay()) {
+			return true;
+		}
 		if (serverHasMod() && radioLinkedToKamikaze()) {
 			return false; // kamikaze drones only exist as the real entity
 		}
@@ -284,7 +301,9 @@ public final class FpvSession {
 	private void beginFreecam() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null) return;
-		if (Boolean.FALSE.equals(serverAllowsFreecam)) {
+		boolean replay = ReplayModCompat.inReplay();
+		// The recorded server's rule doesn't apply to watching its recording.
+		if (!replay && Boolean.FALSE.equals(serverAllowsFreecam)) {
 			//? if >=26.1 {
 			mc.gui.hud.setOverlayMessage(Component.translatable("message.blockflight.freecam_disabled"), false);
 			//?} else {
@@ -305,6 +324,9 @@ public final class FpvSession {
 		home.set(start.x, start.y, start.z);
 		homeYaw = mc.player.getYRot();
 		serverRange = FREECAM_RANGE;
+		replayPilotEye = replay ? mc.player.getEyePosition() : null;
+		replayPilotYRot = mc.player.getYRot();
+		replayPilotXRot = mc.player.getXRot();
 		takeControl(rig, Kind.FREECAM);
 	}
 
@@ -427,7 +449,14 @@ public final class FpvSession {
 		Bindings.clearToggle(Action.ARM_PAYLOAD);
 		if (was && mc.player != null) {
 			mc.setCameraEntity(mc.player);
+			Vec3 eye = replayPilotEye;
+			if (eye != null && ReplayModCompat.inReplay()) {
+				// Replay Mod's camera followed the drone: back to where the flight started, like returning to your body.
+				mc.player.snapTo(eye.x, eye.y - mc.player.getEyeHeight(), eye.z, replayPilotYRot, replayPilotXRot);
+				mc.player.setYHeadRot(replayPilotYRot);
+			}
 		}
+		replayPilotEye = null;
 	}
 
 	// ------------------------------------------------------------------ per frame
@@ -477,7 +506,7 @@ public final class FpvSession {
 			accumulator = 0;
 		}
 		boolean wall = ClientConfig.get().rangeEdge == ClientConfig.RangeEdge.WALL && mc.player != null;
-		Vec3 pilot = wall ? mc.player.getEyePosition() : null;
+		Vec3 pilot = wall ? pilotEye(1) : null;
 		double wallRadius = wall ? SignalModel.rangeFor(serverRange) - 1.5 : 0;
 		frameStart.set(state.pos);
 		while (accumulator >= DronePhysics.DT && steps < 50) {
@@ -507,6 +536,7 @@ public final class FpvSession {
 		if (steps == 50) accumulator = 0;
 		alpha = accumulator / DronePhysics.DT;
 		if (state.armed) armedSeconds += frameDt;
+		propAngle = (float) ((propAngle + state.motor * 2.4 * 20 * frameDt) % (Math.PI * 2));
 		afterSteps(profile, frameDt);
 		if (state.pos.y < mc.level.getMinY() - 32) {
 			reset(); // fell out of the world
@@ -730,6 +760,11 @@ public final class FpvSession {
 		if (!active()) {
 			return;
 		}
+		if (replayPilotEye != null && mc.getCameraEntity() != drone) {
+			// Replay Mod took the camera (camera path, a click on an entity): the flight is over.
+			stop();
+			return;
+		}
 		if (detonationSent) {
 			// Waiting for the server to end the session; give up if it never does.
 			if (++detonationTicks > PENDING_TIMEOUT_TICKS) {
@@ -744,7 +779,7 @@ public final class FpvSession {
 
 		ClientConfig cfg = ClientConfig.get();
 		boolean failsafeAtEdge = cfg.rangeEdge == ClientConfig.RangeEdge.FAILSAFE;
-		Vec3 eye = mc.player.getEyePosition();
+		Vec3 eye = pilotEye(1);
 		Vec3 dronePos = new Vec3(state.pos.x, state.pos.y, state.pos.z);
 		double jam = kind == Kind.ENTITY ? drone.jam() : 0;
 		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY ? cfg.videoChannel : -1);
@@ -1052,6 +1087,24 @@ public final class FpvSession {
 
 	public Vector3d interpolatedPos(Vector3d dest) {
 		return prev.pos.lerp(state.pos, alpha, dest);
+	}
+
+	/** Prop spin angle of the drone we fly (radians), for the renderer. */
+	public float propAngle() {
+		return propAngle;
+	}
+
+	/**
+	 * Where the pilot's eyes are: the player's, or in a Replay Mod replay the spot the flight started from (Replay
+	 * Mod's camera follows the drone). Signal, line of sight and range are measured from here.
+	 */
+	public Vec3 pilotEye(float partialTicks) {
+		Vec3 eye = replayPilotEye;
+		if (eye != null) {
+			return eye;
+		}
+		Minecraft mc = Minecraft.getInstance();
+		return mc.player != null ? mc.player.getEyePosition(partialTicks) : Vec3.ZERO;
 	}
 
 	public Quaterniond interpolatedRot(Quaterniond dest) {
