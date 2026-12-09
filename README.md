@@ -380,8 +380,10 @@ With [Replay Mod](https://www.replaymod.com/) installed, you can fly a drone thr
 - **Real time:** the drone flies at normal speed whatever the replay speed is, even while the replay is paused, so
   you can fly through a frozen moment or a slow-motion scene. Arming, switches, the menu and the DVR keep working
   while the replay is paused.
+- **Clean view:** while you look through the goggles, Replay Mod's HUD is hidden: the timeline and buttons in a
+  replay, and the RECORDING indicator while it records a live game. It comes back when you take them off.
 - **Recording the shot:** use the [DVR](#recording-dvr). With *Record OSD* off (the default), the video is the
-  clean camera picture, without Replay Mod's timeline.
+  clean camera picture. Replay Mod's timeline is never in it.
 - **Where you stand:** signal, *Line of sight* and the range are measured from where you deployed. When you take
   the goggles off, the replay camera goes back there.
 - **Recorded flights** play back as ordinary drones: a flight in the recording never takes over your camera.
@@ -497,7 +499,8 @@ SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
 ```
 
 `-Preplaymod` also puts Replay Mod in `runClient`. The mod itself only talks to Replay Mod by reflection
-(`client/compat/ReplayModCompat`), so the jar has no dependency on it.
+(`client/compat/ReplayModCompat`) and two optional `@Pseudo` mixins that hide its HUD in the goggles
+(`ReplayOverlayMixin`, `RecordingIndicatorMixin`), so the jar has no dependency on it.
 
 CI doesn't run the in-game test, because it's too slow and flaky on free GitHub runners. Run it for each version
 before tagging a release.
@@ -520,7 +523,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.4.1 && git push origin v0.4.1`.
+  2. Tag the commit: `git tag v0.4.2 && git push origin v0.4.2`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version.
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -538,7 +541,8 @@ The game test covers:
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
 - with `-Preplaymod` (instead of all of the above): a recorded flight not taking over the replay, Freecam in a
-  replay (also while it's paused), the radio's play/pause in Hold and Toggle mode, and the speed pot.
+  replay (also while it's paused), the radio's play/pause in Hold and Toggle mode, the speed pot, and Replay
+  Mod's HUD hidden while flying (check the `replay-*` screenshots).
 
 It writes screenshots to `versions/<mc>/build/run/clientGameTest/screenshots/`.
 

@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Talks to Replay Mod (if installed) by reflection, so the mod has no build dependency on it and a changed Replay Mod
  * API only turns these features off. Inside a replay you can fly Freecam, and the radio can pause the replay and set
- * its speed.
+ * its speed. Replay Mod's HUD is hidden in the goggles by two optional mixins, {@code ReplayOverlayMixin} and
+ * {@code RecordingIndicatorMixin}.
  */
 public final class ReplayModCompat {
 	private static final boolean LOADED = FabricLoader.getInstance().isModLoaded("replaymod");

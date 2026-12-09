@@ -1,6 +1,7 @@
 {
 	"required": true,
 	"package": "net.blockflight.client.mixin",
+	"plugin": "net.blockflight.client.mixin.BlockflightMixinPlugin",
 	"compatibilityLevel": "JAVA_${java}",
 	"client": [
 		"CameraMixin",
@@ -8,7 +9,9 @@
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"LevelExtractorMixin",
-		"LightmapMixin"
+		"LightmapMixin",
+		"RecordingIndicatorMixin",
+		"ReplayOverlayMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

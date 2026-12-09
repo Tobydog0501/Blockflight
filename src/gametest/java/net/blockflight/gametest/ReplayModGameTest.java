@@ -104,9 +104,12 @@ public class ReplayModGameTest implements FabricClientGameTest {
 			assertTrue(ctx.computeOnClient(mc -> FpvSession.get().kind()) == FpvSession.Kind.ENTITY, "recorded flight is an entity drone");
 			// Long enough that the replay (slowed down below) can't reach its end, where Replay Mod pauses it.
 			waitMillis(ctx, 12000);
+			// No RECORDING indicator in the goggles; it's back once they're off.
+			ctx.takeScreenshot("replay-00-recording-flying");
 			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 			ctx.waitFor(mc -> !FpvSession.get().active(), 100);
 			waitMillis(ctx, 1000);
+			ctx.takeScreenshot("replay-00-recording-back");
 		}
 		Path replay = waitForNewReplay(ctx, folder, before);
 		System.out.println("[blockflight-test] replay: " + replay);
@@ -175,6 +178,7 @@ public class ReplayModGameTest implements FabricClientGameTest {
 			+ gameTime[0] + " -> " + gameTime[1]);
 		assertTrue(gameTime[1] == gameTime[0], "the paused replay should not tick");
 		assertTrue(height[1] > height[0] + 0.5, "the drone should fly while the replay is paused");
+		// Replay Mod's timeline and buttons are hidden in the goggles (back in replay-05-back).
 		ctx.takeScreenshot("replay-02-flying");
 		// V is Replay Mod's in a replay: switch the view directly.
 		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.CHASE);

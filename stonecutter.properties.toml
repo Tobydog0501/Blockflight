@@ -2,7 +2,7 @@
 mod.id = "blockflight"
 mod.name = "Blockflight"
 # Release version. A release tag must match: vX.Y.Z
-mod.version = "0.4.1"
+mod.version = "0.4.2"
 
 deps.fabric_loader = "0.20.1"
 deps.junit = "5.11.4"
