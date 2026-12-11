@@ -8,8 +8,11 @@ import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.VideoReceiver;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
-//? if <26.1 {
+//? if >=26.1 {
+//?} elif >=1.21.11 {
 /*import net.minecraft.world.level.Level;
+*///?} else {
+/*import net.minecraft.world.level.BlockGetter;
 *///?}
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -67,9 +70,12 @@ public abstract class CameraMixin {
 	//? if >=26.1 {
 	@Inject(method = "alignWithEntity", at = @At("TAIL"))
 	private void blockflight$alignWithDrone(float partialTicks, CallbackInfo ci) {
-	//?} else {
+	//?} elif >=1.21.11 {
 	/*@Inject(method = "setup", at = @At("TAIL"))
 	private void blockflight$alignWithDrone(Level level, Entity cameraEntity, boolean thirdPerson, boolean mirrored, float partialTicks, CallbackInfo ci) {
+	*///?} else {
+	/*@Inject(method = "setup", at = @At("TAIL"))
+	private void blockflight$alignWithDrone(BlockGetter level, Entity cameraEntity, boolean thirdPerson, boolean mirrored, float partialTicks, CallbackInfo ci) {
 	*///?}
 		FpvSession session = FpvSession.get();
 		VideoReceiver watch = VideoReceiver.get();

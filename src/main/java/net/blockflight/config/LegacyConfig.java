@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.blockflight.Blockflight;
-import net.fabricmc.loader.api.FabricLoader;
+import net.blockflight.platform.Platform;
 
 /** Moves config written by 0.1.x, when the mod id was "fpvmod", to the current names. */
 public final class LegacyConfig {
@@ -15,7 +15,7 @@ public final class LegacyConfig {
 
 	/** Call before any config is loaded. Does nothing once the new files exist. */
 	public static void migrate() {
-		migrate(FabricLoader.getInstance().getConfigDir());
+		migrate(Platform.configDir());
 	}
 
 	static void migrate(Path dir) {

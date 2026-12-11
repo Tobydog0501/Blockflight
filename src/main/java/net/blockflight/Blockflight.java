@@ -1,6 +1,5 @@
 package net.blockflight;
 
-import net.fabricmc.api.ModInitializer;
 import net.blockflight.config.LegacyConfig;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.network.ModPayloads;
@@ -15,20 +14,29 @@ import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class Blockflight implements ModInitializer {
+/** Common setup, called by the mod loader's entry point (BlockflightFabric / BlockflightNeoForge). */
+public final class Blockflight {
 	public static final String MOD_ID = "blockflight";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	@Override
-	public void onInitialize() {
+	private Blockflight() {
+	}
+
+	/** Config, packets and server-side packet handlers. Registries are filled separately (see the loader entry point). */
+	public static void init() {
 		LegacyConfig.migrate();
 		ServerConfig.load();
-		ModComponents.init();
-		ModBlocks.init();
-		ModEntities.init();
-		ModItems.init();
 		ModPayloads.init();
 		PilotSessions.init();
+	}
+
+	/** Fills every registry at once (Fabric; NeoForge fills them one registry event at a time). */
+	public static void registerContent() {
+		ModComponents.init();
+		ModBlocks.init();
+		ModBlocks.registerPoi();
+		ModEntities.init();
+		ModItems.init();
 	}
 
 	public static Identifier id(String path) {

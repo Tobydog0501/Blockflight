@@ -3,7 +3,7 @@ package net.blockflight.client.screen;
 import com.google.gson.Gson;
 import java.util.ArrayList;
 import java.util.List;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.blockflight.client.net.ClientNet;
 import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.render.Gfx;
 import net.blockflight.config.ServerConfig;
@@ -38,9 +38,9 @@ public class ServerRulesScreen extends SettingsScreen {
 		setFactory(this::settings);
 		// A replay has no server to ask (it only replays the recorded one's channel list).
 		waiting = Minecraft.getInstance().level != null && !ReplayModCompat.inReplay()
-			&& ClientPlayNetworking.canSend(ModPayloads.RulesRequestC2S.TYPE);
+			&& ClientNet.canSend(ModPayloads.RulesRequestC2S.TYPE);
 		if (waiting) {
-			ClientPlayNetworking.send(new ModPayloads.RulesRequestC2S());
+			ClientNet.send(new ModPayloads.RulesRequestC2S());
 		}
 	}
 
@@ -93,6 +93,8 @@ public class ServerRulesScreen extends SettingsScreen {
 		toggle(s, "Watching others' video", () -> r.allowSpectating, v -> r.allowSpectating = v);
 		toggle(s, "Survival wear", () -> r.persistentWear, v -> r.persistentWear = v,
 			"Survival drones keep their battery charge and prop damage between flights.");
+		toggle(s, "Mobs shoot at drones", () -> r.mobsShootDrones, v -> r.mobsShootDrones = v,
+			"Skeletons, pillagers, witches, blazes, ghasts and other ranged mobs shoot at drones they see, before their own target.");
 		number(s, "Drone light level", () -> r.droneLightLevel, v -> r.droneLightLevel = (int) Math.round(v), 0, ServerConfig.MAX_LIGHT_LEVEL,
 			1, r.droneLightLevel == 0 ? "off" : String.valueOf(r.droneLightLevel), "%.0f", "0 = drone lights off.");
 		s.add(new Setting.Header("Kamikaze"));
@@ -135,9 +137,9 @@ public class ServerRulesScreen extends SettingsScreen {
 		ServerConfig r = rules;
 		if (r != null && canEdit) {
 			String json = r.toJson();
-			if (!json.equals(received) && ClientPlayNetworking.canSend(ModPayloads.SetRulesC2S.TYPE)
+			if (!json.equals(received) && ClientNet.canSend(ModPayloads.SetRulesC2S.TYPE)
 				&& json.length() <= ModPayloads.MAX_RULES_JSON) {
-				ClientPlayNetworking.send(new ModPayloads.SetRulesC2S(json));
+				ClientNet.send(new ModPayloads.SetRulesC2S(json));
 			}
 		}
 	}

@@ -119,4 +119,11 @@ class ServerConfigTest {
 		assertEquals(ServerConfig.QuickDeploy.ALWAYS, back.quickDeploy);
 		assertEquals(7F, back.kamikazeMaxExplosionPower);
 	}
+
+	@Test
+	void mobsShootDronesUnlessTurnedOff() {
+		// Files from before 0.5.0 don't have the rule: on.
+		assertTrue(ServerConfig.parse("{\"configVersion\": 6}").mobsShootDrones);
+		assertFalse(ServerConfig.parse("{\"configVersion\": 6, \"mobsShootDrones\": false}").mobsShootDrones);
+	}
 }

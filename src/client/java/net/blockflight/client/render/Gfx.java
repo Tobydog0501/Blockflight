@@ -1,5 +1,9 @@
 package net.blockflight.client.render;
 
+//? if <1.21.11 {
+/*import com.mojang.math.Axis;
+*///?}
+import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 //? if >=26.1 {
@@ -7,6 +11,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
 /*import net.minecraft.client.gui.GuiGraphics;
 *///?}
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -14,8 +19,9 @@ import net.minecraft.util.FormattedCharSequence;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The GUI calls that 26.1 renamed (drawString became text, setScreen moved to gui, ...), so the rest of the code needs no
- * version blocks for them. Each helper calls the overload it is named after, on either version.
+ * The GUI calls that 26.1 renamed (drawString became text, setScreen moved to gui, ...), and the 2D transforms that were
+ * a 3D PoseStack on 1.21.1, so the rest of the code needs no version blocks for them. Each helper calls the overload it
+ * is named after, on every version.
  */
 public final class Gfx {
 	private Gfx() {
@@ -30,6 +36,15 @@ public final class Gfx {
 		*///?}
 	}
 
+	/** A cycle button builder showing {@code initial} first. */
+	public static <T> CycleButton.Builder<T> cycleButton(Function<T, Component> name, T initial) {
+		//? if >=1.21.11 {
+		return CycleButton.builder(name, initial);
+		//?} else {
+		/*return CycleButton.<T>builder(name).withInitialValue(initial);
+		*///?}
+	}
+
 	/** Opens a screen (null closes the current one). */
 	public static void setScreen(@Nullable Screen screen) {
 		//? if >=26.1 {
@@ -38,6 +53,69 @@ public final class Gfx {
 		/*Minecraft.getInstance().setScreen(screen);
 		*///?}
 	}
+
+	//? if >=26.1 {
+	public static void push(GuiGraphicsExtractor g) {
+		g.pose().pushMatrix();
+	}
+
+	public static void pop(GuiGraphicsExtractor g) {
+		g.pose().popMatrix();
+	}
+
+	public static void translate(GuiGraphicsExtractor g, float x, float y) {
+		g.pose().translate(x, y);
+	}
+
+	public static void scale(GuiGraphicsExtractor g, float x, float y) {
+		g.pose().scale(x, y);
+	}
+
+	/** Turns clockwise on screen. */
+	public static void rotate(GuiGraphicsExtractor g, float radians) {
+		g.pose().rotate(radians);
+	}
+	//?} elif >=1.21.11 {
+	/*public static void push(GuiGraphics g) {
+		g.pose().pushMatrix();
+	}
+
+	public static void pop(GuiGraphics g) {
+		g.pose().popMatrix();
+	}
+
+	public static void translate(GuiGraphics g, float x, float y) {
+		g.pose().translate(x, y);
+	}
+
+	public static void scale(GuiGraphics g, float x, float y) {
+		g.pose().scale(x, y);
+	}
+
+	public static void rotate(GuiGraphics g, float radians) {
+		g.pose().rotate(radians);
+	}
+	*///?} else {
+	/*public static void push(GuiGraphics g) {
+		g.pose().pushPose();
+	}
+
+	public static void pop(GuiGraphics g) {
+		g.pose().popPose();
+	}
+
+	public static void translate(GuiGraphics g, float x, float y) {
+		g.pose().translate(x, y, 0);
+	}
+
+	public static void scale(GuiGraphics g, float x, float y) {
+		g.pose().scale(x, y, 1);
+	}
+
+	public static void rotate(GuiGraphics g, float radians) {
+		g.pose().mulPose(Axis.ZP.rotation(radians));
+	}
+	*///?}
 
 	//? if >=26.1 {
 	public static void text(GuiGraphicsExtractor g, Font font, @Nullable String text, int x, int y, int color) {

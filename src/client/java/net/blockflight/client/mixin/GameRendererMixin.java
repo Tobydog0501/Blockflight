@@ -35,19 +35,34 @@ public abstract class GameRendererMixin {
 		BlockflightClient.onFrame();
 	}
 
-	//? if <26.1 {
+	//? if >=26.1 {
+	//?} elif >=1.21.11 {
 	/*// FPV camera field of view from the drone profile (26.x sets it in CameraMixin).
 	@Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
 	private void blockflight$fpvFov(Camera camera, float partialTicks, boolean useFovSetting, CallbackInfoReturnable<Float> cir) {
+		Float fov = blockflight$droneFov(camera.entity(), useFovSetting);
+		if (fov != null) cir.setReturnValue(fov);
+	}
+	*///?} else {
+	/*@Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
+	private void blockflight$fpvFov(Camera camera, float partialTicks, boolean useFovSetting, CallbackInfoReturnable<Double> cir) {
+		Float fov = blockflight$droneFov(camera.getEntity(), useFovSetting);
+		if (fov != null) cir.setReturnValue((double) fov);
+	}
+	*///?}
+
+	//? if <26.1 {
+	/*private static @org.jspecify.annotations.Nullable Float blockflight$droneFov(net.minecraft.world.entity.Entity cameraEntity, boolean useFovSetting) {
+		if (!useFovSetting) return null;
 		FpvSession session = FpvSession.get();
-		if (useFovSetting && session.active() && camera.entity() == session.drone()
-			&& ClientConfig.get().cameraView == ClientConfig.CameraView.FPV) {
-			cir.setReturnValue(FpvCamera.fpvVerticalFov());
+		if (session.active() && cameraEntity == session.drone() && ClientConfig.get().cameraView == ClientConfig.CameraView.FPV) {
+			return FpvCamera.fpvVerticalFov();
 		}
 		VideoReceiver watch = VideoReceiver.get();
-		if (useFovSetting && watch.watching() && camera.entity() == watch.drone()) {
-			cir.setReturnValue(FpvCamera.verticalFov(watch.drone().cameraFov()));
+		if (watch.watching() && cameraEntity == watch.drone()) {
+			return FpvCamera.verticalFov(watch.drone().cameraFov());
 		}
+		return null;
 	}
 
 	// While flying, the crosshair must not target blocks/entities around the drone (no remote mining!).
@@ -74,8 +89,10 @@ public abstract class GameRendererMixin {
 	/** DVR, clean picture: the world is finished but the GUI (OSD, HUD, screens) isn't drawn yet. */
 	//? if >=26.1 {
 	@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V"))
-	//?} else {
+	//?} elif >=1.21.11 {
 	/*@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V"))
+	*///?} else {
+	/*@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V"))
 	*///?}
 	private void blockflight$recordBeforeGui(CallbackInfo ci) {
 		Recorder.get().onFrame(blockflight$mainTarget(), false);

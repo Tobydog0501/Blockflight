@@ -68,7 +68,11 @@ public final class SignalModel {
 			pos.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
 			if (pos.equals(last)) continue;
 			last = pos.immutable();
+			//? if >=1.21.11 {
 			if (level.getBlockState(pos).isSolidRender()) solid++;
+			//?} else {
+			/*if (level.getBlockState(pos).isSolidRender(level, pos)) solid++;
+			*///?}
 		}
 		return Math.min(0.6, solid * 0.035);
 	}

@@ -1,5 +1,6 @@
 package net.blockflight.client.compat;
 
+//? if fabric {
 import com.terraformersmc.modmenu.api.ConfigScreenFactory;
 import com.terraformersmc.modmenu.api.ModMenuApi;
 import net.blockflight.client.screen.FpvMenuScreen;
@@ -11,3 +12,4 @@ public final class ModMenuCompat implements ModMenuApi {
 		return FpvMenuScreen::new;
 	}
 }
+//?}

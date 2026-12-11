@@ -5,7 +5,7 @@ import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.fabricmc.loader.api.FabricLoader;
+import net.blockflight.platform.Platform;
 import net.blockflight.Blockflight;
 import org.jspecify.annotations.Nullable;
 
@@ -84,13 +84,18 @@ public final class ServerConfig {
 	public int handheldJammerRange = 64;
 	/** Half-angle (degrees) of the Handheld Jammer's cone. */
 	public float handheldJammerAngle = 20;
+	/**
+	 * Hostile ranged mobs (skeletons, pillagers, witches, blazes, ghasts...) shoot at piloted drones they can see, before
+	 * their own target.
+	 */
+	public boolean mobsShootDrones = true;
 
 	public static ServerConfig get() {
 		return instance;
 	}
 
 	private static Path path() {
-		return FabricLoader.getInstance().getConfigDir().resolve("blockflight-server.json");
+		return Platform.configDir().resolve("blockflight-server.json");
 	}
 
 	public static void load() {

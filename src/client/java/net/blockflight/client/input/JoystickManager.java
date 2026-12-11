@@ -60,7 +60,9 @@ public final class JoystickManager {
 			activityGuid = d.guid();
 		}
 		if (activity.update(axes, buttons)) {
+			//? if >=1.21.2 {
 			Minecraft.getInstance().getFramerateLimitTracker().onInputReceived();
+			//?}
 		}
 	}
 

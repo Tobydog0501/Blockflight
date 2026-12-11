@@ -1,0 +1,21 @@
+{
+	"required": true,
+	"package": "net.blockflight.mixin",
+	"compatibilityLevel": "JAVA_${java}",
+	"mixins": [
+		"AbstractSkeletonInvoker",
+		"BlazeInvoker",
+		"BreezeShootMixin",
+		"CrossbowAttackMixin",
+		"GhastShootFireballGoalMixin",
+		"MobMixin",
+		"ShulkerInvoker",
+		"ThrownPotionMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

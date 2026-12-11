@@ -2,7 +2,7 @@ package net.blockflight.client.mixin;
 
 import java.util.List;
 import java.util.Set;
-import net.fabricmc.loader.api.FabricLoader;
+import net.blockflight.platform.Platform;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -14,7 +14,7 @@ public final class BlockflightMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		return !targetClassName.startsWith(REPLAY_MOD_PACKAGE) || FabricLoader.getInstance().isModLoaded("replaymod");
+		return !targetClassName.startsWith(REPLAY_MOD_PACKAGE) || Platform.isModLoaded("replaymod");
 	}
 
 	@Override

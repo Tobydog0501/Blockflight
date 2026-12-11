@@ -9,11 +9,12 @@
 	"icon": "assets/blockflight/icon.png",
 	"environment": "*",
 	"entrypoints": {
-		"main": ["net.blockflight.Blockflight"],
-		"client": ["net.blockflight.client.BlockflightClient"],
+		"main": ["net.blockflight.fabric.BlockflightFabric"],
+		"client": ["net.blockflight.client.fabric.BlockflightFabricClient"],
 		"modmenu": ["net.blockflight.client.compat.ModMenuCompat"]
 	},
 	"mixins": [
+		"blockflight.mixins.json",
 		{
 			"config": "blockflight.client.mixins.json",
 			"environment": "client"

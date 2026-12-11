@@ -4,16 +4,13 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.blockflight.Blockflight;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.KamikazeDroneEntity;
 import net.blockflight.item.CreativeKamikazeDroneItem;
 import net.blockflight.item.RadioItem;
+import net.blockflight.network.Net;
 import net.blockflight.network.ModPayloads.ArmPayloadC2S;
 import net.blockflight.network.ModPayloads.BeepC2S;
 import net.blockflight.network.ModPayloads.DetonateC2S;
@@ -40,12 +37,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+//? if >=1.21.11 {
 import net.minecraft.server.permissions.Permissions;
+//?}
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+//? if >=1.21.11 {
 import net.minecraft.world.entity.EntitySpawnReason;
+//?}
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -67,48 +68,83 @@ public final class PilotSessions {
 	}
 
 	public static void init() {
-		ServerPlayNetworking.registerGlobalReceiver(EnterFpvC2S.TYPE, (p, ctx) -> enter(ctx.player(), p.droneId()));
-		ServerPlayNetworking.registerGlobalReceiver(ExitFpvC2S.TYPE, (p, ctx) -> end(ctx.player(), null));
-		ServerPlayNetworking.registerGlobalReceiver(QuickDeployC2S.TYPE, (p, ctx) -> quickDeploy(ctx.player()));
-		ServerPlayNetworking.registerGlobalReceiver(BeepC2S.TYPE, (p, ctx) -> beep(ctx.player()));
-		ServerPlayNetworking.registerGlobalReceiver(DroneStateC2S.TYPE, (p, ctx) -> state(ctx.player(), p));
-		ServerPlayNetworking.registerGlobalReceiver(DetonateC2S.TYPE, (p, ctx) -> detonate(ctx.player(), p));
-		ServerPlayNetworking.registerGlobalReceiver(ArmPayloadC2S.TYPE, (p, ctx) -> armPayload(ctx.player(), p));
-		ServerPlayNetworking.registerGlobalReceiver(DroneLightC2S.TYPE, (p, ctx) -> droneLight(ctx.player(), p));
-		ServerPlayNetworking.registerGlobalReceiver(DroneWearC2S.TYPE, (p, ctx) -> wear(ctx.player(), p));
-		ServerPlayNetworking.registerGlobalReceiver(VideoC2S.TYPE, (p, ctx) -> video(ctx.player(), p));
-		ServerPlayNetworking.registerGlobalReceiver(RulesRequestC2S.TYPE, (p, ctx) -> sendRulesJson(ctx.player()));
-		ServerPlayNetworking.registerGlobalReceiver(SetRulesC2S.TYPE, (p, ctx) -> setRules(ctx.player(), p.json()));
-		ServerPlayNetworking.registerGlobalReceiver(SetBlastPowerC2S.TYPE, (p, ctx) -> CreativeKamikazeDroneItem.setBlastPower(
-			ctx.player(), p.offhand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, p.power()));
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> end(handler.player, null));
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> sendRules(handler.player));
-		ServerTickEvents.END_SERVER_TICK.register(PilotSessions::tick);
-		// Let go of every drone before the world is saved, so no drone light is left behind in it.
-		ServerLifecycleEvents.SERVER_STOPPING.register(server -> SESSIONS.values().forEach(s -> releaseDrone(server, s)));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> SESSIONS.clear());
+		Net.receive(EnterFpvC2S.TYPE, (p, player) -> enter(player, p.droneId()));
+		Net.receive(ExitFpvC2S.TYPE, (p, player) -> end(player, null));
+		Net.receive(QuickDeployC2S.TYPE, (p, player) -> quickDeploy(player));
+		Net.receive(BeepC2S.TYPE, (p, player) -> beep(player));
+		Net.receive(DroneStateC2S.TYPE, (p, player) -> state(player, p));
+		Net.receive(DetonateC2S.TYPE, (p, player) -> detonate(player, p));
+		Net.receive(ArmPayloadC2S.TYPE, (p, player) -> armPayload(player, p));
+		Net.receive(DroneLightC2S.TYPE, (p, player) -> droneLight(player, p));
+		Net.receive(DroneWearC2S.TYPE, (p, player) -> wear(player, p));
+		Net.receive(VideoC2S.TYPE, (p, player) -> video(player, p));
+		Net.receive(RulesRequestC2S.TYPE, (p, player) -> sendRulesJson(player));
+		Net.receive(SetRulesC2S.TYPE, (p, player) -> setRules(player, p.json()));
+		Net.receive(SetBlastPowerC2S.TYPE, (p, player) -> CreativeKamikazeDroneItem.setBlastPower(
+			player, p.offhand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, p.power()));
+	}
+
+	// Loader events (wired up in BlockflightFabric / BlockflightNeoForge).
+
+	public static void onJoin(ServerPlayer player) {
+		sendRules(player);
+	}
+
+	public static void onDisconnect(ServerPlayer player) {
+		end(player, null);
+	}
+
+	public static void onServerTick(MinecraftServer server) {
+		tick(server);
+	}
+
+	/** Lets go of every drone before the world is saved, so no drone light is left behind in it. */
+	public static void onServerStopping(MinecraftServer server) {
+		SESSIONS.values().forEach(s -> releaseDrone(server, s));
+	}
+
+	public static void onServerStopped(MinecraftServer server) {
+		SESSIONS.clear();
+	}
+
+	/** Whether anyone on the server is flying a drone right now (cheap; mobs check it before looking for drones). */
+	public static boolean anyoneFlying() {
+		return !SESSIONS.isEmpty();
 	}
 
 	/** The rules clients need to know (both rule payloads). */
 	private static void sendRules(ServerPlayer player) {
 		ServerConfig cfg = ServerConfig.get();
-		if (ServerPlayNetworking.canSend(player, ServerRulesS2C.TYPE)) {
-			ServerPlayNetworking.send(player, new ServerRulesS2C(cfg.allowFreecam));
+		if (Net.canSend(player, ServerRulesS2C.TYPE)) {
+			Net.send(player, new ServerRulesS2C(cfg.allowFreecam));
 		}
-		if (ServerPlayNetworking.canSend(player, ServerRules2S2C.TYPE)) {
-			ServerPlayNetworking.send(player, new ServerRules2S2C(cfg.allowSpectating, cfg.allowGpsRescue, cfg.persistentWear,
-				cfg.requireGoggles, maxRange(player.level().getServer())));
+		if (Net.canSend(player, ServerRules2S2C.TYPE)) {
+			Net.send(player, new ServerRules2S2C(cfg.allowSpectating, cfg.allowGpsRescue, cfg.persistentWear,
+				cfg.requireGoggles, maxRange(level(player).getServer())));
 		}
 	}
 
 	/** Whether a player may change the server rules: the singleplayer/LAN host, or an operator. */
 	public static boolean canEditRules(ServerPlayer player) {
-		MinecraftServer server = player.level().getServer();
+		MinecraftServer server = level(player).getServer();
+		//? if >=1.21.11 {
 		return server.isSingleplayerOwner(player.nameAndId()) || player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		//?} else {
+		/*return server.isSingleplayerOwner(player.getGameProfile()) || player.hasPermissions(2);
+		*///?}
+	}
+
+	/** The server level the player is in. */
+	private static ServerLevel level(ServerPlayer player) {
+		//? if >=1.21.11 {
+		return player.level();
+		//?} else {
+		/*return player.serverLevel();
+		*///?}
 	}
 
 	private static void sendRulesJson(ServerPlayer player) {
-		ServerPlayNetworking.send(player, new RulesS2C(ServerConfig.get().toJson(), canEditRules(player)));
+		Net.send(player, new RulesS2C(ServerConfig.get().toJson(), canEditRules(player)));
 	}
 
 	/** The Server Rules screen saved new rules: check, save, and tell everyone. */
@@ -123,7 +159,7 @@ public final class PilotSessions {
 		} else {
 			Blockflight.LOGGER.info("{} changed the Blockflight server rules", player.getName().getString());
 		}
-		for (ServerPlayer p : player.level().getServer().getPlayerList().getPlayers()) {
+		for (ServerPlayer p : level(player).getServer().getPlayerList().getPlayers()) {
 			sendRules(p);
 		}
 		sendRulesJson(player);
@@ -147,7 +183,7 @@ public final class PilotSessions {
 
 	private static void enter(ServerPlayer player, int droneId) {
 		end(player, null);
-		ServerLevel level = player.level();
+		ServerLevel level = level(player);
 		DroneEntity drone = null;
 		if (droneId >= 0 && level.getEntity(droneId) instanceof DroneEntity d) {
 			drone = d;
@@ -183,7 +219,7 @@ public final class PilotSessions {
 				return "message.blockflight.need_radio";
 			}
 		}
-		if (horizontalDistance(player, drone) > maxRange(player.level().getServer())) {
+		if (horizontalDistance(player, drone) > maxRange(level(player).getServer())) {
 			return "message.blockflight.out_of_range";
 		}
 		return null;
@@ -191,7 +227,7 @@ public final class PilotSessions {
 
 	/** The drone linked to the player's radio, else the nearest drone they own within range. */
 	private static @Nullable DroneEntity findDefaultDrone(ServerPlayer player) {
-		ServerLevel level = player.level();
+		ServerLevel level = level(player);
 		ItemStack radio = RadioItem.activeRadio(player);
 		if (radio != null && radio.has(ModComponents.LINKED_DRONE)
 			&& level.getEntity(radio.get(ModComponents.LINKED_DRONE)) instanceof DroneEntity linked) {
@@ -214,11 +250,11 @@ public final class PilotSessions {
 		drone.setPilot(player.getUUID());
 		drone.setPilotName(player.getName().getString());
 		SESSIONS.put(player.getUUID(), new Session(drone.getUUID(), drone.getId()));
-		ServerPlayNetworking.send(player, new SessionStartS2C(
-			drone.getId(), drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ(), drone.getYRot(), maxRange(player.level().getServer())
+		Net.send(player, new SessionStartS2C(
+			drone.getId(), drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ(), drone.getYRot(), maxRange(level(player).getServer())
 		));
-		if (ServerPlayNetworking.canSend(player, DroneWearS2C.TYPE)) {
-			ServerPlayNetworking.send(player, new DroneWearS2C(drone.getId(), drone.batteryCharge(), drone.propHealth()));
+		if (Net.canSend(player, DroneWearS2C.TYPE)) {
+			Net.send(player, new DroneWearS2C(drone.getId(), drone.batteryCharge(), drone.propHealth()));
 		}
 	}
 
@@ -229,7 +265,7 @@ public final class PilotSessions {
 			return;
 		}
 		end(player, null);
-		ServerLevel level = player.level();
+		ServerLevel level = level(player);
 		DroneEntity drone = null;
 		for (DroneEntity d : DroneEntity.ownedBy(level, player.getUUID())) {
 			// Only regular drones: quick deploy never recalls a kamikaze drone.
@@ -239,7 +275,11 @@ public final class PilotSessions {
 			}
 		}
 		if (drone == null) {
+			//? if >=1.21.11 {
 			drone = ModEntities.DRONE.create(level, EntitySpawnReason.COMMAND);
+			//?} else {
+			/*drone = ModEntities.DRONE.create(level);
+			*///?}
 			if (drone == null) {
 				return;
 			}
@@ -259,9 +299,9 @@ public final class PilotSessions {
 		// On the ground 1.5 blocks ahead, like setting it down on a launch pad.
 		Vec3 pos = player.position().add(flat.scale(1.5));
 		drone.setPos(pos);
-		if (!player.level().noCollision(drone, drone.getBoundingBox())) {
+		if (!level(player).noCollision(drone, drone.getBoundingBox())) {
 			drone.setPos(pos.add(0, 1.0, 0));
-			if (!player.level().noCollision(drone, drone.getBoundingBox())) {
+			if (!level(player).noCollision(drone, drone.getBoundingBox())) {
 				drone.setPos(player.position().add(0, player.getBbHeight() + 0.3, 0));
 			}
 		}
@@ -277,7 +317,7 @@ public final class PilotSessions {
 		if (session == null || session.droneId != p.droneId()) {
 			return;
 		}
-		if (!(player.level().getEntity(session.droneUuid) instanceof DroneEntity drone)) {
+		if (!(level(player).getEntity(session.droneUuid) instanceof DroneEntity drone)) {
 			end(player, "message.blockflight.drone_lost");
 			return;
 		}
@@ -289,7 +329,7 @@ public final class PilotSessions {
 		}
 		double dx = p.x() - player.getX();
 		double dz = p.z() - player.getZ();
-		if (Math.sqrt(dx * dx + dz * dz) > maxRange(player.level().getServer()) + RANGE_SLACK) {
+		if (Math.sqrt(dx * dx + dz * dz) > maxRange(level(player).getServer()) + RANGE_SLACK) {
 			end(player, "message.blockflight.out_of_range");
 			return;
 		}
@@ -338,7 +378,7 @@ public final class PilotSessions {
 		if (session == null || session.droneId != droneId) {
 			return null;
 		}
-		return player.level().getEntity(session.droneUuid) instanceof DroneEntity d && !d.isRemoved() ? d : null;
+		return level(player).getEntity(session.droneUuid) instanceof DroneEntity d && !d.isRemoved() ? d : null;
 	}
 
 	/** A kamikaze pilot's payload went off: blow up the drone and end the session. */
@@ -347,7 +387,7 @@ public final class PilotSessions {
 		if (session == null || session.droneId != p.droneId()) {
 			return;
 		}
-		if (!(player.level().getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone) || drone.isRemoved()) {
+		if (!(level(player).getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone) || drone.isRemoved()) {
 			return;
 		}
 		double x = drone.getX();
@@ -364,7 +404,7 @@ public final class PilotSessions {
 			}
 		}
 		// Explosion first, so the pilot's client gets it before the session ends.
-		drone.detonate(player.level(), player, x, y, z);
+		drone.detonate(level(player), player, x, y, z);
 		RadioItem.unlinkAll(player, drone.getUUID());
 		end(player, "message.blockflight.detonated");
 	}
@@ -375,7 +415,7 @@ public final class PilotSessions {
 		if (session == null || session.droneId != p.droneId()) {
 			return;
 		}
-		if (player.level().getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone && !drone.isRemoved()) {
+		if (level(player).getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone && !drone.isRemoved()) {
 			drone.setPayloadArmed(p.armed());
 		}
 	}
@@ -386,7 +426,7 @@ public final class PilotSessions {
 		if (session == null || session.droneId != p.droneId()) {
 			return;
 		}
-		if (!(player.level().getEntity(session.droneUuid) instanceof DroneEntity drone) || drone.isRemoved()) {
+		if (!(level(player).getEntity(session.droneUuid) instanceof DroneEntity drone) || drone.isRemoved()) {
 			return;
 		}
 		boolean allowed = ServerConfig.get().droneLightLevel > 0;
@@ -417,12 +457,12 @@ public final class PilotSessions {
 		Session session = SESSIONS.get(player.getUUID());
 		Entity drone = null;
 		if (session != null) {
-			drone = player.level().getEntity(session.droneUuid);
+			drone = level(player).getEntity(session.droneUuid);
 		} else {
 			drone = findDefaultDrone(player);
 		}
 		if (drone != null) {
-			player.level().playSound(null, drone.getX(), drone.getY(), drone.getZ(),
+			level(player).playSound(null, drone.getX(), drone.getY(), drone.getZ(),
 				SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.NEUTRAL, 1.0F, 1.9F);
 		}
 	}
@@ -438,7 +478,7 @@ public final class PilotSessions {
 				reason = "";
 			} else if (!player.isAlive()) {
 				reason = "message.blockflight.pilot_down";
-			} else if (!(player.level().getEntity(e.getValue().droneUuid) instanceof DroneEntity d) || d.isRemoved()) {
+			} else if (!(level(player).getEntity(e.getValue().droneUuid) instanceof DroneEntity d) || d.isRemoved()) {
 				reason = "message.blockflight.drone_lost";
 			} else {
 				drone = d;
@@ -447,13 +487,13 @@ public final class PilotSessions {
 				it.remove();
 				releaseDrone(server, e.getValue());
 				if (player != null && !reason.isEmpty()) {
-					ServerPlayNetworking.send(player, new SessionEndS2C(reason));
+					Net.send(player, new SessionEndS2C(reason));
 				}
 			} else if (!player.getUUID().equals(drone.getPilot())) {
 				it.remove();
-				ServerPlayNetworking.send(player, new SessionEndS2C("message.blockflight.drone_lost"));
+				Net.send(player, new SessionEndS2C("message.blockflight.drone_lost"));
 			} else {
-				Jamming.update(player.level(), drone);
+				Jamming.update(level(player), drone);
 			}
 		}
 	}
@@ -464,9 +504,9 @@ public final class PilotSessions {
 		if (session == null) {
 			return;
 		}
-		releaseDrone(player.level().getServer(), session);
+		releaseDrone(level(player).getServer(), session);
 		if (reason != null) {
-			ServerPlayNetworking.send(player, new SessionEndS2C(reason));
+			Net.send(player, new SessionEndS2C(reason));
 		}
 	}
 
@@ -481,6 +521,6 @@ public final class PilotSessions {
 
 	private static void refuse(ServerPlayer player, String key) {
 		Blockflight.overlay(player, Component.translatable(key));
-		ServerPlayNetworking.send(player, new SessionEndS2C(key));
+		Net.send(player, new SessionEndS2C(key));
 	}
 }

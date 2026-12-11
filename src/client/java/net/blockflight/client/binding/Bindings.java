@@ -4,9 +4,10 @@ import java.util.EnumMap;
 import java.util.Map;
 //? if >=26.1 {
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-//?} else {
+//?} elif fabric {
 /*import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 *///?}
+import java.util.function.UnaryOperator;
 import net.blockflight.Blockflight;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.input.JoystickManager;
@@ -24,7 +25,12 @@ import org.jspecify.annotations.Nullable;
  * into one state per action. Evaluated once per client tick.
  */
 public final class Bindings {
+	//? if >=1.21.11 {
 	public static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Blockflight.id("fpv"));
+	//?} else {
+	/*// Same translation key as the newer versions' registered category.
+	public static final String CATEGORY = "key.category.blockflight.fpv";
+	*///?}
 	private static final Map<Action, KeyMapping> KEYS = new EnumMap<>(Action.class);
 	public static KeyMapping openMenu;
 
@@ -40,18 +46,11 @@ public final class Bindings {
 	private Bindings() {
 	}
 
-	public static void registerKeys() {
-		//? if >=26.1 {
-		openMenu = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.blockflight.menu", InputConstants.KEY_K, CATEGORY));
-		//?} else {
-		/*openMenu = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.blockflight.menu", InputConstants.KEY_K, CATEGORY));
-		*///?}
+	/** Creates the key mappings and hands each to the mod loader's {@code register} (which returns the mapping to use). */
+	public static void registerKeys(UnaryOperator<KeyMapping> register) {
+		openMenu = register.apply(new KeyMapping("key.blockflight.menu", InputConstants.KEY_K, CATEGORY));
 		for (Action a : Action.values()) {
-			//? if >=26.1 {
-			KEYS.put(a, KeyMappingHelper.registerKeyMapping(new KeyMapping(a.translationKey(), a.defaultKey, CATEGORY)));
-			//?} else {
-			/*KEYS.put(a, KeyBindingHelper.registerKeyBinding(new KeyMapping(a.translationKey(), a.defaultKey, CATEGORY)));
-			*///?}
+			KEYS.put(a, register.apply(new KeyMapping(a.translationKey(), a.defaultKey, CATEGORY)));
 		}
 	}
 
@@ -119,10 +118,14 @@ public final class Bindings {
 		InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(mapping);
 		if (key.getType() != InputConstants.Type.KEYBOARD || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
 		return InputConstants.isKeyDown(key.getValue());
-		//?} else {
+		//?} elif >=1.21.11 {
 		/*InputConstants.Key key = KeyBindingHelper.getBoundKeyOf(mapping);
 		if (key.getType() != InputConstants.Type.KEYSYM || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
 		return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key.getValue());
+		*///?} else {
+		/*InputConstants.Key key = mapping.getKey();
+		if (key.getType() != InputConstants.Type.KEYSYM || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
+		return InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), key.getValue());
 		*///?}
 	}
 

@@ -5,7 +5,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import net.blockflight.Blockflight;
 import net.blockflight.rc.ReplaySpeed;
-import net.fabricmc.loader.api.FabricLoader;
+import net.blockflight.platform.Platform;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * {@code RecordingIndicatorMixin}.
  */
 public final class ReplayModCompat {
-	private static final boolean LOADED = FabricLoader.getInstance().isModLoaded("replaymod");
+	private static final boolean LOADED = Platform.isModLoaded("replaymod");
 	private static boolean failed;
 	private static boolean resolved;
 	private static boolean warnedThrow;

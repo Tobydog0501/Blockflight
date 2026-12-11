@@ -6,8 +6,10 @@ import net.blockflight.block.JammerBlock;
 //? if >=26.1 {
 import java.util.Set;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
-//?} else {
+//?} elif fabric {
 /*import net.fabricmc.fabric.api.object.builder.v1.world.poi.PointOfInterestHelper;
+*///?} else {
+/*import java.util.Set;
 *///?}
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -35,14 +37,26 @@ public final class ModBlocks {
 
 	private static Block register(String name, Function<BlockBehaviour.Properties, Block> factory, BlockBehaviour.Properties props) {
 		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Blockflight.id(name));
+		//? if >=1.21.11 {
 		return Registry.register(BuiltInRegistries.BLOCK, key, factory.apply(props.setId(key)));
+		//?} else {
+		/*return Registry.register(BuiltInRegistries.BLOCK, key, factory.apply(props));
+		*///?}
 	}
 
+	/** Registers the blocks (by loading this class). */
 	public static void init() {
+	}
+
+	public static void registerPoi() {
 		//? if >=26.1 {
 		PoiTypes.register(BuiltInRegistries.POINT_OF_INTEREST_TYPE, JAMMER_POI, Set.copyOf(DRONE_JAMMER.getStateDefinition().getPossibleStates()), 0, 1);
-		//?} else {
+		//?} elif fabric {
 		/*PointOfInterestHelper.register(JAMMER_POI.identifier(), 0, 1, DRONE_JAMMER);
+		*///?} else {
+		/*// NeoForge maps the block states to the POI type itself when it is registered.
+		Registry.register(BuiltInRegistries.POINT_OF_INTEREST_TYPE, JAMMER_POI,
+			new PoiType(Set.copyOf(DRONE_JAMMER.getStateDefinition().getPossibleStates()), 0, 1));
 		*///?}
 	}
 }

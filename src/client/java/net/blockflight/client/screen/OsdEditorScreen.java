@@ -16,8 +16,12 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?}
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+//? if >=1.21.11 {
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+//?} else {
+/*import com.mojang.blaze3d.platform.InputConstants;
+*///?}
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
@@ -118,7 +122,11 @@ public class OsdEditorScreen extends FpvBaseScreen {
 			: selected.displayName + (cfg.placement(selected).enabled ? "" : " (hidden)") + "  - arrows nudge, right-click hides";
 		Gfx.centered(g, font, info, width / 2, height / 2 + 58, 0xFFFFFFFF);
 		if (hovered != null && hovered != selected) {
+			//? if >=1.21.11 {
 			g.setTooltipForNextFrame(Component.literal(hovered.displayName), mouseX, mouseY);
+			//?} else {
+			/*setTooltipForNextRenderPass(Component.literal(hovered.displayName));
+			*///?}
 		}
 	}
 
@@ -131,68 +139,104 @@ public class OsdEditorScreen extends FpvBaseScreen {
 		return found;
 	}
 
+	//? if >=1.21.11 {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (super.mouseClicked(event, doubleClick)) {
-			return true;
-		}
-		OsdElement e = elementAt(event.x(), event.y());
-		if (event.button() == RIGHT && e != null) {
+		return super.mouseClicked(event, doubleClick) || clicked(event.x(), event.y(), event.button());
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		return dragged(event.x(), event.y(), event.hasShiftDown()) || super.mouseDragged(event, dx, dy);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		return released() || super.mouseReleased(event);
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		int dx = event.isLeft() ? -1 : event.isRight() ? 1 : 0;
+		int dy = event.isUp() ? -1 : event.isDown() ? 1 : 0;
+		return nudge(dx, dy) || super.keyPressed(event);
+	}
+	//?} else {
+	/*@Override
+	public boolean mouseClicked(double x, double y, int button) {
+		return super.mouseClicked(x, y, button) || clicked(x, y, button);
+	}
+
+	@Override
+	public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+		return dragged(x, y, hasShiftDown()) || super.mouseDragged(x, y, button, dx, dy);
+	}
+
+	@Override
+	public boolean mouseReleased(double x, double y, int button) {
+		return released() || super.mouseReleased(x, y, button);
+	}
+
+	@Override
+	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		int dx = key == InputConstants.KEY_LEFT ? -1 : key == InputConstants.KEY_RIGHT ? 1 : 0;
+		int dy = key == InputConstants.KEY_UP ? -1 : key == InputConstants.KEY_DOWN ? 1 : 0;
+		return nudge(dx, dy) || super.keyPressed(key, scanCode, modifiers);
+	}
+	*///?}
+
+	private boolean clicked(double x, double y, int button) {
+		OsdElement e = elementAt(x, y);
+		if (button == RIGHT && e != null) {
 			Placement p = OsdStore.get().placement(e);
 			p.enabled = !p.enabled;
 			selected = e;
 			return true;
 		}
-		if (event.button() == LEFT) {
+		if (button == LEFT) {
 			selected = e;
 			if (e != null) {
 				OsdRenderer.Box b = boxes.get(e);
 				dragging = e;
-				grabDx = event.x() - b.x0();
-				grabDy = event.y() - b.y0();
+				grabDx = x - b.x0();
+				grabDy = y - b.y0();
 				return true;
 			}
 		}
 		return false;
 	}
 
-	@Override
-	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-		if (dragging != null) {
-			int left = (int) Math.round(event.x() - grabDx);
-			int top = (int) Math.round(event.y() - grabDy);
-			if (!event.hasShiftDown()) {
-				left = Math.round(left / (float) GRID) * GRID;
-				top = Math.round(top / (float) GRID) * GRID;
-			}
-			moveTo(dragging, left, top);
-			return true;
+	private boolean dragged(double x, double y, boolean free) {
+		if (dragging == null) {
+			return false;
 		}
-		return super.mouseDragged(event, dx, dy);
+		int left = (int) Math.round(x - grabDx);
+		int top = (int) Math.round(y - grabDy);
+		if (!free) {
+			left = Math.round(left / (float) GRID) * GRID;
+			top = Math.round(top / (float) GRID) * GRID;
+		}
+		moveTo(dragging, left, top);
+		return true;
 	}
 
-	@Override
-	public boolean mouseReleased(MouseButtonEvent event) {
-		if (dragging != null) {
-			dragging = null;
-			OsdStore.save();
-			return true;
+	private boolean released() {
+		if (dragging == null) {
+			return false;
 		}
-		return super.mouseReleased(event);
+		dragging = null;
+		OsdStore.save();
+		return true;
 	}
 
-	@Override
-	public boolean keyPressed(KeyEvent event) {
-		if (selected != null && boxes.containsKey(selected)) {
-			OsdRenderer.Box b = boxes.get(selected);
-			int dx = event.isLeft() ? -1 : event.isRight() ? 1 : 0;
-			int dy = event.isUp() ? -1 : event.isDown() ? 1 : 0;
-			if (dx != 0 || dy != 0) {
-				moveTo(selected, b.x0() + dx, b.y0() + dy);
-				return true;
-			}
+	/** Arrow keys move the selected element by a pixel. */
+	private boolean nudge(int dx, int dy) {
+		if ((dx == 0 && dy == 0) || selected == null || !boxes.containsKey(selected)) {
+			return false;
 		}
-		return super.keyPressed(event);
+		OsdRenderer.Box b = boxes.get(selected);
+		moveTo(selected, b.x0() + dx, b.y0() + dy);
+		return true;
 	}
 
 	/** Stores a new top-left pixel position as normalized anchor coordinates. */

@@ -1,10 +1,11 @@
-// One build script for every Minecraft version; Stonecutter runs it once per version in versions/<mc>/.
+// Build script for the Fabric versions; Stonecutter runs it once per version in versions/<mc>/. The NeoForge version
+// uses build.neoforge.gradle.kts.
 plugins {
 	// Applies the right Loom for the Minecraft version: fabric-loom-remap below 26, fabric-loom from 26 on.
 	id("dev.kikugie.loom-back-compat")
 }
 
-// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.4.2+26.3.jar
+// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.5.0+26.3.jar
 version = "${sc.properties["mod.version"]}+${sc.current.version}"
 base.archivesName = sc.properties["mod.id"]
 
@@ -87,6 +88,7 @@ tasks {
 	withType<JavaCompile>().configureEach {
 		options.release = requiredJava.majorVersion.toInt()
 		options.encoding = "UTF-8"
+		options.compilerArgs.addAll(listOf("-Xmaxerrs", "2000"))
 	}
 
 	withType<ProcessResources>().configureEach {
@@ -99,6 +101,7 @@ tasks {
 		filesMatching(listOf("fabric.mod.json", "*.mixins.json")) {
 			if (!file.path.contains("gametest")) expand(props)
 		}
+		exclude("META-INF/neoforge.mods.toml")
 	}
 
 	test {

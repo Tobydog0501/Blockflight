@@ -12,7 +12,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+//? if >=1.21.11 {
 import net.minecraft.world.item.component.TooltipDisplay;
+//?} else {
+/*import java.util.List;
+*///?}
 import org.jspecify.annotations.Nullable;
 
 /** The pilot's transmitter. Right-click a drone to link it. */
@@ -58,7 +62,12 @@ public class RadioItem extends Item {
 	}
 
 	@Override
+	//? if >=1.21.11 {
 	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag flag) {
+	//?} else {
+	/*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+		Consumer<Component> builder = lines::add;
+	*///?}
 		if (stack.has(ModComponents.LINKED_KAMIKAZE)) {
 			builder.accept(Component.translatable("tooltip.blockflight.radio.linked_kamikaze").withStyle(ChatFormatting.RED));
 		} else if (stack.has(ModComponents.LINKED_DRONE)) {

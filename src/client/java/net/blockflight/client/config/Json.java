@@ -5,7 +5,7 @@ import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.fabricmc.loader.api.FabricLoader;
+import net.blockflight.platform.Platform;
 import net.blockflight.Blockflight;
 import org.jspecify.annotations.Nullable;
 
@@ -17,7 +17,7 @@ public final class Json {
 	}
 
 	public static Path dir() {
-		return FabricLoader.getInstance().getConfigDir().resolve(Blockflight.MOD_ID);
+		return Platform.configDir().resolve(Blockflight.MOD_ID);
 	}
 
 	public static <T> @Nullable T read(Path path, Class<T> type) {

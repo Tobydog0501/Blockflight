@@ -364,7 +364,11 @@ public final class Recorder {
 		long secs = enc.lengthSlots() / enc.fps;
 		MutableComponent link = Component.literal(enc.file.getFileName().toString())
 			.withStyle(ChatFormatting.UNDERLINE)
+			//? if >=1.21.11 {
 			.withStyle(s -> s.withClickEvent(new ClickEvent.OpenFile(enc.file.toAbsolutePath().toString())));
+			//?} else {
+			/*.withStyle(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, enc.file.toAbsolutePath().toString())));
+			*///?}
 		MutableComponent msg = Component.literal("Saved recording ").append(link)
 			.append(String.format(" (%d:%02d, %dx%d %dfps)", secs / 60, secs % 60, enc.width, enc.height, enc.fps));
 		if (lost > 0) {

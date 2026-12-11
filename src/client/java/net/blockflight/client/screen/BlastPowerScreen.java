@@ -3,7 +3,7 @@ package net.blockflight.client.screen;
 import net.blockflight.item.CreativeKamikazeDroneItem;
 import net.blockflight.network.ModPayloads.SetBlastPowerC2S;
 import net.blockflight.physics.KamikazePayload;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.blockflight.client.net.ClientNet;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
@@ -109,8 +109,8 @@ public class BlastPowerScreen extends FpvBaseScreen {
 
 	/** Sends the chosen power to the server, which sets it on the item. */
 	public void apply() {
-		if (ClientPlayNetworking.canSend(SetBlastPowerC2S.TYPE)) {
-			ClientPlayNetworking.send(new SetBlastPowerC2S(hand == InteractionHand.OFF_HAND, power));
+		if (ClientNet.canSend(SetBlastPowerC2S.TYPE)) {
+			ClientNet.send(new SetBlastPowerC2S(hand == InteractionHand.OFF_HAND, power));
 		}
 	}
 

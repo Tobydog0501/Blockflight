@@ -1,6 +1,6 @@
 package net.blockflight.client.session;
 
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.blockflight.client.net.ClientNet;
 import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.config.ClientConfig;
@@ -33,7 +33,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
+//? if >=1.21.11 {
 import net.minecraft.world.entity.EntitySpawnReason;
+//?}
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -196,7 +198,7 @@ public final class FpvSession {
 	/** True if the server runs this mod (so entity drones are possible). */
 	public static boolean serverHasMod() {
 		// A replay replays the recorded server's channel list, but there is no server to talk to.
-		return !ReplayModCompat.inReplay() && ClientPlayNetworking.canSend(ModPayloads.EnterFpvC2S.TYPE);
+		return !ReplayModCompat.inReplay() && ClientNet.canSend(ModPayloads.EnterFpvC2S.TYPE);
 	}
 
 	public void requestToggle() {
@@ -205,7 +207,7 @@ public final class FpvSession {
 		} else if (useFreecam()) {
 			beginFreecam();
 		} else {
-			ClientPlayNetworking.send(new ModPayloads.EnterFpvC2S(-1));
+			ClientNet.send(new ModPayloads.EnterFpvC2S(-1));
 		}
 	}
 
@@ -216,7 +218,7 @@ public final class FpvSession {
 		if (useFreecam()) {
 			beginFreecam();
 		} else {
-			ClientPlayNetworking.send(new ModPayloads.QuickDeployC2S());
+			ClientNet.send(new ModPayloads.QuickDeployC2S());
 		}
 	}
 
@@ -257,8 +259,8 @@ public final class FpvSession {
 		if (active()) {
 			sendWear(true);
 		}
-		if (kind == Kind.ENTITY && ClientPlayNetworking.canSend(ModPayloads.ExitFpvC2S.TYPE)) {
-			ClientPlayNetworking.send(new ModPayloads.ExitFpvC2S());
+		if (kind == Kind.ENTITY && ClientNet.canSend(ModPayloads.ExitFpvC2S.TYPE)) {
+			ClientNet.send(new ModPayloads.ExitFpvC2S());
 		}
 		stop();
 	}
@@ -311,7 +313,11 @@ public final class FpvSession {
 			*///?}
 			return;
 		}
+		//? if >=1.21.11 {
 		DroneEntity rig = ModEntities.DRONE.create(mc.level, EntitySpawnReason.LOAD);
+		//?} else {
+		/*DroneEntity rig = ModEntities.DRONE.create(mc.level);
+		*///?}
 		if (rig == null) return;
 		rig.setId(nextLocalId--);
 		Vec3 look = mc.player.getLookAngle();
@@ -452,7 +458,11 @@ public final class FpvSession {
 			Vec3 eye = replayPilotEye;
 			if (eye != null && ReplayModCompat.inReplay()) {
 				// Replay Mod's camera followed the drone: back to where the flight started, like returning to your body.
+				//? if >=1.21.11 {
 				mc.player.snapTo(eye.x, eye.y - mc.player.getEyeHeight(), eye.z, replayPilotYRot, replayPilotXRot);
+				//?} else {
+				/*mc.player.moveTo(eye.x, eye.y - mc.player.getEyeHeight(), eye.z, replayPilotYRot, replayPilotXRot);
+				*///?}
 				mc.player.setYHeadRot(replayPilotYRot);
 			}
 		}
@@ -579,7 +589,7 @@ public final class FpvSession {
 
 	/** Asks the server to set off the payload here; the drone freezes until the session ends. Returns whether it was sent. */
 	private boolean detonate(double x, double y, double z) {
-		if (detonationSent || kind != Kind.ENTITY || drone == null || !ClientPlayNetworking.canSend(ModPayloads.DetonateC2S.TYPE)) {
+		if (detonationSent || kind != Kind.ENTITY || drone == null || !ClientNet.canSend(ModPayloads.DetonateC2S.TYPE)) {
 			return false;
 		}
 		detonationSent = true;
@@ -593,7 +603,7 @@ public final class FpvSession {
 		prev.copyFrom(state);
 		accumulator = 0;
 		alpha = 0;
-		ClientPlayNetworking.send(new ModPayloads.DetonateC2S(drone.getId(), x, y, z));
+		ClientNet.send(new ModPayloads.DetonateC2S(drone.getId(), x, y, z));
 		return true;
 	}
 
@@ -802,8 +812,8 @@ public final class FpvSession {
 			reset();
 		}
 		if (Bindings.isOn(Action.BEEPER) && --beepCooldown <= 0) {
-			if (kind == Kind.ENTITY && ClientPlayNetworking.canSend(ModPayloads.BeepC2S.TYPE)) {
-				ClientPlayNetworking.send(new ModPayloads.BeepC2S());
+			if (kind == Kind.ENTITY && ClientNet.canSend(ModPayloads.BeepC2S.TYPE)) {
+				ClientNet.send(new ModPayloads.BeepC2S());
 			} else {
 				DroneSounds.playLocal(SoundEvents.NOTE_BLOCK_BIT.value(), state.pos, 1.0F, 1.9F);
 			}
@@ -815,19 +825,19 @@ public final class FpvSession {
 		}
 		lastHealth = mc.player.getHealth();
 
-		if (kind != Kind.ENTITY || !ClientPlayNetworking.canSend(ModPayloads.DroneStateC2S.TYPE)) {
+		if (kind != Kind.ENTITY || !ClientNet.canSend(ModPayloads.DroneStateC2S.TYPE)) {
 			return; // freecam: nothing to tell the server
 		}
 		sendWear(false);
 		sendVideo(cfg);
-		if (isKamikaze() && payloadArmed != payloadArmedSent && ClientPlayNetworking.canSend(ModPayloads.ArmPayloadC2S.TYPE)) {
+		if (isKamikaze() && payloadArmed != payloadArmedSent && ClientNet.canSend(ModPayloads.ArmPayloadC2S.TYPE)) {
 			// So the server can set the payload off if the drone gets shot down.
-			ClientPlayNetworking.send(new ModPayloads.ArmPayloadC2S(drone.getId(), payloadArmed));
+			ClientNet.send(new ModPayloads.ArmPayloadC2S(drone.getId(), payloadArmed));
 			payloadArmedSent = payloadArmed;
 		}
 		boolean light = cfg.vision == ClientConfig.Vision.DRONE_LIGHT;
-		if (light != lightSent && ClientPlayNetworking.canSend(ModPayloads.DroneLightC2S.TYPE)) {
-			ClientPlayNetworking.send(new ModPayloads.DroneLightC2S(drone.getId(), light));
+		if (light != lightSent && ClientNet.canSend(ModPayloads.DroneLightC2S.TYPE)) {
+			ClientNet.send(new ModPayloads.DroneLightC2S(drone.getId(), light));
 			lightSent = light;
 		}
 		ModPayloads.DroneStateC2S msg = new ModPayloads.DroneStateC2S(
@@ -839,7 +849,7 @@ public final class FpvSession {
 		if (msg.equals(stateSent) && ++stateUnchangedTicks < STATE_KEEPALIVE_TICKS) {
 			return; // parked: nothing new for the server
 		}
-		ClientPlayNetworking.send(msg);
+		ClientNet.send(msg);
 		stateSent = msg;
 		stateUnchangedTicks = 0;
 	}
@@ -1012,7 +1022,7 @@ public final class FpvSession {
 
 	/** Tells the server the battery charge, prop health and voltage when they changed (always if force). */
 	private void sendWear(boolean force) {
-		if (kind != Kind.ENTITY || drone == null || !ClientPlayNetworking.canSend(ModPayloads.DroneWearC2S.TYPE)) {
+		if (kind != Kind.ENTITY || drone == null || !ClientNet.canSend(ModPayloads.DroneWearC2S.TYPE)) {
 			return;
 		}
 		wearTicks++;
@@ -1030,7 +1040,7 @@ public final class FpvSession {
 		for (int i = 0; i < 4; i++) {
 			props[i] = (float) state.propHealth[i];
 		}
-		ClientPlayNetworking.send(new ModPayloads.DroneWearC2S(drone.getId(), charge, props, voltage));
+		ClientNet.send(new ModPayloads.DroneWearC2S(drone.getId(), charge, props, voltage));
 		wearChargeSent = charge;
 		wearVoltageSent = voltage;
 		System.arraycopy(props, 0, wearPropsSent, 0, 4);
@@ -1045,8 +1055,8 @@ public final class FpvSession {
 		if (cfg.videoChannel == videoChannelSent && angle == videoAngleSent && fov == videoFovSent) {
 			return;
 		}
-		if (ClientPlayNetworking.canSend(ModPayloads.VideoC2S.TYPE)) {
-			ClientPlayNetworking.send(new ModPayloads.VideoC2S(drone.getId(), cfg.videoChannel, angle, fov));
+		if (ClientNet.canSend(ModPayloads.VideoC2S.TYPE)) {
+			ClientNet.send(new ModPayloads.VideoC2S(drone.getId(), cfg.videoChannel, angle, fov));
 		}
 		videoChannelSent = cfg.videoChannel;
 		videoAngleSent = angle;

@@ -50,8 +50,10 @@ final class KeyboardRadio {
 	private static boolean down(int key) {
 		//? if >=26.1 {
 		return InputConstants.isKeyDown(key);
-		//?} else {
+		//?} elif >=1.21.11 {
 		/*return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key);
+		*///?} else {
+		/*return InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), key);
 		*///?}
 	}
 }

@@ -8,7 +8,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+//? if >=1.21.11 {
 import net.minecraft.world.item.component.TooltipDisplay;
+//?} else {
+/*import java.util.List;
+*///?}
 
 /**
  * A LiPo pack. Right-click a drone to swap it for the drone's pack; craft it with redstone dust to recharge it. The
@@ -40,7 +44,12 @@ public class BatteryItem extends Item {
 	}
 
 	@Override
+	//? if >=1.21.11 {
 	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag flag) {
+	//?} else {
+	/*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+		Consumer<Component> builder = lines::add;
+	*///?}
 		int percent = Math.round(charge(stack) * 100);
 		builder.accept(Component.translatable("tooltip.blockflight.battery.charge", percent)
 			.withStyle(percent > 50 ? ChatFormatting.GREEN : percent > 20 ? ChatFormatting.YELLOW : ChatFormatting.RED));

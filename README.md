@@ -1,4 +1,4 @@
-# Blockflight (Fabric, Minecraft 1.21.11 and 26.3)
+# Blockflight (Minecraft 26.3 and 1.21.11 on Fabric, 1.21.1 on NeoForge)
 
 Fly acro-mode FPV quadcopters in Minecraft with a real RC transmitter, such as a RadioMaster Pocket on EdgeTX in
 USB-joystick mode. A keyboard debug mode is included for testing.
@@ -25,8 +25,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   - **Drone entity:** a real, synced drone that other players see. Needs the mod on the server.
   - **Freecam:** a client-only camera rig with the same physics. It needs nothing on the server, so it works on
     vanilla servers too, and can optionally ghost through blocks.
-- **[Replay Mod](#replay-mod) support:** fly a Freecam drone through a replay, also while it's paused, and pause
-  the replay or change its speed from the radio.
+- **[Replay Mod](#replay-mod) support** (Fabric): fly a Freecam drone through a replay, also while it's paused, and
+  pause the replay or change its speed from the radio.
 - **Kamikaze drone** with an explosive payload. It goes off when it hits something nose-first, or when you press
   Detonate, while its payload is armed. More TNT makes a bigger blast and a heavier drone. A creative-only version
   carries a fixed 1.2 kg payload with a blast power you set from 1 to 500. See [Kamikaze drone](#kamikaze-drone).
@@ -54,7 +54,7 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 - **Jammers.** A redstone-powered Drone Jammer block and a Handheld Drone Jammer cut drones' links. See
   [Jammers](#jammers).
 - **Mod Menu.** If [Mod Menu](https://modrinth.com/mod/modmenu) is installed, its *Configure* button opens the
-  same menu as **K**.
+  same menu as **K**. On NeoForge, the *Config* button in the Mods list does the same.
 - **Analog video link.** Static grows near the edge of range and when terrain blocks the signal. Past the range
   limit the quad failsafes. Under *Video & Failsafe* you can:
   - turn **Signal loss** down (0% gives a perfect signal everywhere);
@@ -66,12 +66,19 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 
 ## Install
 
-1. Install [Fabric Loader](https://fabricmc.net/use/) 0.20.1 or newer and [Fabric API](https://modrinth.com/mod/fabric-api).
-2. Download the jar for your Minecraft version from [Releases](../../releases):
-   `blockflight-<version>+1.21.11.jar` or `blockflight-<version>+26.3.jar`.
-3. Put it in your `mods` folder.
+| Minecraft | Mod loader | Jar from [Releases](../../releases) |
+| --- | --- | --- |
+| 26.3 | [Fabric Loader](https://fabricmc.net/use/) 0.20.1+ and [Fabric API](https://modrinth.com/mod/fabric-api) | `blockflight-<version>+26.3.jar` |
+| 1.21.11 | [Fabric Loader](https://fabricmc.net/use/) 0.20.1+ and [Fabric API](https://modrinth.com/mod/fabric-api) | `blockflight-<version>+1.21.11.jar` |
+| 1.21.1 | [NeoForge](https://neoforged.net/) 21.1 | `blockflight-<version>+1.21.1-neoforge.jar` |
 
-Minecraft 26.x needs Java 25; 1.21.11 needs Java 21. The official launcher already ships the right one.
+1. Install the mod loader for your Minecraft version.
+2. Download the matching jar and put it in your `mods` folder.
+
+Minecraft 26.x needs Java 25; 1.21.x needs Java 21. The official launcher already ships the right one.
+
+The NeoForge version has every feature except [Replay Mod](#replay-mod) support, because Replay Mod only exists for
+Fabric. Its settings menu is also in the Mods list (*Config*), instead of Mod Menu.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
 
@@ -112,6 +119,33 @@ Choose the drone type at the top of the Blockflight menu (**K**), or under *Came
   and other thrown things, and other mods' bullets (any projectile entity, e.g. TaCZ guns). Explosions and a player's
   hit destroy it too. It drops as an item, and the pilot gets *Shot down!* and is back in their body. You can't hit
   the drone you're flying yourself.
+
+### Hostile mobs shoot at drones
+
+Hostile mobs that attack from range shoot at a flying drone they can see, with the weapon they'd use on you:
+
+| Mob | Shoots |
+|---|---|
+| Skeleton, Stray, Bogged, Illusioner | arrows (a stray's slow you, a bogged's poison you) |
+| Pillager, Piglin | crossbow bolts (multishot and piercing work) |
+| Drowned with a trident | tridents |
+| Witch | splash potions of Harming (she walks closer first, because a potion doesn't carry far) |
+| Blaze | bursts of three fireballs |
+| Ghast | an exploding fireball |
+| Breeze | wind charges |
+| Shulker | homing bullets |
+
+- They aim ahead of a moving drone and allow for the drop, but keep vanilla's spread (tighter on Hard, wider on
+  Easy) and vanilla's attack timing. A drone that keeps moving is much harder to hit. A blaze's fireballs spread
+  several blocks, so blazes mostly miss.
+- **Drones come first.** A mob with a drone in sight shoots at the drone, even if it was after you. Once the drone
+  is down or out of sight for 3 s, it goes back to what it was doing.
+- They only shoot at drones someone is flying, from every game mode (creative pilots too), within their usual
+  follow range (16 blocks for a skeleton, more for pillagers, blazes and ghasts).
+- A splash potion that bursts within 1.5 blocks of a drone breaks it.
+- Modded mobs count too if they're ranged attackers holding a bow or crossbow.
+- Not included: the Wither, the Ender Dragon and guardians.
+- Turn it off on a server with `mobsShootDrones: false`.
 
 ## Kamikaze drone
 
@@ -371,7 +405,8 @@ Change a key's Hold/Toggle mode in *Switch Bindings* (the *Key mode* column).
 
 ## Replay Mod
 
-With [Replay Mod](https://www.replaymod.com/) installed, you can fly a drone through a replay as a camera.
+With [Replay Mod](https://www.replaymod.com/) installed, you can fly a drone through a replay as a camera. Replay Mod
+is Fabric-only, so this works on the Fabric versions (26.3 and 1.21.11).
 
 - **Fly:** open a replay and press **H** (or flip your goggles switch). In a replay you always fly
   **Freecam**, whatever *Fly as* says and whatever the recorded server allowed. A replay has no server, and Replay
@@ -454,6 +489,7 @@ With [Replay Mod](https://www.replaymod.com/) installed, you can fly a drone thr
   - `jammerRadius`: how far Drone Jammer blocks reach, up to 256 (default `48`; `0` turns them off)
   - `handheldJammerRange` (default `64`; `0` turns them off) and `handheldJammerAngle`, the cone's half-angle in
     degrees (default `20`)
+  - `mobsShootDrones`: hostile ranged mobs shoot at drones they see (default `true`)
 
   The singleplayer/LAN host and operators can change all of these in-game under *K → Server Rules*. Everyone else
   can see them there.
@@ -464,8 +500,8 @@ don't.
 
 ## Development
 
-One codebase builds every supported Minecraft version with [Stonecutter](https://stonecutter.kikugie.dev/).
-The code in `src/` is written for the newest version (26.3). The few lines that differ on older versions sit in
+One codebase builds every supported Minecraft version and mod loader with [Stonecutter](https://stonecutter.kikugie.dev/).
+The code in `src/` is written for the newest version (26.3, Fabric). The few lines that differ on older versions sit in
 `//? if` blocks:
 
 ```java
@@ -479,9 +515,19 @@ player.sendOverlayMessage(message);
 For each version, Stonecutter writes a copy of `src/` with the right blocks commented in and out to
 `versions/<mc>/build/generated/stonecutter/`, and compiles that.
 
-- **Versions:** the list lives in `settings.gradle.kts`.
+- **Versions:** the list lives in `settings.gradle.kts`: `1.21.11` and `26.3` (Fabric) and `1.21.1-neoforge`.
 - **Shared settings:** the mod version and dependency versions live in `stonecutter.properties.toml`.
-- **Build script:** `build.gradle.kts` is shared by every version.
+- **Build scripts:** `build.gradle.kts` builds the Fabric versions (Loom), `build.neoforge.gradle.kts` the NeoForge one
+  (ModDevGradle). `stonecutter.gradle.kts` holds what applies to all of them: the renames between Minecraft
+  versions (e.g. `Identifier` → `ResourceLocation`) and the `fabric`/`neoforge` constants.
+- **Mod loaders:** loader differences use `//? if fabric {` / `//? if neoforge {` blocks, and are kept to a few places:
+  - the entry points: `fabric/BlockflightFabric`, `client/fabric/BlockflightFabricClient`, `neoforge/BlockflightNeoForge`
+    and `client/neoforge/BlockflightNeoForgeClient`. These register content, keys, renderers and the HUD, and hook
+    the loader's events up to the shared code (`Blockflight`, `BlockflightClient`, `PilotSessions`);
+  - `platform/Platform` (config folder, installed mods);
+  - `network/Net` and `client/net/ClientNet` (sending and receiving the mod's packets).
+- **Resources:** recipes are written in the 1.21.2+ format; the NeoForge build rewrites their ingredients to the
+  1.21.1 format.
 
 Building needs JDK 21 and 25. Gradle downloads them automatically via the foojay toolchain resolver.
 
@@ -491,6 +537,7 @@ Building needs JDK 21 and 25. Gradle downloads them automatically via the foojay
 ./gradlew :26.3:build                    # one version (its jar goes to versions/26.3/build/libs/)
 ./gradlew :26.3:test                     # physics/rates/calibration/video unit tests only
 ./gradlew :26.3:runClient                # dev client (also :26.3:runServer, :1.21.11:runClient, ...)
+./gradlew :1.21.1-neoforge:runClient     # NeoForge dev client (run/neoforge/; also :1.21.1-neoforge:runServer)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
@@ -502,8 +549,9 @@ SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
 (`client/compat/ReplayModCompat`) and two optional `@Pseudo` mixins that hide its HUD in the goggles
 (`ReplayOverlayMixin`, `RecordingIndicatorMixin`), so the jar has no dependency on it.
 
-CI doesn't run the in-game test, because it's too slow and flaky on free GitHub runners. Run it for each version
-before tagging a release.
+CI doesn't run the in-game test, because it's too slow and flaky on free GitHub runners. Run it for each Fabric
+version before tagging a release. The NeoForge version has no automated in-game test: try it in
+`:1.21.1-neoforge:runClient` (fly, OSD, DVR, kamikaze, jammer, the Mods list's *Config* button).
 
 **Working on an older version.** Your IDE sees `src/` as the active version (26.3 by default). To edit or debug
 1.21.11 code with working completion, run the Gradle task *stonecutter › Set active project to 1.21.11*. It
@@ -512,8 +560,10 @@ before you commit. Builds don't depend on the active version, because each versi
 
 **Adding a Minecraft version:**
 
-1. Add it to `versions(...)` in `settings.gradle.kts`.
-2. Add a `["<mc>"]` table with its Fabric API version to `stonecutter.properties.toml`.
+1. Add it to `versions(...)` in `settings.gradle.kts` (for NeoForge: a `version("<mc>-neoforge", "<mc>")` with
+   `.buildscript("build.neoforge.gradle.kts")`).
+2. Add a `["<mc>"]` table with its Fabric API version (or `["<mc>-neoforge"]` with its NeoForge version) to
+   `stonecutter.properties.toml`.
 3. Run `./gradlew :<mc>:build`, then fix what breaks with `//? if` blocks. Prefer small version-specific classes,
    like `record/FrameGrabber` or the joystick backends.
 4. CI picks up the new version automatically.
@@ -523,8 +573,8 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.4.2 && git push origin v0.4.2`.
-  3. The workflow publishes a GitHub Release with one jar per Minecraft version.
+  2. Tag the commit: `git tag v0.5.0 && git push origin v0.5.0`.
+  3. The workflow publishes a GitHub Release with one jar per Minecraft version (the 1.21.1 one is for NeoForge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
 The game test covers:
@@ -554,7 +604,7 @@ Notes for porting:
 - Key constants are `InputConstants.KEY_*` (SDL scancodes on 26.x, GLFW key codes on 1.21.x).
 - Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
   - `CameraMixin` overrides the camera quaternion;
-  - the HUD goes through Fabric's `HudElementRegistry`;
+  - the HUD goes through Fabric's `HudElementRegistry` (NeoForge: its GUI layer events);
   - the drone uses a standard entity renderer.
 
 ### Layout
@@ -564,6 +614,8 @@ Notes for porting:
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions.
+- `src/main/java/net/blockflight/{fabric,neoforge,platform}` and `src/client/java/net/blockflight/client/{fabric,neoforge,net}`:
+  the mod-loader entry points and the small loader layer.
 - `src/client/java/net/blockflight/client`: radio input, session/arming, camera, OSD, screens, mixins, DVR
   (`record/`; `FrameGrabber` holds all of its GPU calls).
 - `src/gametest`: the automated client game test.

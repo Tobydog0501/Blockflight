@@ -219,15 +219,27 @@ public class BindingsScreen extends FpvBaseScreen {
 		return false;
 	}
 
+	//? if >=1.21.11 {
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
-		if ((capturing != null || capturingPot) && event.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+		return cancelCapture(event.key()) || super.keyPressed(event);
+	}
+	//?} else {
+	/*@Override
+	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		return cancelCapture(key) || super.keyPressed(key, scanCode, modifiers);
+	}
+	*///?}
+
+	/** Escape stops waiting for a stick or pot to move. */
+	private boolean cancelCapture(int key) {
+		if ((capturing != null || capturingPot) && key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
 			capturing = null;
 			capturingPot = false;
 			rebuildWidgets();
 			return true;
 		}
-		return super.keyPressed(event);
+		return false;
 	}
 
 	@Override

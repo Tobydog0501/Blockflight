@@ -1,5 +1,10 @@
 package net.blockflight.client.render;
 
+//? if <1.21.11 {
+/*import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.blockflight.entity.DroneEntity;
+*///?}
 import net.blockflight.Blockflight;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -14,16 +19,27 @@ import net.minecraft.client.model.geom.builders.PartDefinition;
  * A 5" freestyle quad built from boxes. Units are centimeters, Y up, forward = -Z
  * (the renderer scales by 0.16 so 1 unit = 1 cm).
  */
+//? if >=1.21.11 {
 public class DroneModel extends EntityModel<DroneRenderState> {
+//?} else {
+/*public class DroneModel extends EntityModel<DroneEntity> {
+*///?}
 	public static final ModelLayerLocation LAYER = new ModelLayerLocation(Blockflight.id("drone"), "main");
 	private static final String[] MOTORS = {"motor_fl", "motor_fr", "motor_rl", "motor_rr"};
 	private static final float ARM = 8.5F;
 
 	private final ModelPart[] props = new ModelPart[4];
 	private final ModelPart payload;
+	//? if <1.21.11 {
+	/*private final ModelPart root;
+	*///?}
 
 	public DroneModel(ModelPart root) {
+		//? if >=1.21.11 {
 		super(root);
+		//?} else {
+		/*this.root = root;
+		*///?}
 		payload = root.getChild("payload");
 		for (int i = 0; i < 4; i++) {
 			props[i] = root.getChild(MOTORS[i]).getChild("prop");
@@ -64,9 +80,23 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 		return LayerDefinition.create(mesh, 64, 64);
 	}
 
+	//? if >=1.21.11 {
 	@Override
 	public void setupAnim(DroneRenderState state) {
 		super.setupAnim(state);
+	//?} else {
+	/*// Posed from DroneRenderer's own render state instead.
+	@Override
+	public void setupAnim(DroneEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
+	}
+
+	@Override
+	public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int light, int overlay, int color) {
+		root.render(poseStack, buffer, light, overlay, color);
+	}
+
+	public void setupAnim(DroneRenderState state) {
+	*///?}
 		payload.visible = state.kamikaze;
 		payload.xScale = state.payloadScale;
 		payload.yScale = state.payloadScale;

@@ -20,7 +20,11 @@ import org.spongepowered.asm.mixin.injection.At;
 *///?}
 public abstract class LevelExtractorMixin {
 	@ModifyExpressionValue(
+		//? if >=1.21.11 {
 		method = "extractVisibleEntities",
+		//?} else {
+		/*method = "renderLevel",
+		*///?}
 		at = @At(value = "CONSTANT", args = "classValue=net/minecraft/client/player/LocalPlayer"),
 		require = 0
 	)

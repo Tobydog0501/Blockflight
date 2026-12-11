@@ -36,7 +36,7 @@ public class FpvMenuScreen extends FpvBaseScreen {
 		int bw = COLUMN * 2 + 4;
 		int x = width / 2 - bw / 2;
 		int y = 50;
-		addRenderableWidget(CycleButton.<ClientConfig.DroneType>builder(t -> Component.literal(t.displayName), ClientConfig.get().droneType)
+		addRenderableWidget(Gfx.<ClientConfig.DroneType>cycleButton(t -> Component.literal(t.displayName), ClientConfig.get().droneType)
 			.withValues(java.util.List.of(ClientConfig.DroneType.values()))
 			.create(x, y, bw, 20, Component.literal("Drone type"), (btn, t) -> {
 				ClientConfig.get().droneType = t;

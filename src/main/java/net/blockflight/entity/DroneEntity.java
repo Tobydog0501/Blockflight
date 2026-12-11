@@ -18,6 +18,10 @@ import net.blockflight.registry.ModItems;
 import net.blockflight.server.PilotSessions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
+//? if <1.21.2 {
+/*import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+*///?}
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -32,7 +36,9 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+//? if >=1.21.2 {
 import net.minecraft.world.entity.InterpolationHandler;
+//?}
 //? if >=26.1 {
 import net.minecraft.world.entity.LinearInterpolationHandler;
 //?}
@@ -46,8 +52,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.entity.EntityTypeTest;
+//? if >=1.21.2 {
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+//?}
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
@@ -74,7 +82,11 @@ public class DroneEntity extends Entity {
 	/** The entity position is the bottom of the frame; the physics position is its center, this far above. */
 	public static final double CENTER_OFFSET = 0.06;
 
+	//? if >=1.21.2 {
 	private static final EntityDataAccessor<Quaternionfc> DATA_ROTATION = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.QUATERNION);
+	//?} else {
+	/*private static final EntityDataAccessor<Quaternionf> DATA_ROTATION = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.QUATERNION);
+	*///?}
 	private static final EntityDataAccessor<Float> DATA_MOTOR = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Boolean> DATA_ARMED = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Boolean> DATA_PILOTED = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
@@ -145,22 +157,63 @@ public class DroneEntity extends Entity {
 		builder.define(DATA_JAM, 0F);
 	}
 
-	//? if <26.1 {
-	/*private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
-
-	*///?}
-	@Override
 	//? if >=26.1 {
+	@Override
 	protected InterpolationHandler createInterpolationHandler() {
 		return LinearInterpolationHandler.create(this, 2);
-	//?} else {
-	/*public InterpolationHandler getInterpolation() {
-		return interpolation;
-	*///?}
 	}
+	//?} elif >=1.21.2 {
+	/*private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
+
+	@Override
+	public InterpolationHandler getInterpolation() {
+		return interpolation;
+	}
+	*///?} else {
+	/*// Before 1.21.2 entities jump to each position the server sends unless they interpolate themselves.
+	private int lerpSteps;
+	private double lerpX;
+	private double lerpY;
+	private double lerpZ;
+	private float lerpYRot;
+	private float lerpXRot;
+
+	@Override
+	public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+		lerpX = x;
+		lerpY = y;
+		lerpZ = z;
+		lerpYRot = yRot;
+		lerpXRot = xRot;
+		lerpSteps = 2;
+	}
+
+	@Override
+	public double lerpTargetX() {
+		return lerpSteps > 0 ? lerpX : getX();
+	}
+
+	@Override
+	public double lerpTargetY() {
+		return lerpSteps > 0 ? lerpY : getY();
+	}
+
+	@Override
+	public double lerpTargetZ() {
+		return lerpSteps > 0 ? lerpZ : getZ();
+	}
+
+	private void tickLerp() {
+		if (lerpSteps > 0) {
+			lerpPositionAndRotationStep(lerpSteps, lerpX, lerpY, lerpZ, lerpYRot, lerpXRot);
+			lerpSteps--;
+		}
+	}
+	*///?}
 
 	// ------------------------------------------------------------------ authority
 
+	//? if >=1.21.2 {
 	@Override
 	protected boolean isLocalClientAuthoritative() {
 		return localPilotCheck.test(this);
@@ -170,6 +223,13 @@ public class DroneEntity extends Entity {
 	public boolean isClientAuthoritative() {
 		return pilot != null;
 	}
+	//?} else {
+	/*// The pilot's client moves its own drone and ignores the positions the server sends back.
+	@Override
+	public boolean isControlledByLocalInstance() {
+		return level().isClientSide() ? localPilotCheck.test(this) : pilot == null;
+	}
+	*///?}
 
 	// ------------------------------------------------------------------ tick
 
@@ -184,6 +244,9 @@ public class DroneEntity extends Entity {
 	}
 
 	private void clientTick() {
+		//? if <1.21.2 {
+		/*tickLerp();
+		*///?}
 		rotO.set(rot);
 		rot.set(getEntityData().get(DATA_ROTATION));
 		propAngleO = propAngle;
@@ -608,7 +671,11 @@ public class DroneEntity extends Entity {
 		if (!player.getAbilities().instabuild || !player.getInventory().contains(droneStack())) {
 			ItemStack stack = droneStack();
 			if (!player.getInventory().add(stack) && level() instanceof ServerLevel serverLevel) {
+				//? if >=1.21.2 {
 				spawnAtLocation(serverLevel, stack);
+				//?} else {
+				/*spawnAtLocation(stack);
+				*///?}
 			}
 		}
 		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 1.2F);
@@ -621,14 +688,32 @@ public class DroneEntity extends Entity {
 	}
 
 	@Override
+	//? if >=1.21.2 {
 	public boolean canBeCollidedWith(@Nullable Entity other) {
+	//?} else {
+	/*public boolean canBeCollidedWith() {
+	*///?}
 		return false;
 	}
 
+	//? if >=1.21.2 {
 	@Override
 	public boolean hurtClient(DamageSource source) {
 		return !isInvulnerableToBase(source);
 	}
+	//?} else {
+	/*@Override
+	public boolean hurt(DamageSource source, float damage) {
+		if (level() instanceof ServerLevel level) {
+			return hurtServer(level, source, damage);
+		}
+		return !isInvulnerableTo(source);
+	}
+
+	private boolean isInvulnerableToBase(DamageSource source) {
+		return isInvulnerableTo(source);
+	}
+	*///?}
 
 	/**
 	 * Destroyed (see {@link #destroy}) by a player's hit, an explosion, or anything shot or thrown at it: arrows,
@@ -636,7 +721,9 @@ public class DroneEntity extends Entity {
 	 * projectiles. A piloted drone is shot down mid-air the same way; the pilot is told and returns to their body. The
 	 * pilot can't hit their own drone.
 	 */
+	//? if >=1.21.2 {
 	@Override
+	//?}
 	public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
 		if (isInvulnerableToBase(source) || isRemoved()) {
 			return false;
@@ -666,7 +753,11 @@ public class DroneEntity extends Entity {
 	 */
 	protected String destroy(ServerLevel level, DamageSource source, boolean shot) {
 		if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
+			//? if >=1.21.2 {
 			spawnAtLocation(level, droneStack());
+			//?} else {
+			/*spawnAtLocation(droneStack());
+			*///?}
 		}
 		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.8F, 1.4F);
 		discard();
@@ -695,6 +786,7 @@ public class DroneEntity extends Entity {
 
 	// ------------------------------------------------------------------ persistence
 
+	//? if >=1.21.2 {
 	@Override
 	protected void addAdditionalSaveData(ValueOutput output) {
 		output.storeNullable("owner", UUIDUtil.CODEC, owner);
@@ -715,6 +807,34 @@ public class DroneEntity extends Entity {
 			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
 		}
 	}
+	//?} else {
+	/*// Same keys and formats as the newer versions' ValueOutput.
+	@Override
+	protected void addAdditionalSaveData(CompoundTag tag) {
+		if (owner != null) {
+			tag.putUUID("owner", owner);
+		}
+		ExtraCodecs.QUATERNIONF.encodeStart(NbtOps.INSTANCE, new Quaternionf(getEntityData().get(DATA_ROTATION)))
+			.result().ifPresent(t -> tag.put("rotation", t));
+		tag.putFloat("battery", batteryCharge);
+		Codec.FLOAT.listOf().encodeStart(NbtOps.INSTANCE, List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]))
+			.result().ifPresent(t -> tag.put("props", t));
+	}
+
+	@Override
+	protected void readAdditionalSaveData(CompoundTag tag) {
+		owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
+		if (tag.contains("rotation")) {
+			ExtraCodecs.QUATERNIONF.parse(NbtOps.INSTANCE, tag.get("rotation")).result().ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
+		}
+		batteryCharge = clamp01(tag.contains("battery") ? tag.getFloat("battery") : 1F, 1F);
+		List<Float> props = tag.contains("props")
+			? Codec.FLOAT.listOf().parse(NbtOps.INSTANCE, tag.get("props")).result().orElse(List.of()) : List.of();
+		for (int i = 0; i < 4; i++) {
+			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
+		}
+	}
+	*///?}
 
 	/** All drones (of every kind) in a level owned by the player. */
 	public static List<DroneEntity> ownedBy(ServerLevel level, UUID player) {

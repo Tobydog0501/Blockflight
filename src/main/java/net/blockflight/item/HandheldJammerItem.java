@@ -8,14 +8,25 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+//? if <1.21.11 {
+/*import net.minecraft.world.InteractionResultHolder;
+*///?}
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+//? if >=1.21.11 {
 import net.minecraft.world.item.ItemUseAnimation;
+//?} else {
+/*import net.minecraft.world.item.UseAnim;
+*///?}
 import net.minecraft.world.item.TooltipFlag;
+//? if >=1.21.11 {
 import net.minecraft.world.item.component.TooltipDisplay;
+//?} else {
+/*import java.util.List;
+*///?}
 import net.minecraft.world.level.Level;
 
 /**
@@ -36,19 +47,40 @@ public class HandheldJammerItem extends Item {
 	}
 
 	@Override
+	//? if >=1.21.11 {
 	public InteractionResult use(Level level, Player player, InteractionHand hand) {
+	//?} else {
+	/*public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+	*///?}
 		player.startUsingItem(hand);
+		//? if >=1.21.11 {
 		return InteractionResult.CONSUME;
+		//?} else {
+		/*return InteractionResultHolder.consume(player.getItemInHand(hand));
+		*///?}
 	}
 
+	//? if <1.21.11 {
+	/*// Mended with redstone dust in an anvil (newer versions: the repairable component).
+	@Override
+	public boolean isValidRepairItem(ItemStack stack, ItemStack repair) {
+		return repair.is(net.minecraft.world.item.Items.REDSTONE);
+	}
+
+	*///?}
 	@Override
 	public int getUseDuration(ItemStack stack, LivingEntity entity) {
 		return 72000;
 	}
 
 	@Override
+	//? if >=1.21.11 {
 	public ItemUseAnimation getUseAnimation(ItemStack stack) {
 		return ItemUseAnimation.BOW;
+	//?} else {
+	/*public UseAnim getUseAnimation(ItemStack stack) {
+		return UseAnim.BOW;
+	*///?}
 	}
 
 	@Override
@@ -67,7 +99,12 @@ public class HandheldJammerItem extends Item {
 	}
 
 	@Override
+	//? if >=1.21.11 {
 	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag flag) {
+	//?} else {
+	/*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+		Consumer<Component> builder = lines::add;
+	*///?}
 		builder.accept(Component.translatable("tooltip.blockflight.handheld_jammer").withStyle(ChatFormatting.GRAY));
 	}
 }

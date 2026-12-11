@@ -85,7 +85,7 @@ public class SettingsScreen extends FpvBaseScreen {
 	}
 
 	private <T> void addChoice(Setting.Choice<T> c, int x, int y) {
-		addRenderableWidget(CycleButton.<T>builder(v -> Component.literal(c.name().apply(v)), c.get().get())
+		addRenderableWidget(Gfx.<T>cycleButton(v -> Component.literal(c.name().apply(v)), c.get().get())
 			.withValues(c.values())
 			.create(x, y, listWidth, 20, Component.literal(c.label()), (b, v) -> {
 				c.set().accept(v);

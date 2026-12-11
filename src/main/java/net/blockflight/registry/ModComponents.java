@@ -10,6 +10,9 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.ByteBufCodecs;
+//? if <1.21.11 {
+/*import net.minecraft.network.codec.StreamCodec;
+*///?}
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.Unit;
 
@@ -25,7 +28,11 @@ public final class ModComponents {
 	public static final DataComponentType<Unit> LINKED_KAMIKAZE = Registry.register(
 		BuiltInRegistries.DATA_COMPONENT_TYPE,
 		Blockflight.id("linked_kamikaze"),
+		//? if >=1.21.11 {
 		DataComponentType.<Unit>builder().persistent(Unit.CODEC).networkSynchronized(Unit.STREAM_CODEC).build()
+		//?} else {
+		/*DataComponentType.<Unit>builder().persistent(Unit.CODEC).networkSynchronized(StreamCodec.unit(Unit.INSTANCE)).build()
+		*///?}
 	);
 
 	/**

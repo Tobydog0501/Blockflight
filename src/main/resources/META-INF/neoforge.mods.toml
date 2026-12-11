@@ -1,0 +1,34 @@
+# NeoForge metadata (the Fabric versions use fabric.mod.json).
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "blockflight"
+version = "${version}"
+displayName = "Blockflight"
+authors = "tobydog"
+logoFile = "assets/blockflight/icon.png"
+description = '''
+Fly acro-mode FPV quadcopters with a real RC radio (EdgeTX/OpenTX USB joystick). Calibration wizard, switch bindings and Uncrashed-style physics settings.
+'''
+
+[[mixins]]
+config = "blockflight.mixins.json"
+
+[[mixins]]
+config = "blockflight.client.mixins.json"
+
+[[dependencies.blockflight]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.blockflight]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft}"
+ordering = "NONE"
+side = "BOTH"

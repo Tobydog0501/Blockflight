@@ -79,7 +79,8 @@ class KamikazePayloadTest {
 			int drones = 0;
 			int tntIn = 0;
 			for (JsonElement e : recipe.getAsJsonArray("ingredients")) {
-				String id = e.getAsString();
+				// "ns:id", or {"item": "ns:id"} in the 1.21.1 build's converted recipes.
+				String id = e.isJsonObject() ? e.getAsJsonObject().get("item").getAsString() : e.getAsString();
 				if (id.equals("blockflight:drone")) drones++;
 				else if (id.equals("minecraft:tnt")) tntIn++;
 				else throw new AssertionError("unexpected ingredient " + id);

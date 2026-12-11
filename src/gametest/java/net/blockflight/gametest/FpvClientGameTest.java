@@ -180,6 +180,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			kamikaze(ctx, world);
 			creativeKamikaze(ctx, world);
 			shootDown(ctx, world);
+			mobsShootDrones(ctx, world);
 			zeroFour(ctx, world);
 			survival(ctx, world);
 			restingDroneFalls(ctx, world);
@@ -1233,6 +1234,111 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 		shootKamikaze(ctx, world, false);
 		shootKamikaze(ctx, world, true);
+	}
+
+	/**
+	 * Hostile ranged mobs shoot down a drone hovering in their sight (bow, crossbow, splash potion, fireballs), and
+	 * leave it alone when the server rule is off.
+	 */
+	private void mobsShootDrones(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		// On untouched flat ground away from the craters, then back, so the later steps find things as they were.
+		net.minecraft.world.phys.Vec3 home = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).position());
+		int awayX = (int) Math.floor(home.x) + 48;
+		int awayZ = (int) Math.floor(home.z);
+		int surface = world.getServer().computeOnServer(srv -> srv.overworld().getHeight(
+			net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, awayX, awayZ));
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %d.5 %d %d.5", awayX, surface, awayZ));
+		ctx.waitTicks(20);
+		String difficulty = world.getServer().computeOnServer(srv -> srv.overworld().getDifficulty().getSerializedName());
+		world.getServer().runCommand("difficulty hard");
+		String[][] mobs = {
+			// A helmet so it doesn't burn in the sun.
+			{"skeleton", "{equipment:{mainhand:{id:\"minecraft:bow\",count:1},head:{id:\"minecraft:leather_helmet\",count:1}}}"},
+			{"pillager", "{equipment:{mainhand:{id:\"minecraft:crossbow\",count:1}}}"},
+			{"witch", "{}"},
+		};
+		for (String[] mob : mobs) {
+			int ticks = droneVersusMob(ctx, world, mob[0], mob[1], true);
+			System.out.println("[blockflight-test] a " + mob[0] + " shot the drone down after " + ticks + " ticks");
+		}
+		// A blaze's fireballs spread a few blocks (as at players), so whether one hits the little drone is luck: it must
+		// at least shoot at it.
+		int ticks = droneVersusMob(ctx, world, "blaze", "{}", true);
+		System.out.println("[blockflight-test] a blaze fired at the drone after " + ticks + " ticks");
+		world.getServer().runOnServer(srv -> net.blockflight.config.ServerConfig.get().mobsShootDrones = false);
+		droneVersusMob(ctx, world, mobs[0][0], mobs[0][1], false);
+		world.getServer().runOnServer(srv -> net.blockflight.config.ServerConfig.get().mobsShootDrones = true);
+		world.getServer().runCommand("difficulty " + difficulty);
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.3f %.3f %.3f", home.x, home.y, home.z));
+		ctx.waitTicks(20);
+	}
+
+	/**
+	 * Flies a drone, pins it hovering 3 blocks up and summons a mob 10 blocks away. Expecting a shot: waits until the
+	 * drone is shot down and returns how long it took. Otherwise checks the drone survives and nothing is fired at it.
+	 */
+	private int droneVersusMob(ClientGameTestContext ctx, TestSingleplayerContext world, String mob, String nbt, boolean expectShot) {
+		enterQuickDeploy(ctx);
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		net.minecraft.world.phys.Vec3 hover = ctx.computeOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			return new net.minecraft.world.phys.Vec3(st.pos.x, st.pos.y + 3, st.pos.z);
+		});
+		Runnable pin = () -> ctx.runOnClient(mc -> {
+			if (FpvSession.get().active()) FpvSession.get().state().resetAt(hover.x, hover.y, hover.z, 90);
+		});
+		for (int i = 0; i < 10; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		int groundY = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition().getY());
+		int mx = (int) Math.floor(hover.x) + 10;
+		int mz = (int) Math.floor(hover.z);
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "summon minecraft:%s %d.5 %d %d.5 %s", mob, mx, groundY, mz, nbt));
+		int waited = 0;
+		int limit = expectShot ? 300 : 150;
+		boolean firesOnly = mob.equals("blaze");
+		for (; waited < limit && ctx.computeOnClient(mc -> FpvSession.get().active()); waited++) {
+			if (firesOnly && firedAt(world, hover) > 0) {
+				break;
+			}
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		if (firesOnly) {
+			assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()) || firedAt(world, hover) > 0,
+				"a " + mob + " should fire at the drone within " + limit + " ticks");
+			if (ctx.computeOnClient(mc -> FpvSession.get().active())) {
+				exitGoggles(ctx);
+			}
+		} else if (expectShot) {
+			assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "a " + mob + " should shoot the drone down within " + limit + " ticks");
+			assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "the drone a " + mob + " shot must be gone");
+			ctx.waitTicks(3);
+			if (mob.equals("skeleton")) {
+				ctx.takeScreenshot("27b-shot-by-skeleton");
+			}
+		} else {
+			assertTrue(ctx.computeOnClient(mc -> FpvSession.get().active()), "with mobsShootDrones off, a " + mob + " must leave the drone alone");
+			int fired = firedAt(world, hover);
+			assertTrue(fired == 0, "with mobsShootDrones off, nothing should be fired, saw " + fired);
+			exitGoggles(ctx);
+		}
+		world.getServer().runCommand("kill @e[type=minecraft:" + mob + "]");
+		world.getServer().runCommand("kill @e[type=#minecraft:arrows]");
+		world.getServer().runCommand("kill @e[type=minecraft:small_fireball]");
+		world.getServer().runCommand("kill @e[type=item]");
+		world.getServer().runCommand("kill @e[type=blockflight:drone]");
+		// A blaze's fireballs set the ground alight.
+		world.getServer().runCommand(String.format("fill %d %d %d %d %d %d minecraft:air replace minecraft:fire", mx - 16, groundY - 1, mz - 8, mx + 4, groundY + 8, mz + 8));
+		ctx.waitTicks(5);
+		return waited;
+	}
+
+	/** Projectiles in the air around a hovering drone. */
+	private static int firedAt(TestSingleplayerContext world, net.minecraft.world.phys.Vec3 hover) {
+		return world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
+			net.minecraft.world.entity.projectile.Projectile.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(16)).size());
 	}
 
 	/**

@@ -185,7 +185,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 				}
 			}
 		});
-		addRenderableWidget(CycleButton.<StickMode>builder(m -> Component.literal("Mode " + m.number), work.mode())
+		addRenderableWidget(Gfx.<StickMode>cycleButton(m -> Component.literal("Mode " + m.number), work.mode())
 			.withValues(java.util.List.of(StickMode.values()))
 			.create(x + 160, y + 4, 150, 20, Component.literal("Stick mode"), (btn, m) -> work.stickMode = m.number));
 

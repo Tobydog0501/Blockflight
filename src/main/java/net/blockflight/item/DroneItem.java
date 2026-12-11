@@ -19,7 +19,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+//? if >=1.21.11 {
 import net.minecraft.world.item.component.TooltipDisplay;
+//?} else {
+/*import java.util.List;
+*///?}
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.Vec3;
 
@@ -33,7 +37,12 @@ public class DroneItem extends Item {
 	}
 
 	@Override
+	//? if >=1.21.11 {
 	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag flag) {
+	//?} else {
+	/*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+		Consumer<Component> builder = lines::add;
+	*///?}
 		if (type == ModEntities.KAMIKAZE_DRONE) {
 			int power = stack.getOrDefault(ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.DEFAULT_POWER);
 			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone.payload",
@@ -74,7 +83,11 @@ public class DroneItem extends Item {
 		double z = context.getClickedFace().getAxis().isHorizontal() ? pos.getZ() + 0.5 : hit.z;
 		double y = context.getClickedFace() == net.minecraft.core.Direction.UP ? hit.y : pos.getY();
 
+		//? if >=1.21.11 {
 		DroneEntity drone = type.create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
+		//?} else {
+		/*DroneEntity drone = type.create(level);
+		*///?}
 		if (drone == null) {
 			return InteractionResult.FAIL;
 		}

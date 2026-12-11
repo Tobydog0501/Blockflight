@@ -20,7 +20,11 @@ public final class ModEntities {
 			.sized(DroneEntity.WIDTH, DroneEntity.HEIGHT)
 			.clientTrackingRange(16)
 			.updateInterval(1)
+			//? if >=1.21.11 {
 			.build(DRONE_KEY)
+			//?} else {
+			/*.build(DRONE_KEY.location().toString())
+			*///?}
 	);
 
 	public static final ResourceKey<EntityType<?>> KAMIKAZE_DRONE_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Blockflight.id("kamikaze_drone"));
@@ -31,7 +35,11 @@ public final class ModEntities {
 			.sized(DroneEntity.WIDTH, DroneEntity.HEIGHT)
 			.clientTrackingRange(16)
 			.updateInterval(1)
+			//? if >=1.21.11 {
 			.build(KAMIKAZE_DRONE_KEY)
+			//?} else {
+			/*.build(KAMIKAZE_DRONE_KEY.location().toString())
+			*///?}
 	);
 
 	public static final ResourceKey<EntityType<?>> CREATIVE_KAMIKAZE_DRONE_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Blockflight.id("creative_kamikaze_drone"));
@@ -42,7 +50,11 @@ public final class ModEntities {
 			.sized(DroneEntity.WIDTH, DroneEntity.HEIGHT)
 			.clientTrackingRange(16)
 			.updateInterval(1)
+			//? if >=1.21.11 {
 			.build(CREATIVE_KAMIKAZE_DRONE_KEY)
+			//?} else {
+			/*.build(CREATIVE_KAMIKAZE_DRONE_KEY.location().toString())
+			*///?}
 	);
 
 	private ModEntities() {

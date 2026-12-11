@@ -12,7 +12,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+//? if >=1.21.11 {
 import net.minecraft.world.level.redstone.Orientation;
+//?}
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -38,7 +40,11 @@ public class JammerBlock extends Block {
 	}
 
 	@Override
+	//? if >=1.21.11 {
 	protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, @Nullable Orientation orientation, boolean movedByPiston) {
+	//?} else {
+	/*protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean movedByPiston) {
+	*///?}
 		if (level.isClientSide()) {
 			return;
 		}

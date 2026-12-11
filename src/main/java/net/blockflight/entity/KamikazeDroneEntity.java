@@ -15,8 +15,12 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+//? if >=1.21.2 {
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+//?} else {
+/*import net.minecraft.nbt.CompoundTag;
+*///?}
 import org.joml.Vector3dc;
 import org.jspecify.annotations.Nullable;
 
@@ -166,6 +170,7 @@ public class KamikazeDroneEntity extends DroneEntity {
 			ServerConfig.get().kamikazeBreaksBlocks ? Level.ExplosionInteraction.TNT : Level.ExplosionInteraction.NONE);
 	}
 
+	//? if >=1.21.2 {
 	@Override
 	protected void addAdditionalSaveData(ValueOutput output) {
 		super.addAdditionalSaveData(output);
@@ -178,4 +183,17 @@ public class KamikazeDroneEntity extends DroneEntity {
 		// Drones saved before 0.3.4 have no payload size: they carried the default.
 		setPayloadPower(input.getIntOr("payload_power", defaultPayloadPower()));
 	}
+	//?} else {
+	/*@Override
+	protected void addAdditionalSaveData(CompoundTag tag) {
+		super.addAdditionalSaveData(tag);
+		tag.putInt("payload_power", getPayloadPower());
+	}
+
+	@Override
+	protected void readAdditionalSaveData(CompoundTag tag) {
+		super.readAdditionalSaveData(tag);
+		setPayloadPower(tag.contains("payload_power") ? tag.getInt("payload_power") : defaultPayloadPower());
+	}
+	*///?}
 }

@@ -9,9 +9,12 @@ import net.minecraft.client.renderer.LightmapRenderStateExtractor;
 import net.minecraft.client.renderer.state.LightmapRenderState;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-//?} else {
+//?} elif >=1.21.11 {
 /*import net.minecraft.client.renderer.LightTexture;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+*///?} else {
+/*import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import net.minecraft.client.renderer.LightTexture;
 *///?}
 
 /**
@@ -36,7 +39,7 @@ public abstract class LightmapMixin {
 			state.darknessEffectScale = 0;
 		}
 	}
-	//?} else {
+	//?} elif >=1.21.11 {
 	/*// The lightmap uniform block: ambient, sky, block, night vision, darkness scale (4), darken world, brightness (6).
 	@ModifyArg(method = "updateLightTexture", index = 0, at = @At(value = "INVOKE",
 		target = "Lcom/mojang/blaze3d/buffers/Std140Builder;putFloat(F)Lcom/mojang/blaze3d/buffers/Std140Builder;", ordinal = 6))
@@ -46,6 +49,17 @@ public abstract class LightmapMixin {
 
 	@ModifyArg(method = "updateLightTexture", index = 0, at = @At(value = "INVOKE",
 		target = "Lcom/mojang/blaze3d/buffers/Std140Builder;putFloat(F)Lcom/mojang/blaze3d/buffers/Std140Builder;", ordinal = 4))
+	private float blockflight$noDarkness(float darknessScale) {
+		return FpvSession.get().fullBright() ? 0 : darknessScale;
+	}
+	*///?} else {
+	/*// 1.21.1 builds the lightmap on the CPU from two options: the Darkness effect scale (read first), then gamma.
+	@ModifyExpressionValue(method = "updateLightTexture", at = @At(value = "INVOKE", target = "Ljava/lang/Double;floatValue()F", ordinal = 1))
+	private float blockflight$fullBright(float gamma) {
+		return FpvSession.get().fullBright() ? BLOCKFLIGHT_FULL_BRIGHT_GAMMA : gamma;
+	}
+
+	@ModifyExpressionValue(method = "updateLightTexture", at = @At(value = "INVOKE", target = "Ljava/lang/Double;floatValue()F", ordinal = 0))
 	private float blockflight$noDarkness(float darknessScale) {
 		return FpvSession.get().fullBright() ? 0 : darknessScale;
 	}

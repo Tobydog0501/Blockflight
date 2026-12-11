@@ -1,9 +1,7 @@
 package net.blockflight.network;
 
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.blockflight.Blockflight;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
@@ -364,36 +362,27 @@ public final class ModPayloads {
 		return props;
 	}
 
+	/** Declares every packet. */
 	public static void init() {
-		//? if >=26.1 {
-		PayloadTypeRegistry<RegistryFriendlyByteBuf> c2s = PayloadTypeRegistry.serverboundPlay();
-		//?} else {
-		/*PayloadTypeRegistry<RegistryFriendlyByteBuf> c2s = PayloadTypeRegistry.playC2S();
-		*///?}
-		c2s.register(EnterFpvC2S.TYPE, EnterFpvC2S.CODEC);
-		c2s.register(ExitFpvC2S.TYPE, ExitFpvC2S.CODEC);
-		c2s.register(QuickDeployC2S.TYPE, QuickDeployC2S.CODEC);
-		c2s.register(BeepC2S.TYPE, BeepC2S.CODEC);
-		c2s.register(DroneStateC2S.TYPE, DroneStateC2S.CODEC);
-		c2s.register(DetonateC2S.TYPE, DetonateC2S.CODEC);
-		c2s.register(ArmPayloadC2S.TYPE, ArmPayloadC2S.CODEC);
-		c2s.register(SetBlastPowerC2S.TYPE, SetBlastPowerC2S.CODEC);
-		c2s.register(DroneLightC2S.TYPE, DroneLightC2S.CODEC);
-		c2s.register(DroneWearC2S.TYPE, DroneWearC2S.CODEC);
-		c2s.register(VideoC2S.TYPE, VideoC2S.CODEC);
-		c2s.register(RulesRequestC2S.TYPE, RulesRequestC2S.CODEC);
-		c2s.register(SetRulesC2S.TYPE, SetRulesC2S.CODEC);
+		Net.toServer(EnterFpvC2S.TYPE, EnterFpvC2S.CODEC);
+		Net.toServer(ExitFpvC2S.TYPE, ExitFpvC2S.CODEC);
+		Net.toServer(QuickDeployC2S.TYPE, QuickDeployC2S.CODEC);
+		Net.toServer(BeepC2S.TYPE, BeepC2S.CODEC);
+		Net.toServer(DroneStateC2S.TYPE, DroneStateC2S.CODEC);
+		Net.toServer(DetonateC2S.TYPE, DetonateC2S.CODEC);
+		Net.toServer(ArmPayloadC2S.TYPE, ArmPayloadC2S.CODEC);
+		Net.toServer(SetBlastPowerC2S.TYPE, SetBlastPowerC2S.CODEC);
+		Net.toServer(DroneLightC2S.TYPE, DroneLightC2S.CODEC);
+		Net.toServer(DroneWearC2S.TYPE, DroneWearC2S.CODEC);
+		Net.toServer(VideoC2S.TYPE, VideoC2S.CODEC);
+		Net.toServer(RulesRequestC2S.TYPE, RulesRequestC2S.CODEC);
+		Net.toServer(SetRulesC2S.TYPE, SetRulesC2S.CODEC);
 
-		//? if >=26.1 {
-		PayloadTypeRegistry<RegistryFriendlyByteBuf> s2c = PayloadTypeRegistry.clientboundPlay();
-		//?} else {
-		/*PayloadTypeRegistry<RegistryFriendlyByteBuf> s2c = PayloadTypeRegistry.playS2C();
-		*///?}
-		s2c.register(SessionStartS2C.TYPE, SessionStartS2C.CODEC);
-		s2c.register(SessionEndS2C.TYPE, SessionEndS2C.CODEC);
-		s2c.register(ServerRulesS2C.TYPE, ServerRulesS2C.CODEC);
-		s2c.register(DroneWearS2C.TYPE, DroneWearS2C.CODEC);
-		s2c.register(ServerRules2S2C.TYPE, ServerRules2S2C.CODEC);
-		s2c.register(RulesS2C.TYPE, RulesS2C.CODEC);
+		Net.toClient(SessionStartS2C.TYPE, SessionStartS2C.CODEC);
+		Net.toClient(SessionEndS2C.TYPE, SessionEndS2C.CODEC);
+		Net.toClient(ServerRulesS2C.TYPE, ServerRulesS2C.CODEC);
+		Net.toClient(DroneWearS2C.TYPE, DroneWearS2C.CODEC);
+		Net.toClient(ServerRules2S2C.TYPE, ServerRules2S2C.CODEC);
+		Net.toClient(RulesS2C.TYPE, RulesS2C.CODEC);
 	}
 }

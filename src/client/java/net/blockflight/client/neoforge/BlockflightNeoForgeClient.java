@@ -1,0 +1,76 @@
+package net.blockflight.client.neoforge;
+
+//? if neoforge {
+/*import java.util.Set;
+import net.blockflight.Blockflight;
+import net.blockflight.client.BlockflightClient;
+import net.blockflight.client.binding.Bindings;
+import net.blockflight.client.render.DroneModel;
+import net.blockflight.client.render.DroneRenderer;
+import net.blockflight.client.render.OsdRenderer;
+import net.blockflight.client.screen.FpvMenuScreen;
+import net.blockflight.client.session.FpvSession;
+import net.blockflight.registry.ModEntities;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.GameShuttingDownEvent;
+
+/^* NeoForge client entry point. ^/
+@Mod(value = Blockflight.MOD_ID, dist = Dist.CLIENT)
+public class BlockflightNeoForgeClient {
+	/^* Vanilla HUD parts hidden while looking through the goggles (chat, titles and action bar stay). ^/
+	private static final Set<ResourceLocation> HIDDEN_IN_FPV = Set.of(
+		VanillaGuiLayers.CAMERA_OVERLAYS, VanillaGuiLayers.CROSSHAIR, VanillaGuiLayers.HOTBAR,
+		VanillaGuiLayers.PLAYER_HEALTH, VanillaGuiLayers.ARMOR_LEVEL, VanillaGuiLayers.FOOD_LEVEL, VanillaGuiLayers.AIR_LEVEL,
+		VanillaGuiLayers.VEHICLE_HEALTH, VanillaGuiLayers.JUMP_METER, VanillaGuiLayers.EXPERIENCE_BAR,
+		VanillaGuiLayers.EXPERIENCE_LEVEL, VanillaGuiLayers.SELECTED_ITEM_NAME, VanillaGuiLayers.SPECTATOR_TOOLTIP,
+		VanillaGuiLayers.EFFECTS, VanillaGuiLayers.BOSS_OVERLAY, VanillaGuiLayers.SCOREBOARD_SIDEBAR);
+
+	public BlockflightNeoForgeClient(IEventBus modBus, ModContainer container) {
+		BlockflightClient.init();
+
+		modBus.addListener(RegisterKeyMappingsEvent.class, event -> Bindings.registerKeys(key -> {
+			event.register(key);
+			return key;
+		}));
+		modBus.addListener(EntityRenderersEvent.RegisterLayerDefinitions.class,
+			event -> event.registerLayerDefinition(DroneModel.LAYER, DroneModel::createLayer));
+		modBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> {
+			event.registerEntityRenderer(ModEntities.DRONE, DroneRenderer::new);
+			event.registerEntityRenderer(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
+			event.registerEntityRenderer(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
+		});
+
+		// The Mods list's Config button opens the Blockflight menu (the one on K).
+		container.registerExtensionPoint(IConfigScreenFactory.class, (mod, parent) -> new FpvMenuScreen(parent));
+
+		IEventBus game = NeoForge.EVENT_BUS;
+		OsdRenderer osd = new OsdRenderer();
+		// Drawn after all of the HUD, like Fabric's addLast.
+		game.addListener(EventPriority.LOWEST, false, RenderGuiEvent.Post.class,
+			event -> osd.render(event.getGuiGraphics(), event.getPartialTick()));
+		game.addListener(RenderGuiLayerEvent.Pre.class, event -> {
+			if (HIDDEN_IN_FPV.contains(event.getName()) && FpvSession.lookingThroughGoggles()) {
+				event.setCanceled(true);
+			}
+		});
+		game.addListener(ClientTickEvent.Post.class, event -> BlockflightClient.onClientTick(Minecraft.getInstance()));
+		game.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> BlockflightClient.onDisconnect());
+		game.addListener(GameShuttingDownEvent.class, event -> BlockflightClient.onStopping());
+	}
+}
+*///?}

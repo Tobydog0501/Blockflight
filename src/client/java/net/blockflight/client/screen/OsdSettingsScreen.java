@@ -95,14 +95,14 @@ public class OsdSettingsScreen extends SettingsScreen {
 		Gfx.outline(g, x, py, pw, pH, 0xFF606060);
 		OsdData d = OsdData.sample();
 		g.enableScissor(x, py, x + pw, py + pH);
-		g.pose().pushMatrix();
-		g.pose().translate(x, py);
+		Gfx.push(g);
+		Gfx.translate(g, x, py);
 		OsdRenderer.drawCrosshair(g, c, pw / 2, pH / 2);
 		OsdRenderer.drawHorizon(g, c, d, pw, pH);
 		for (OsdElement e : new OsdElement[] {OsdElement.FLIGHT_MODE, OsdElement.LINK_QUALITY, OsdElement.WARNINGS, OsdElement.SPEED, OsdElement.ALTITUDE}) {
 			OsdRenderer.drawElement(g, c, d, e, pw, pH, true, false);
 		}
-		g.pose().popMatrix();
+		Gfx.pop(g);
 		g.disableScissor();
 	}
 }

@@ -2,7 +2,9 @@ package net.blockflight.client.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.Random;
+//? if >=1.21.11 {
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+//?}
 import net.blockflight.Blockflight;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.OsdStore;
@@ -21,7 +23,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
 /*import net.minecraft.client.gui.GuiGraphics;
 *///?}
+//? if >=1.21.11 {
 import net.minecraft.client.renderer.RenderPipelines;
+//?} else {
+/*import com.mojang.blaze3d.systems.RenderSystem;
+*///?}
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
@@ -29,7 +35,11 @@ import net.minecraft.resources.Identifier;
  * Betaflight-style on-screen display. Every element is drawn from an {@link OsdData} snapshot at a configurable
  * position, so the same code renders the live OSD and the layout editor preview.
  */
+//? if >=1.21.11 {
 public final class OsdRenderer implements HudElement {
+//?} else {
+/*public final class OsdRenderer {
+*///?}
 	private static final String[] ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
 	private static final String[] CARDINALS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 	private static final Identifier NOISE = Blockflight.id("dynamic/osd_static");
@@ -44,10 +54,13 @@ public final class OsdRenderer implements HudElement {
 		}
 	}
 
-	@Override
 	//? if >=26.1 {
+	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker deltaTracker) {
-	//?} else {
+	//?} elif >=1.21.11 {
+	/*@Override
+	public void render(GuiGraphics g, DeltaTracker deltaTracker) {
+	*///?} else {
 	/*public void render(GuiGraphics g, DeltaTracker deltaTracker) {
 	*///?}
 		FpvSession session = FpvSession.get();
@@ -248,9 +261,9 @@ public final class OsdRenderer implements HudElement {
 	*///?}
 		int argb = dimmed ? (0x50 << 24) | (rgb & 0xFFFFFF) : cfg.argb(rgb);
 		int black = argb & 0xFF000000;
-		g.pose().pushMatrix();
-		g.pose().translate(x, y);
-		g.pose().scale((float) scale, (float) scale);
+		Gfx.push(g);
+		Gfx.translate(g, x, y);
+		Gfx.scale(g, (float) scale, (float) scale);
 		switch (cfg.textStyle) {
 			case SHADOW -> Gfx.text(g, font, text, 0, 0, argb, true);
 			case PLAIN -> Gfx.text(g, font, text, 0, 0, argb, false);
@@ -267,7 +280,7 @@ public final class OsdRenderer implements HudElement {
 				Gfx.text(g, font, text, 0, 0, argb, false);
 			}
 		}
-		g.pose().popMatrix();
+		Gfx.pop(g);
 	}
 
 	private static String homeArrow(OsdData d) {
@@ -409,10 +422,10 @@ public final class OsdRenderer implements HudElement {
 		// line through the crosshair whatever the camera tilt.
 		double pxPerRad = h / Math.toRadians(Math.max(10, d.verticalFov));
 		int halfWidth = (int) (60 * cfg.scale);
-		g.pose().pushMatrix();
-		g.pose().translate(w / 2F, h / 2F);
-		g.pose().rotate((float) -d.roll);
-		g.pose().translate(0, (float) (d.pitch * pxPerRad));
+		Gfx.push(g);
+		Gfx.translate(g, w / 2F, h / 2F);
+		Gfx.rotate(g, (float) -d.roll);
+		Gfx.translate(g, 0, (float) (d.pitch * pxPerRad));
 		switch (cfg.horizon) {
 			case LINE -> {
 				g.fill(-halfWidth, 0, -8, 1, c);
@@ -454,7 +467,7 @@ public final class OsdRenderer implements HudElement {
 			default -> {
 			}
 		}
-		g.pose().popMatrix();
+		Gfx.pop(g);
 	}
 
 	// ------------------------------------------------------------------ analog static
@@ -479,8 +492,16 @@ public final class OsdRenderer implements HudElement {
 		int alpha = (int) (255 * Math.min(1, n * 1.4));
 		int layers = n > 0.5 ? 2 : 1;
 		for (int i = 0; i < layers; i++) {
+			//? if >=1.21.11 {
 			g.blit(RenderPipelines.GUI_TEXTURED, NOISE, 0, 0, noise.nextInt(NOISE_SIZE), noise.nextInt(NOISE_SIZE), w, h,
 				NOISE_SIZE, NOISE_SIZE, (alpha << 24) | 0xFFFFFF);
+			//?} else {
+			/*RenderSystem.enableBlend();
+			g.setColor(1F, 1F, 1F, alpha / 255F);
+			g.blit(NOISE, 0, 0, noise.nextInt(NOISE_SIZE), noise.nextInt(NOISE_SIZE), w, h, NOISE_SIZE, NOISE_SIZE);
+			g.setColor(1F, 1F, 1F, 1F);
+			RenderSystem.disableBlend();
+			*///?}
 		}
 		// A few full-width tear lines on top.
 		int lines = (int) Math.ceil(n * 6);
@@ -501,7 +522,7 @@ public final class OsdRenderer implements HudElement {
 			for (int x = 0; x < NOISE_SIZE; x++) {
 				if (r.nextInt(100) < 7) {
 					int gray = r.nextBoolean() ? 230 : 30;
-					img.setPixel(x, y, 0xD0000000 | (gray << 16) | (gray << 8) | gray);
+					setPixel(img, x, y, 0xD0000000 | (gray << 16) | (gray << 8) | gray);
 				}
 			}
 		}
@@ -512,9 +533,22 @@ public final class OsdRenderer implements HudElement {
 			int gray = 90 + r.nextInt(166);
 			int a = 70 + r.nextInt(120);
 			for (int x = 0; x < len; x++) {
-				img.setPixel((x0 + x) % NOISE_SIZE, y, (a << 24) | (gray << 16) | (gray << 8) | gray);
+				setPixel(img, (x0 + x) % NOISE_SIZE, y, (a << 24) | (gray << 16) | (gray << 8) | gray);
 			}
 		}
+		//? if >=1.21.11 {
 		Minecraft.getInstance().getTextureManager().register(NOISE, new DynamicTexture(() -> "blockflight osd static", img));
+		//?} else {
+		/*Minecraft.getInstance().getTextureManager().register(NOISE, new DynamicTexture(img));
+		*///?}
+	}
+
+	private static void setPixel(NativeImage img, int x, int y, int argb) {
+		//? if >=1.21.11 {
+		img.setPixel(x, y, argb);
+		//?} else {
+		/*// 1.21.1 takes ABGR.
+		img.setPixelRGBA(x, y, (argb & 0xFF00FF00) | ((argb >> 16) & 0xFF) | ((argb & 0xFF) << 16));
+		*///?}
 	}
 }
