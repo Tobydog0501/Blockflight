@@ -2,7 +2,7 @@
 mod.id = "blockflight"
 mod.name = "Blockflight"
 # Release version. A release tag must match: vX.Y.Z
-mod.version = "0.5.0"
+mod.version = "0.5.1"
 
 deps.fabric_loader = "0.20.1"
 deps.junit = "5.11.4"
@@ -13,6 +13,9 @@ loomx.loom_version = "1.19-SNAPSHOT"
 mod.mc_compat = "[1.21.1,1.21.2)"
 mod.mc_releases = ["1.21.1"]
 deps.neoforge = "21.1.268"
+# Dev runtime only (-Ptacz)
+# Modrinth version id of TaCZ 1.2.0-hotfix2 for NeoForge 1.21.1 (the version number alone resolves to the Forge jar)
+deps.tacz = "ynVt8gti"
 
 ["1.21.11"]
 # Minecraft range written into fabric.mod.json

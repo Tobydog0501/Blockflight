@@ -1,6 +1,7 @@
 package net.blockflight.ai;
 
 import java.util.EnumSet;
+import net.blockflight.Blockflight;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.server.PilotSessions;
@@ -29,6 +30,12 @@ public final class ShootDroneGoal extends Goal {
 	/** A drone this much further than the mob's range is given up on. */
 	private static final double KEEP_RANGE = 1.25;
 
+	/**
+	 * {@code -Dblockflight.debugShootDrone=true} (or the environment variable {@code BLOCKFLIGHT_DEBUG_SHOOT_DRONE=true}):
+	 * log what each mob's goal decides, for tracking down AI problems.
+	 */
+	static final boolean DEBUG = Boolean.getBoolean("blockflight.debugShootDrone") || "true".equals(System.getenv("BLOCKFLIGHT_DEBUG_SHOOT_DRONE"));
+
 	private final Mob mob;
 	private DroneAttacks.@Nullable Attack attack;
 	private @Nullable DroneEntity drone;
@@ -52,6 +59,7 @@ public final class ShootDroneGoal extends Goal {
 		scanDelay = SCAN_EVERY;
 		DroneAttacks.Attack a = DroneAttacks.forMob(mob);
 		if (a == null) {
+			trace(mob, "no attack (main hand {}, off hand {})", mob.getMainHandItem(), mob.getOffhandItem());
 			return false;
 		}
 		DroneEntity d = nearestVisibleDrone(level, range(a));
@@ -73,7 +81,11 @@ public final class ShootDroneGoal extends Goal {
 		double bestDist = range * range;
 		for (DroneEntity d : level.getEntitiesOfClass(DroneEntity.class, box, d -> d.isPiloted() && d.isAlive())) {
 			double dist = mob.distanceToSqr(d);
-			if (dist <= bestDist && mob.getSensing().hasLineOfSight(d)) {
+			boolean inRange = dist <= bestDist;
+			boolean seen = inRange && mob.getSensing().hasLineOfSight(d);
+			trace(mob, "drone {} at {} blocks: in range {} (max {}), seen {}", d.getId(), String.format("%.1f", Math.sqrt(dist)), inRange,
+				String.format("%.1f", range), seen);
+			if (seen) {
 				best = d;
 				bestDist = dist;
 			}
@@ -86,14 +98,20 @@ public final class ShootDroneGoal extends Goal {
 		DroneEntity d = drone;
 		DroneAttacks.Attack a = attack;
 		if (d == null || a == null || !d.isAlive() || !d.isPiloted() || !ServerConfig.get().mobsShootDrones || !a.usable()) {
+			trace(mob, "gives up: drone gone, rule off or weapon lost");
 			return false;
 		}
 		double keep = range(a) * KEEP_RANGE;
-		return mob.distanceToSqr(d) <= keep * keep && unseenTicks < FORGET_TICKS;
+		if (mob.distanceToSqr(d) > keep * keep || unseenTicks >= FORGET_TICKS) {
+			trace(mob, "gives up: out of range or unseen for {} ticks", unseenTicks);
+			return false;
+		}
+		return true;
 	}
 
 	@Override
 	public void start() {
+		trace(mob, "starts shooting at drone {} with {}", drone == null ? -1 : drone.getId(), attack == null ? null : attack.getClass().getSimpleName());
 		unseenTicks = 0;
 		((DroneShooterMob) mob).blockflight$setEngagedDrone(drone);
 		mob.setAggressive(true);
@@ -104,6 +122,7 @@ public final class ShootDroneGoal extends Goal {
 
 	@Override
 	public void stop() {
+		trace(mob, "stops");
 		if (attack != null) {
 			attack.stop();
 		}
@@ -131,5 +150,19 @@ public final class ShootDroneGoal extends Goal {
 		Vec3 c = d.getBoundingBox().getCenter();
 		mob.getLookControl().setLookAt(c.x, c.y, c.z, 30F, 30F);
 		a.tick(level, d, seen);
+	}
+
+	static void trace(Mob mob, String message, Object... args) {
+		if (DEBUG) {
+			Blockflight.LOGGER.info("[shoot-drone] {} #{}: " + message, prepend(mob.getType().toShortString(), mob.getId(), args));
+		}
+	}
+
+	private static Object[] prepend(Object a, Object b, Object[] rest) {
+		Object[] all = new Object[rest.length + 2];
+		all[0] = a;
+		all[1] = b;
+		System.arraycopy(rest, 0, all, 2, rest.length);
+		return all;
 	}
 }

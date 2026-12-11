@@ -1,5 +1,6 @@
 package net.blockflight;
 
+import net.blockflight.compat.TaczCompat;
 import net.blockflight.config.LegacyConfig;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.network.ModPayloads;
@@ -28,6 +29,8 @@ public final class Blockflight {
 		ServerConfig.load();
 		ModPayloads.init();
 		PilotSessions.init();
+		// Looks TaCZ's API up now (if TaCZ is installed), so a mismatch shows in the log at startup.
+		TaczCompat.available();
 	}
 
 	/** Fills every registry at once (Fabric; NeoForge fills them one registry event at a time). */

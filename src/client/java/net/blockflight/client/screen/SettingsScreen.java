@@ -85,12 +85,13 @@ public class SettingsScreen extends FpvBaseScreen {
 	}
 
 	private <T> void addChoice(Setting.Choice<T> c, int x, int y) {
-		addRenderableWidget(Gfx.<T>cycleButton(v -> Component.literal(c.name().apply(v)), c.get().get())
+		var btn = addRenderableWidget(Gfx.<T>cycleButton(v -> Component.literal(c.name().apply(v)), c.get().get())
 			.withValues(c.values())
 			.create(x, y, listWidth, 20, Component.literal(c.label()), (b, v) -> {
 				c.set().accept(v);
 				if (c.rebuild()) rebuildWidgets();
 			}));
+		if (!c.tooltip().isEmpty()) btn.setTooltip(Tooltip.create(Component.literal(c.tooltip())));
 	}
 
 	@Override

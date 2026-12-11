@@ -36,7 +36,10 @@ public sealed interface Setting {
 	record Button(String label, Runnable onPress) implements Setting {
 	}
 
-	record Choice<T>(String label, List<T> values, Supplier<T> get, Consumer<T> set, Function<T, String> name, boolean rebuild)
-		implements Setting {
+	record Choice<T>(String label, List<T> values, Supplier<T> get, Consumer<T> set, Function<T, String> name, boolean rebuild,
+		String tooltip) implements Setting {
+		public Choice(String label, List<T> values, Supplier<T> get, Consumer<T> set, Function<T, String> name, boolean rebuild) {
+			this(label, values, get, set, name, rebuild, "");
+		}
 	}
 }

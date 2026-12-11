@@ -50,6 +50,14 @@ public final class Ballistics {
 			*///?}
 		}
 
+		/**
+		 * Gun bullets (TaCZ's EntityKineticBullet): like an arrow they move first, then lose {@code friction} of their
+		 * speed and fall by {@code gravity}.
+		 */
+		public static Model bullet(double speed, double gravity, double friction) {
+			return new Model(speed, gravity, 1 - friction, 0, true);
+		}
+
 		/** Wind charges: a constant speed, no gravity. */
 		public static Model straight(double speed) {
 			return new Model(speed, 0, 1, 0, false);

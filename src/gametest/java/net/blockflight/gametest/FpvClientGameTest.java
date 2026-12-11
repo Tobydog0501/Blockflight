@@ -92,6 +92,13 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
+			// BLOCKFLIGHT_TEST_ONLY=mobs: just the mobs-shoot-drones part (quicker when working on mob AI).
+			if ("mobs".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				world.getServer().runCommand("give @a blockflight:radio");
+				ctx.waitTicks(5);
+				mobsShootDrones(ctx, world);
+				return;
+			}
 
 			ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
 			//? if >=26.1 {
@@ -1261,6 +1268,14 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			int ticks = droneVersusMob(ctx, world, mob[0], mob[1], true);
 			System.out.println("[blockflight-test] a " + mob[0] + " shot the drone down after " + ticks + " ticks");
 		}
+		// Pillagers as a spawn egg makes them (finalizeSpawn: maybe an enchanted crossbow, left-handed, a patrol leader),
+		// at a normal drone and a kamikaze, near and low and further and higher.
+		for (boolean kamikaze : new boolean[] {false, true}) {
+			int t = droneVersusEggPillager(ctx, world, kamikaze, 10, 3);
+			System.out.println("[blockflight-test] an egg pillager shot the " + (kamikaze ? "kamikaze" : "drone") + " down (10 out, 3 up) after " + t + " ticks");
+			t = droneVersusEggPillager(ctx, world, kamikaze, 18, 8);
+			System.out.println("[blockflight-test] an egg pillager shot the " + (kamikaze ? "kamikaze" : "drone") + " down (18 out, 8 up) after " + t + " ticks");
+		}
 		// A blaze's fireballs spread a few blocks (as at players), so whether one hits the little drone is luck: it must
 		// at least shoot at it.
 		int ticks = droneVersusMob(ctx, world, "blaze", "{}", true);
@@ -1332,6 +1347,67 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		// A blaze's fireballs set the ground alight.
 		world.getServer().runCommand(String.format("fill %d %d %d %d %d %d minecraft:air replace minecraft:fire", mx - 16, groundY - 1, mz - 8, mx + 4, groundY + 8, mz + 8));
 		ctx.waitTicks(5);
+		return waited;
+	}
+
+	/**
+	 * Flies a normal drone (quick deploy) or a kamikaze, pins it hovering {@code up} blocks up, spawns a pillager
+	 * {@code out} blocks away the way a spawn egg does and waits until it shoots the drone down.
+	 */
+	private int droneVersusEggPillager(ClientGameTestContext ctx, TestSingleplayerContext world, boolean kamikaze, int out, int up) {
+		String what = kamikaze ? "kamikaze" : "drone";
+		if (kamikaze) {
+			net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
+			world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.forTnt(4)));
+			ctx.waitTicks(5);
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitFor(mc -> FpvSession.get().active(), 60);
+			ctx.waitTicks(5);
+		} else {
+			enterQuickDeploy(ctx);
+		}
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		net.minecraft.world.phys.Vec3 hover = ctx.computeOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			return new net.minecraft.world.phys.Vec3(st.pos.x, st.pos.y + up, st.pos.z);
+		});
+		Runnable pin = () -> ctx.runOnClient(mc -> {
+			if (FpvSession.get().active()) FpvSession.get().state().resetAt(hover.x, hover.y, hover.z, 90);
+		});
+		for (int i = 0; i < 10; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		int groundY = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition().getY());
+		net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos((int) Math.floor(hover.x) + out, groundY, (int) Math.floor(hover.z));
+		String pillager = world.getServer().computeOnServer(srv -> {
+			//? if >=26.1 {
+			var p = net.minecraft.world.entity.EntityTypes.PILLAGER.spawn(srv.overworld(), at, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
+			//?} else {
+			/*var p = net.minecraft.world.entity.EntityType.PILLAGER.spawn(srv.overworld(), at, net.minecraft.world.entity.EntitySpawnReason.SPAWN_EGG);
+			*///?}
+			return p == null ? "none" : p.getMainHandItem() + " " + p.getMainHandItem().getEnchantments() + (p.isLeftHanded() ? " left-handed" : "")
+				+ (p.isPatrolLeader() ? " leader" : "");
+		});
+		System.out.println("[blockflight-test] egg pillager vs " + what + ": " + pillager);
+		int waited = 0;
+		for (; waited < 300 && ctx.computeOnClient(mc -> FpvSession.get().active()); waited++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		boolean shotDown = !ctx.computeOnClient(mc -> FpvSession.get().active());
+		if (!shotDown) {
+			exitGoggles(ctx);
+		}
+		world.getServer().runCommand("kill @e[type=minecraft:pillager]");
+		world.getServer().runCommand("kill @e[type=#minecraft:arrows]");
+		world.getServer().runCommand("kill @e[type=item]");
+		world.getServer().runCommand("kill @e[type=blockflight:drone]");
+		world.getServer().runCommand("kill @e[type=blockflight:kamikaze_drone]");
+		ctx.waitTicks(5);
+		assertTrue(shotDown, "an egg pillager (" + pillager + ") should shoot the " + what + " down (" + out + " out, " + up + " up) within 300 ticks");
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "the " + what + " the pillager shot must be gone");
 		return waited;
 	}
 

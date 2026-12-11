@@ -32,8 +32,10 @@ class BallisticsTest {
 			} else {
 				for (int i = 0; i < 3; i++) p[i] += v[i];
 			}
-			for (int k = 0; k <= 10; k++) {
-				double f = k / 10.0;
+			// Fine enough that a fast bullet moves under 0.1 block between samples.
+			int steps = (int) Math.max(10, Math.ceil(m.speed() * 10));
+			for (int k = 0; k <= steps; k++) {
+				double f = k / (double) steps;
 				double t = tick + f;
 				double dx = before[0] + (p[0] - before[0]) * f - (tx + vx * t);
 				double dy = before[1] + (p[1] - before[1]) * f - (ty + vy * t);
@@ -71,6 +73,21 @@ class BallisticsTest {
 			assertTrue(miss < 0.3, "missed a moving target by " + miss + " in case " + java.util.Arrays.toString(c) + " t=" + s.ticks());
 			double still = closestApproach(arrow, Ballistics.aim(arrow, 0, 0, 0, c[0], c[1], c[2], 0, 0, 0), c[0], c[1], c[2], c[3], c[4], c[5]);
 			assertTrue(still > 1, "without lead it would have missed: " + still);
+		}
+	}
+
+	@Test
+	void gunBulletsHitAMovingTarget() {
+		// A rifle (fast, no drop), a slow heavy round with drop and drag, TaCZ's defaults.
+		Model[] guns = {Model.bullet(20, 0, 0.01), Model.bullet(4, 0.05, 0.05), Model.bullet(5 / 20.0 * 20, 0, 0.01)};
+		double[][] cases = {{30, 8, 4, 0.6, 0.1, -0.4}, {45, -5, -10, -0.8, 0, 0.5}, {12, 3, 0, 0, 0, 1.2}};
+		for (Model gun : guns) {
+			for (double[] c : cases) {
+				Shot s = Ballistics.aim(gun, 0, 0, 0, c[0], c[1], c[2], c[3], c[4], c[5]);
+				assertNotNull(s, gun + " should reach case " + java.util.Arrays.toString(c));
+				double miss = closestApproach(gun, s, c[0], c[1], c[2], c[3], c[4], c[5]);
+				assertTrue(miss < 0.2, gun + " missed by " + miss + " in case " + java.util.Arrays.toString(c));
+			}
 		}
 	}
 

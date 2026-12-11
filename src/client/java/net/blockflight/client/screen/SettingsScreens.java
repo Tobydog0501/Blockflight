@@ -133,7 +133,9 @@ public final class SettingsScreens {
 			v -> v.displayName, false));
 		s.add(new Setting.Header("Drone type"));
 		s.add(new Setting.Choice<>("Fly as", List.of(ClientConfig.DroneType.values()), () -> c.droneType, v -> c.droneType = v,
-			v -> v.displayName, false));
+			v -> v.displayName, false,
+			"Drone entity: a real drone in the world, which can crash, be shot and be seen by others. Freecam: a camera only, "
+				+ "nothing in the world (mobs can't see or shoot it). Kamikaze drones always fly as the entity."));
 		s.add(new Setting.Toggle("Freecam: ghost through blocks", () -> c.freecamGhost, v -> c.freecamGhost = v,
 			"Freecam passes through terrain instead of colliding (and never crashes)."));
 		s.add(new Setting.Header("Pilot"));

@@ -5,7 +5,7 @@ plugins {
 	id("net.neoforged.moddev")
 }
 
-// Jar: blockflight-<mod version>+<minecraft>-neoforge.jar, e.g. blockflight-0.5.0+1.21.1-neoforge.jar
+// Jar: blockflight-<mod version>+<minecraft>-neoforge.jar, e.g. blockflight-0.5.1+1.21.1-neoforge.jar
 version = "${sc.properties["mod.version"]}+${sc.current.project}"
 base.archivesName = sc.properties["mod.id"]
 
@@ -42,6 +42,15 @@ neoForge {
 	}
 }
 
+// TaCZ (guns) in the dev client/server with -Ptacz, to test mobs firing TaCZ guns at drones. The mod only talks to it by
+// reflection. An add-on that arms mobs with TaCZ guns can be added from a local jar: -PtaczAddon=/path/to/addon.jar
+repositories {
+	exclusiveContent {
+		forRepository { maven("https://api.modrinth.com/maven") { name = "Modrinth" } }
+		filter { includeGroup("maven.modrinth") }
+	}
+}
+
 neoForge.addModdingDependenciesTo(client)
 neoForge.addModdingDependenciesTo(sourceSets.test.get())
 
@@ -50,6 +59,11 @@ dependencies {
 	compileOnly("org.jspecify:jspecify:1.0.0")
 	"clientCompileOnly"("org.jspecify:jspecify:1.0.0")
 	testCompileOnly("org.jspecify:jspecify:1.0.0")
+
+	if (providers.gradleProperty("tacz").isPresent) {
+		"clientRuntimeOnly"("maven.modrinth:timeless-and-classics-zero:${sc.properties["deps.tacz"]}") { isTransitive = false }
+		providers.gradleProperty("taczAddon").orNull?.let { "clientRuntimeOnly"(files(it)) }
+	}
 
 	testImplementation(platform("org.junit:junit-bom:${sc.properties["deps.junit"]}"))
 	testImplementation("org.junit.jupiter:junit-jupiter")

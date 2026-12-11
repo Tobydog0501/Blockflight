@@ -144,6 +144,12 @@ Hostile mobs that attack from range shoot at a flying drone they can see, with t
   follow range (16 blocks for a skeleton, more for pillagers, blazes and ghasts).
 - A splash potion that bursts within 1.5 blocks of a drone breaks it.
 - Modded mobs count too if they're ranged attackers holding a bow or crossbow.
+- **TaCZ guns (NeoForge):** with [TaCZ](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero)
+  installed, a ranged mob holding a TaCZ gun (for example a pillager armed by an add-on like TACZ Armed Pillagers)
+  fires it at drones, aiming for the bullet's speed and drop. It waits half a second before the first shot and
+  fires at most 5 rounds a second.
+- Only a drone entity can be shot. A flight with **Fly as: Freecam** is just a camera, with nothing in the world for
+  mobs to see. Kamikaze drones always fly as the entity.
 - Not included: the Wither, the Ender Dragon and guardians.
 - Turn it off on a server with `mobsShootDrones: false`.
 
@@ -573,7 +579,7 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.5.0 && git push origin v0.5.0`.
+  2. Tag the commit: `git tag v0.5.1 && git push origin v0.5.1`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version (the 1.21.1 one is for NeoForge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 

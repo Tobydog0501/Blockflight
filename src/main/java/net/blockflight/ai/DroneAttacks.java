@@ -1,5 +1,7 @@
 package net.blockflight.ai;
 
+import net.blockflight.Blockflight;
+import net.blockflight.compat.TaczCompat;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.mixin.AbstractSkeletonInvoker;
 import net.blockflight.mixin.BlazeInvoker;
@@ -70,6 +72,8 @@ public final class DroneAttacks {
 		if (mob instanceof Shulker shulker) return new ShulkerBullets(shulker);
 		if (mob instanceof Witch witch) return witch.isDrinkingPotion() ? null : new SplashPotion(witch);
 		if (!(mob instanceof RangedAttackMob)) return null;
+		// A TaCZ gun (e.g. given to pillagers by an add-on) goes before whatever vanilla weapon the mob could use.
+		if (TaczCompat.isGun(mob.getMainHandItem())) return new TaczGun(mob);
 		if (mob instanceof CrossbowAttackMob && hand(mob, CrossbowItem.class) != null) return new Crossbow(mob);
 		if (hand(mob, BowItem.class) != null) return new Bow(mob);
 		if (hand(mob, TridentItem.class) != null) return new Trident(mob);
@@ -92,7 +96,11 @@ public final class DroneAttacks {
 	static Ballistics.@Nullable Shot aim(Ballistics.Model model, Vec3 from, DroneEntity drone) {
 		Vec3 c = drone.getBoundingBox().getCenter();
 		Vec3 v = drone.getDeltaMovement();
-		return Ballistics.aim(model, from.x, from.y, from.z, c.x, c.y, c.z, v.x, v.y, v.z);
+		Ballistics.Shot shot = Ballistics.aim(model, from.x, from.y, from.z, c.x, c.y, c.z, v.x, v.y, v.z);
+		if (shot == null && ShootDroneGoal.DEBUG) {
+			Blockflight.LOGGER.info("[shoot-drone] no aim from {} at {} moving {} ({})", from, c, v, model);
+		}
+		return shot;
 	}
 
 	/** Shoots the projectile along the shot and adds it to the world. */
@@ -230,9 +238,14 @@ public final class DroneAttacks {
 			if (hand == null) {
 				return;
 			}
+			State before = state;
 			switch (state) {
 				case UNCHARGED -> {
-					if (seen) {
+					if (CrossbowItem.isCharged(mob.getItemInHand(hand))) {
+						// Loaded already (by its own attack on its target, or picked up loaded): no need to charge again.
+						state = State.CHARGED;
+						delay = 5;
+					} else if (seen) {
 						mob.startUsingItem(hand);
 						shooter.setChargingCrossbow(true);
 						state = State.CHARGING;
@@ -254,10 +267,19 @@ public final class DroneAttacks {
 					}
 				}
 				case READY -> {
-					if (seen && shoot(level, drone, hand)) {
+					if (--delay > 0 || !seen) {
+						break;
+					}
+					if (shoot(level, drone, hand)) {
 						state = State.UNCHARGED;
+					} else {
+						delay = 5; // can't be reached from here right now: hold the loaded crossbow and look again soon
 					}
 				}
+			}
+			if (state != before) {
+				ShootDroneGoal.trace(mob, "crossbow {} -> {} (using {}, {} ticks, charged {})", before, state, mob.isUsingItem(), mob.getTicksUsingItem(),
+					CrossbowItem.isCharged(mob.getItemInHand(hand)));
 			}
 		}
 
@@ -289,6 +311,80 @@ public final class DroneAttacks {
 			if (mob.isUsingItem()) {
 				mob.stopUsingItem();
 				((CrossbowAttackMob) mob).setChargingCrossbow(false);
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------ TaCZ gun (NeoForge, through TaczCompat)
+
+	static final class TaczGun extends Attack {
+		/** Ticks between seeing the drone and the first shot. */
+		private static final int REACTION_TICKS = 10;
+		/** At most one shot this often, however fast the gun fires, so the drone isn't gone the moment it's seen. */
+		private static final int SHOT_TICKS = 4;
+		private int cooldown = REACTION_TICKS;
+		private boolean drawn;
+
+		TaczGun(Mob mob) {
+			super(mob);
+		}
+
+		@Override
+		double range() {
+			return 48;
+		}
+
+		@Override
+		boolean usable() {
+			return TaczCompat.isGun(mob.getMainHandItem());
+		}
+
+		@Override
+		void tick(ServerLevel level, DroneEntity drone, boolean seen) {
+			if (--cooldown > 0 || !seen) {
+				return;
+			}
+			TaczCompat.Bullet bullet = TaczCompat.bullet(mob);
+			Ballistics.Shot shot = bullet == null ? null
+				: aim(Ballistics.Model.bullet(bullet.speed(), bullet.gravity(), bullet.friction()), mob.getEyePosition(), drone);
+			if (shot == null) {
+				cooldown = 10;
+				return;
+			}
+			// On top of the gun's own spread a little more, by difficulty (a third of a bow's: guns fire often).
+			float spread = uncertainty(level) * 0.15F;
+			float yaw = (float) (Math.atan2(shot.z(), shot.x()) * RAD_TO_DEG) - 90F + (float) mob.getRandom().triangle(0, spread);
+			float pitch = (float) (-Math.atan2(shot.y(), Math.sqrt(shot.x() * shot.x() + shot.z() * shot.z())) * RAD_TO_DEG)
+				+ (float) mob.getRandom().triangle(0, spread);
+			mob.setYRot(yaw);
+			mob.setYHeadRot(yaw);
+			mob.setXRot(pitch);
+			String result = TaczCompat.shoot(mob, pitch, yaw);
+			cooldown = switch (result) {
+				case "SUCCESS" -> SHOT_TICKS;
+				// UNKNOWN_FAIL: TaCZ's shot timing isn't set up for a gun that was never drawn. Draw it (once) and retry.
+				case "NOT_DRAW", "UNKNOWN_FAIL" -> {
+					if (drawn && result.equals("UNKNOWN_FAIL")) {
+						yield 20;
+					}
+					drawn = true;
+					TaczCompat.draw(mob);
+					yield 2;
+				}
+				case "NO_AMMO" -> {
+					TaczCompat.reload(mob);
+					yield 10;
+				}
+				case "NEED_BOLT" -> {
+					TaczCompat.bolt(mob);
+					yield 5;
+				}
+				// Busy (COOL_DOWN, IS_RELOADING, IS_DRAWING, IS_BOLTING...): try again next tick.
+				case "COOL_DOWN", "IS_RELOADING", "IS_DRAWING", "IS_BOLTING", "IS_SPRINTING", "IS_MELEE" -> 1;
+				default -> 40;
+			};
+			if (cooldown != 1 || result.equals("SUCCESS")) {
+				ShootDroneGoal.trace(mob, "TaCZ gun: {}", result);
 			}
 		}
 	}
