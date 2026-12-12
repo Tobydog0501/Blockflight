@@ -12,7 +12,7 @@ import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.registry.ModEntities;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -33,20 +33,30 @@ import net.neoforged.neoforge.event.GameShuttingDownEvent;
 @Mod(value = Blockflight.MOD_ID, dist = Dist.CLIENT)
 public class BlockflightNeoForgeClient {
 	/^* Vanilla HUD parts hidden while looking through the goggles (chat, titles and action bar stay). ^/
-	private static final Set<ResourceLocation> HIDDEN_IN_FPV = Set.of(
+	private static final Set<Identifier> HIDDEN_IN_FPV = Set.of(
 		VanillaGuiLayers.CAMERA_OVERLAYS, VanillaGuiLayers.CROSSHAIR, VanillaGuiLayers.HOTBAR,
 		VanillaGuiLayers.PLAYER_HEALTH, VanillaGuiLayers.ARMOR_LEVEL, VanillaGuiLayers.FOOD_LEVEL, VanillaGuiLayers.AIR_LEVEL,
-		VanillaGuiLayers.VEHICLE_HEALTH, VanillaGuiLayers.JUMP_METER, VanillaGuiLayers.EXPERIENCE_BAR,
+		VanillaGuiLayers.VEHICLE_HEALTH,
+		//? if >=1.21.11 {
+		VanillaGuiLayers.CONTEXTUAL_INFO_BAR_BACKGROUND, VanillaGuiLayers.CONTEXTUAL_INFO_BAR,
+		//?} else {
+		/^VanillaGuiLayers.JUMP_METER, VanillaGuiLayers.EXPERIENCE_BAR,
+		^///?}
 		VanillaGuiLayers.EXPERIENCE_LEVEL, VanillaGuiLayers.SELECTED_ITEM_NAME, VanillaGuiLayers.SPECTATOR_TOOLTIP,
 		VanillaGuiLayers.EFFECTS, VanillaGuiLayers.BOSS_OVERLAY, VanillaGuiLayers.SCOREBOARD_SIDEBAR);
 
 	public BlockflightNeoForgeClient(IEventBus modBus, ModContainer container) {
 		BlockflightClient.init();
 
-		modBus.addListener(RegisterKeyMappingsEvent.class, event -> Bindings.registerKeys(key -> {
-			event.register(key);
-			return key;
-		}));
+		modBus.addListener(RegisterKeyMappingsEvent.class, event -> {
+			//? if >=1.21.11 {
+			event.registerCategory(Bindings.CATEGORY);
+			//?}
+			Bindings.registerKeys(key -> {
+				event.register(key);
+				return key;
+			});
+		});
 		modBus.addListener(EntityRenderersEvent.RegisterLayerDefinitions.class,
 			event -> event.registerLayerDefinition(DroneModel.LAYER, DroneModel::createLayer));
 		modBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> {
@@ -62,7 +72,11 @@ public class BlockflightNeoForgeClient {
 		OsdRenderer osd = new OsdRenderer();
 		// Drawn after all of the HUD, like Fabric's addLast.
 		game.addListener(EventPriority.LOWEST, false, RenderGuiEvent.Post.class,
-			event -> osd.render(event.getGuiGraphics(), event.getPartialTick()));
+			//? if >=26.1 {
+			event -> osd.extractRenderState(event.getGuiGraphics(), event.getPartialTick()));
+			//?} else {
+			/^event -> osd.render(event.getGuiGraphics(), event.getPartialTick()));
+			^///?}
 		game.addListener(RenderGuiLayerEvent.Pre.class, event -> {
 			if (HIDDEN_IN_FPV.contains(event.getName()) && FpvSession.lookingThroughGoggles()) {
 				event.setCanceled(true);

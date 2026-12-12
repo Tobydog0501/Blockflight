@@ -28,7 +28,9 @@ stonecutter {
 		// Fabric (build.gradle.kts):
 		versions("1.21.11", "26.3")
 		// NeoForge:
-		version("1.21.1-neoforge", "1.21.1").buildscript("build.neoforge.gradle.kts")
+		for (mc in listOf("1.21.1", "1.21.11", "26.3")) {
+			version("$mc-neoforge", mc).buildscript("build.neoforge.gradle.kts")
+		}
 		// The version the code in src/ is written for when committed to git.
 		vcsVersion = "26.3"
 	}

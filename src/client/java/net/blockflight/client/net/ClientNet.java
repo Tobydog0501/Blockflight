@@ -7,7 +7,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 //?} else {
 /*import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.neoforged.neoforge.network.PacketDistributor;
+*///?}
+//? if neoforge && >=1.21.11 {
+/*import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+*///?} elif neoforge {
+/*import net.neoforged.neoforge.network.PacketDistributor;
 *///?}
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
@@ -38,7 +42,9 @@ public final class ClientNet {
 	public static void send(CustomPacketPayload payload) {
 		//? if fabric {
 		ClientPlayNetworking.send(payload);
-		//?} else {
+		//?} elif >=1.21.11 {
+		/*ClientPacketDistributor.sendToServer(payload);
+		*///?} else {
 		/*PacketDistributor.sendToServer(payload);
 		*///?}
 	}

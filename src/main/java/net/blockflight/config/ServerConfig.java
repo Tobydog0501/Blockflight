@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.blockflight.platform.Platform;
 import net.blockflight.Blockflight;
+import net.blockflight.ai.Accuracy;
 import org.jspecify.annotations.Nullable;
 
 /** Server rules, in config/blockflight-server.json. */
@@ -89,6 +90,11 @@ public final class ServerConfig {
 	 * their own target.
 	 */
 	public boolean mobsShootDrones = true;
+	/**
+	 * How well mobs aim at drones, 0..200 %. 100 = vanilla's spread with a perfect lead; 0 = 4x the spread and no lead;
+	 * 200 = no spread. See {@link net.blockflight.ai.Accuracy}.
+	 */
+	public int mobAccuracyPercent = 100;
 
 	public static ServerConfig get() {
 		return instance;
@@ -181,6 +187,7 @@ public final class ServerConfig {
 		cfg.maxRangeBlocks = Math.max(0, cfg.maxRangeBlocks);
 		cfg.jammerRadius = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.jammerRadius));
 		cfg.handheldJammerRange = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.handheldJammerRange));
+		cfg.mobAccuracyPercent = Math.max(Accuracy.MIN_PERCENT, Math.min(Accuracy.MAX_PERCENT, cfg.mobAccuracyPercent));
 		cfg.handheldJammerAngle = Float.isFinite(cfg.handheldJammerAngle) ? Math.max(1, Math.min(90, cfg.handheldJammerAngle)) : 20;
 		return cfg;
 	}

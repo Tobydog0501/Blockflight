@@ -13,9 +13,23 @@ loomx.loom_version = "1.19-SNAPSHOT"
 mod.mc_compat = "[1.21.1,1.21.2)"
 mod.mc_releases = ["1.21.1"]
 deps.neoforge = "21.1.268"
+# NeoForge range written into neoforge.mods.toml
+mod.neoforge_compat = "[21.1,)"
 # Dev runtime only (-Ptacz)
 # Modrinth version id of TaCZ 1.2.0-hotfix2 for NeoForge 1.21.1 (the version number alone resolves to the Forge jar)
 deps.tacz = "ynVt8gti"
+
+["1.21.11-neoforge"]
+mod.mc_compat = "[1.21.11,1.21.12)"
+mod.mc_releases = ["1.21.11"]
+deps.neoforge = "21.11.48"
+mod.neoforge_compat = "[21.11,)"
+
+["26.3-neoforge"]
+mod.mc_compat = "[26.3,26.4)"
+mod.mc_releases = ["26.3"]
+deps.neoforge = "26.3.0.119"
+mod.neoforge_compat = "[26.3,)"
 
 ["1.21.11"]
 # Minecraft range written into fabric.mod.json

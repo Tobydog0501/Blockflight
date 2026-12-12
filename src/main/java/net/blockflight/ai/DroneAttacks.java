@@ -2,6 +2,7 @@ package net.blockflight.ai;
 
 import net.blockflight.Blockflight;
 import net.blockflight.compat.TaczCompat;
+import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.mixin.AbstractSkeletonInvoker;
 import net.blockflight.mixin.BlazeInvoker;
@@ -87,15 +88,23 @@ public final class DroneAttacks {
 		return null;
 	}
 
-	/** Vanilla's spread for bows, crossbows and tridents: 10 on easy, 6 on normal, 2 on hard. */
+	/**
+	 * Vanilla's spread for bows, crossbows and tridents (10 on easy, 6 on normal, 2 on hard), scaled by the server's
+	 * mob accuracy rule.
+	 */
 	static float uncertainty(ServerLevel level) {
-		return 14 - level.getDifficulty().getId() * 4;
+		return (14 - level.getDifficulty().getId() * 4) * spreadScale();
 	}
 
-	/** Aims from {@code from} at the drone's middle, leading it. */
+	/** What the server's mob accuracy rule multiplies a shot's random spread by (1 = vanilla). */
+	static float spreadScale() {
+		return Accuracy.spreadScale(ServerConfig.get().mobAccuracyPercent);
+	}
+
+	/** Aims from {@code from} at the drone's middle, leading it (as much as the server's mob accuracy rule allows). */
 	static Ballistics.@Nullable Shot aim(Ballistics.Model model, Vec3 from, DroneEntity drone) {
 		Vec3 c = drone.getBoundingBox().getCenter();
-		Vec3 v = drone.getDeltaMovement();
+		Vec3 v = drone.getDeltaMovement().scale(Accuracy.leadScale(ServerConfig.get().mobAccuracyPercent));
 		Ballistics.Shot shot = Ballistics.aim(model, from.x, from.y, from.z, c.x, c.y, c.z, v.x, v.y, v.z);
 		if (shot == null && ShootDroneGoal.DEBUG) {
 			Blockflight.LOGGER.info("[shoot-drone] no aim from {} at {} moving {} ({})", from, c, v, model);
@@ -546,10 +555,10 @@ public final class DroneAttacks {
 			if (!blaze.isSilent()) {
 				level.levelEvent(null, BLAZE_SHOOT, blaze.blockPosition(), 0);
 			}
-			// Vanilla's spread: a few blocks at the target, more the further it is.
+			// Vanilla's spread (a few blocks at the target, more the further it is), scaled by the mob accuracy rule.
 			Vec3 dir = new Vec3(shot.x(), shot.y(), shot.z()).normalize();
 			double dist = from.distanceTo(drone.getBoundingBox().getCenter());
-			double spread = Math.sqrt(dist) * 0.5;
+			double spread = Math.sqrt(dist) * 0.5 * spreadScale();
 			Vec3 aimed = new Vec3(
 				blaze.getRandom().triangle(dir.x * dist, 2.297 * spread), dir.y * dist, blaze.getRandom().triangle(dir.z * dist, 2.297 * spread));
 			SmallFireball fireball = new SmallFireball(level, blaze, aimed.normalize());
@@ -663,7 +672,7 @@ public final class DroneAttacks {
 				BreezeWindCharge windCharge = new BreezeWindCharge(breeze, level);
 				Ballistics.Shot shot = aim(Ballistics.Model.straight(0.7), windCharge.position(), drone);
 				if (shot != null) {
-					launch(level, windCharge, ItemStack.EMPTY, shot, 0.7F, 5 - level.getDifficulty().getId() * 4);
+					launch(level, windCharge, ItemStack.EMPTY, shot, 0.7F, (5 - level.getDifficulty().getId() * 4) * spreadScale());
 					breeze.playSound(SoundEvents.BREEZE_SHOOT, 1.5F, 1.0F);
 				}
 			}

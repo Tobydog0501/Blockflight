@@ -1,5 +1,5 @@
-// Build script for the NeoForge version (1.21.1-neoforge); the Fabric versions use build.gradle.kts.
-// Stonecutter runs it in versions/1.21.1-neoforge/.
+// Build script for the NeoForge versions (<mc>-neoforge: 1.21.1, 1.21.11, 26.3); the Fabric versions use
+// build.gradle.kts. Stonecutter runs it once per version in versions/<mc>-neoforge/.
 plugins {
 	// ModDevGradle (https://github.com/neoforged/ModDevGradle)
 	id("net.neoforged.moddev")
@@ -9,7 +9,12 @@ plugins {
 version = "${sc.properties["mod.version"]}+${sc.current.project}"
 base.archivesName = sc.properties["mod.id"]
 
-val requiredJava = JavaVersion.VERSION_21
+val requiredJava: JavaVersion = when {
+	sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
+	else -> JavaVersion.VERSION_21
+}
+// Run directories: run/neoforge(-server) for 1.21.1 (as before), run/neoforge(-server)-<mc> for the others.
+val runSuffix = if (sc.current.version == "1.21.1") "" else "-${sc.current.version}"
 
 // Same layout as the Fabric build: common code in main, client-only code in client.
 val client: SourceSet by sourceSets.creating {
@@ -31,12 +36,12 @@ neoForge {
 		create("client") {
 			client()
 			sourceSet = client
-			gameDirectory = rootProject.file("run/neoforge")
+			gameDirectory = rootProject.file("run/neoforge$runSuffix")
 		}
 		create("server") {
 			server()
 			sourceSet = client
-			gameDirectory = rootProject.file("run/neoforge-server")
+			gameDirectory = rootProject.file("run/neoforge-server$runSuffix")
 			programArgument("--nogui")
 		}
 	}
@@ -60,7 +65,8 @@ dependencies {
 	"clientCompileOnly"("org.jspecify:jspecify:1.0.0")
 	testCompileOnly("org.jspecify:jspecify:1.0.0")
 
-	if (providers.gradleProperty("tacz").isPresent) {
+	// deps.tacz is only set for 1.21.1.
+	if (providers.gradleProperty("tacz").isPresent && sc.current.version == "1.21.1") {
 		"clientRuntimeOnly"("maven.modrinth:timeless-and-classics-zero:${sc.properties["deps.tacz"]}") { isTransitive = false }
 		providers.gradleProperty("taczAddon").orNull?.let { "clientRuntimeOnly"(files(it)) }
 	}
@@ -91,6 +97,8 @@ tasks {
 			"version" to project.version.toString(),
 			"minecraft" to sc.properties["mod.mc_compat"],
 			"java" to requiredJava.majorVersion,
+			"neoforge" to sc.properties["mod.neoforge_compat"],
+			"logo_key" to if (sc.current.parsed >= "26.1") "iconFile" else "logoFile",
 		)
 		inputs.properties(props)
 		filesMatching(listOf("META-INF/neoforge.mods.toml", "*.mixins.json")) {
@@ -99,13 +107,15 @@ tasks {
 		exclude("fabric.mod.json")
 		// Recipes are written in the 1.21.2+ format, where an ingredient is just the item id. 1.21.1 wants
 		// {"item": "<id>"}: rewrite the shaped recipes' key entries ("X": "ns:id") and the shapeless ingredient lists.
-		val ingredient = Regex("""^(\s*)("[^"]": )?"([a-z0-9_.-]+:[a-z0-9_/.-]+)"(,?)$""")
-		filesMatching("data/*/recipe/*.json") {
-			filter { line ->
-				ingredient.matchEntire(line)?.let { m ->
-					val (indent, key, id, comma) = m.destructured
-					"$indent$key{\"item\": \"$id\"}$comma"
-				} ?: line
+		if (sc.current.parsed < "1.21.2") {
+			val ingredient = Regex("""^(\s*)("[^"]": )?"([a-z0-9_.-]+:[a-z0-9_/.-]+)"(,?)$""")
+			filesMatching("data/*/recipe/*.json") {
+				filter { line ->
+					ingredient.matchEntire(line)?.let { m ->
+						val (indent, key, id, comma) = m.destructured
+						"$indent$key{\"item\": \"$id\"}$comma"
+					} ?: line
+				}
 			}
 		}
 	}

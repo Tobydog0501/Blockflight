@@ -2,7 +2,7 @@ package net.blockflight.client.binding;
 
 import java.util.EnumMap;
 import java.util.Map;
-//? if >=26.1 {
+//? if fabric && >=26.1 {
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 //?} elif fabric {
 /*import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -25,9 +25,12 @@ import org.jspecify.annotations.Nullable;
  * into one state per action. Evaluated once per client tick.
  */
 public final class Bindings {
-	//? if >=1.21.11 {
+	//? if fabric && >=1.21.11 {
 	public static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Blockflight.id("fpv"));
-	//?} else {
+	//?} elif >=1.21.11 {
+	/*// NeoForge registers it in RegisterKeyMappingsEvent (BlockflightNeoForgeClient).
+	public static final KeyMapping.Category CATEGORY = new KeyMapping.Category(Blockflight.id("fpv"));
+	*///?} else {
 	/*// Same translation key as the newer versions' registered category.
 	public static final String CATEGORY = "key.category.blockflight.fpv";
 	*///?}
@@ -114,17 +117,21 @@ public final class Bindings {
 
 	/** Whether a keyboard key mapping's key is physically down. False for mouse buttons and unbound keys. */
 	private static boolean keyboardKeyDown(KeyMapping mapping) {
-		//? if >=26.1 {
+		//? if fabric && >=26.1 {
 		InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(mapping);
+		//?} elif fabric {
+		/*InputConstants.Key key = KeyBindingHelper.getBoundKeyOf(mapping);
+		*///?} else {
+		/*InputConstants.Key key = mapping.getKey(); // NeoForge makes it public
+		*///?}
+		//? if >=26.1 {
 		if (key.getType() != InputConstants.Type.KEYBOARD || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
 		return InputConstants.isKeyDown(key.getValue());
 		//?} elif >=1.21.11 {
-		/*InputConstants.Key key = KeyBindingHelper.getBoundKeyOf(mapping);
-		if (key.getType() != InputConstants.Type.KEYSYM || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
+		/*if (key.getType() != InputConstants.Type.KEYSYM || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
 		return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key.getValue());
 		*///?} else {
-		/*InputConstants.Key key = mapping.getKey();
-		if (key.getType() != InputConstants.Type.KEYSYM || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
+		/*if (key.getType() != InputConstants.Type.KEYSYM || key.getValue() == InputConstants.UNKNOWN.getValue()) return false;
 		return InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), key.getValue());
 		*///?}
 	}

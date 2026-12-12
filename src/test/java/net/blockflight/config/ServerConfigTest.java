@@ -126,4 +126,13 @@ class ServerConfigTest {
 		assertTrue(ServerConfig.parse("{\"configVersion\": 6}").mobsShootDrones);
 		assertFalse(ServerConfig.parse("{\"configVersion\": 6, \"mobsShootDrones\": false}").mobsShootDrones);
 	}
+
+	@Test
+	void mobAccuracyDefaultsToVanillaAndIsClamped() {
+		// Files written before the rule existed: 100 %.
+		assertEquals(100, ServerConfig.parse("{\"configVersion\": 6}").mobAccuracyPercent);
+		assertEquals(35, ServerConfig.parse("{\"mobAccuracyPercent\": 35}").mobAccuracyPercent);
+		assertEquals(0, ServerConfig.parse("{\"mobAccuracyPercent\": -10}").mobAccuracyPercent);
+		assertEquals(200, ServerConfig.parse("{\"mobAccuracyPercent\": 999}").mobAccuracyPercent);
+	}
 }

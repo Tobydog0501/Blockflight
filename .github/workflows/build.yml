@@ -1,7 +1,8 @@
-# Builds and unit-tests every Minecraft version on each push and pull request; the jars are kept as the
-# "blockflight-jars" artifact. Pushing a tag vX.Y.Z that matches mod.version in stonecutter.properties.toml also
-# publishes a GitHub Release with one jar per Minecraft version (a tag with "-", e.g. v0.2.0-beta.1, makes a
-# prerelease).
+# Builds and unit-tests every Minecraft version on each push and pull request, one job per version (they run in
+# parallel, each on its own runner: a NeoForge setup alone takes a few GB of disk and RAM, too much to do five of in one
+# job). The version list comes from settings.gradle.kts. Each version's jars are kept as a "blockflight-jars-<version>"
+# artifact. Pushing a tag vX.Y.Z that matches mod.version in stonecutter.properties.toml also publishes a GitHub
+# Release with one jar per Minecraft version and loader (a tag with "-", e.g. v0.2.0-beta.1, makes a prerelease).
 # The in-game test isn't run here: it's too slow and flaky on free runners. Run it locally before a release
 # (see README > Development).
 name: Build
@@ -31,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       mod-version: ${{ steps.read.outputs.mod-version }}
+      versions: ${{ steps.versions.outputs.versions }}
     steps:
       - uses: actions/checkout@v7
       - id: read
@@ -40,6 +42,16 @@ jobs:
           [ -n "$mod_version" ] || { echo "::error::Could not read mod.version from stonecutter.properties.toml"; exit 1; }
           echo "Mod version: $mod_version"
           echo "mod-version=$mod_version" >> "$GITHUB_OUTPUT"
+      - id: versions
+        name: List the Minecraft versions
+        run: |
+          # From settings.gradle.kts: Fabric versions("a", "b"), NeoForge for (mc in listOf("a", ...)) -> "<mc>-neoforge"
+          fabric=$(sed -n 's/^\s*versions(\(.*\))/\1/p' settings.gradle.kts | grep -o '"[^"]*"' | tr -d '"')
+          neoforge=$(sed -n 's/.*for (mc in listOf(\(.*\))).*/\1/p' settings.gradle.kts | grep -o '"[^"]*"' | tr -d '"' | sed 's/$/-neoforge/')
+          [ -n "$fabric" ] && [ -n "$neoforge" ] || { echo "::error::Could not read the versions from settings.gradle.kts"; exit 1; }
+          json="[$(printf '"%s",' $fabric $neoforge | sed 's/,$//')]"
+          echo "Versions: $json"
+          echo "versions=$json" >> "$GITHUB_OUTPUT"
       - name: Check the tag matches mod.version
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -52,9 +64,15 @@ jobs:
           fi
 
   build:
-    name: Build all versions
+    name: Build ${{ matrix.version }}
     needs: setup
     runs-on: ubuntu-latest
+    strategy:
+      # Let the other versions finish when one fails, to see everything that's broken at once.
+      fail-fast: false
+      matrix:
+        # Every version in settings.gradle.kts (read by the setup job).
+        version: ${{ fromJSON(needs.setup.outputs.versions) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -65,18 +83,20 @@ jobs:
             25
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and unit-test
-        run: ./gradlew build buildAndCollect $GRADLE_JDKS
+        env:
+          VERSION: ${{ matrix.version }}
+        run: ./gradlew ":$VERSION:build" ":$VERSION:buildAndCollect" $GRADLE_JDKS
       - uses: actions/upload-artifact@v7
         with:
-          name: blockflight-jars
+          name: blockflight-jars-${{ matrix.version }}
           path: build/libs/${{ needs.setup.outputs.mod-version }}/*.jar
           if-no-files-found: error
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports
-          path: versions/*/build/reports/tests/
+          name: test-reports-${{ matrix.version }}
+          path: versions/${{ matrix.version }}/build/reports/tests/
 
   release:
     name: Publish GitHub Release
@@ -88,7 +108,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: blockflight-jars
+          pattern: blockflight-jars-*
+          merge-multiple: true
           path: dist
       - name: Keep only the mod jars
         run: |

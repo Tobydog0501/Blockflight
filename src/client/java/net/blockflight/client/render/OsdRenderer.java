@@ -2,7 +2,7 @@ package net.blockflight.client.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.Random;
-//? if >=1.21.11 {
+//? if fabric && >=1.21.11 {
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 //?}
 import net.blockflight.Blockflight;
@@ -35,7 +35,7 @@ import net.minecraft.resources.Identifier;
  * Betaflight-style on-screen display. Every element is drawn from an {@link OsdData} snapshot at a configurable
  * position, so the same code renders the live OSD and the layout editor preview.
  */
-//? if >=1.21.11 {
+//? if fabric && >=1.21.11 {
 public final class OsdRenderer implements HudElement {
 //?} else {
 /*public final class OsdRenderer {
@@ -54,10 +54,12 @@ public final class OsdRenderer implements HudElement {
 		}
 	}
 
-	//? if >=26.1 {
+	//? if fabric && >=26.1 {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker deltaTracker) {
-	//?} elif >=1.21.11 {
+	//?} elif >=26.1 {
+	/*public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker deltaTracker) {
+	*///?} elif fabric && >=1.21.11 {
 	/*@Override
 	public void render(GuiGraphics g, DeltaTracker deltaTracker) {
 	*///?} else {

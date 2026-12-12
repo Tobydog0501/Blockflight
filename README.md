@@ -70,6 +70,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 | --- | --- | --- |
 | 26.3 | [Fabric Loader](https://fabricmc.net/use/) 0.20.1+ and [Fabric API](https://modrinth.com/mod/fabric-api) | `blockflight-<version>+26.3.jar` |
 | 1.21.11 | [Fabric Loader](https://fabricmc.net/use/) 0.20.1+ and [Fabric API](https://modrinth.com/mod/fabric-api) | `blockflight-<version>+1.21.11.jar` |
+| 26.3 | [NeoForge](https://neoforged.net/) 26.3 | `blockflight-<version>+26.3-neoforge.jar` |
+| 1.21.11 | [NeoForge](https://neoforged.net/) 21.11 | `blockflight-<version>+1.21.11-neoforge.jar` |
 | 1.21.1 | [NeoForge](https://neoforged.net/) 21.1 | `blockflight-<version>+1.21.1-neoforge.jar` |
 
 1. Install the mod loader for your Minecraft version.
@@ -77,7 +79,7 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 
 Minecraft 26.x needs Java 25; 1.21.x needs Java 21. The official launcher already ships the right one.
 
-The NeoForge version has every feature except [Replay Mod](#replay-mod) support, because Replay Mod only exists for
+The NeoForge versions have every feature except [Replay Mod](#replay-mod) support, because Replay Mod only exists for
 Fabric. Its settings menu is also in the Mods list (*Config*), instead of Mod Menu.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
@@ -138,6 +140,10 @@ Hostile mobs that attack from range shoot at a flying drone they can see, with t
 - They aim ahead of a moving drone and allow for the drop, but keep vanilla's spread (tighter on Hard, wider on
   Easy) and vanilla's attack timing. A drone that keeps moving is much harder to hit. A blaze's fireballs spread
   several blocks, so blazes mostly miss.
+- **Mob accuracy at drones** (server rule `mobAccuracyPercent`, 0–200 %, default 100 %) tunes that aim for every
+  mob. 100 % is the above. Lower widens the spread and makes them lead a moving drone less (0 %: 4× the spread and
+  no lead, so they shoot where the drone *is*). Higher tightens the spread (200 %: none, every shot on the lead).
+  Shulker bullets home in by themselves and aren't affected.
 - **Drones come first.** A mob with a drone in sight shoots at the drone, even if it was after you. Once the drone
   is down or out of sight for 3 s, it goes back to what it was doing.
 - They only shoot at drones someone is flying, from every game mode (creative pilots too), within their usual
@@ -496,6 +502,7 @@ is Fabric-only, so this works on the Fabric versions (26.3 and 1.21.11).
   - `handheldJammerRange` (default `64`; `0` turns them off) and `handheldJammerAngle`, the cone's half-angle in
     degrees (default `20`)
   - `mobsShootDrones`: hostile ranged mobs shoot at drones they see (default `true`)
+  - `mobAccuracyPercent`: how well they aim at drones, 0 to 200 (default `100`, vanilla spread with a perfect lead)
 
   The singleplayer/LAN host and operators can change all of these in-game under *K → Server Rules*. Everyone else
   can see them there.
@@ -521,12 +528,14 @@ player.sendOverlayMessage(message);
 For each version, Stonecutter writes a copy of `src/` with the right blocks commented in and out to
 `versions/<mc>/build/generated/stonecutter/`, and compiles that.
 
-- **Versions:** the list lives in `settings.gradle.kts`: `1.21.11` and `26.3` (Fabric) and `1.21.1-neoforge`.
+- **Versions:** the list lives in `settings.gradle.kts`: `1.21.11` and `26.3` (Fabric) and `1.21.1-neoforge`,
+  `1.21.11-neoforge` and `26.3-neoforge`.
 - **Shared settings:** the mod version and dependency versions live in `stonecutter.properties.toml`.
-- **Build scripts:** `build.gradle.kts` builds the Fabric versions (Loom), `build.neoforge.gradle.kts` the NeoForge one
+- **Build scripts:** `build.gradle.kts` builds the Fabric versions (Loom), `build.neoforge.gradle.kts` the NeoForge ones
   (ModDevGradle). `stonecutter.gradle.kts` holds what applies to all of them: the renames between Minecraft
   versions (e.g. `Identifier` → `ResourceLocation`) and the `fabric`/`neoforge` constants.
-- **Mod loaders:** loader differences use `//? if fabric {` / `//? if neoforge {` blocks, and are kept to a few places:
+- **Mod loaders:** loader differences use `//? if fabric {` / `//? if neoforge {` blocks, and are kept to a few places
+  (Fabric API code that only one Minecraft version needs is guarded with both, e.g. `//? if fabric && >=26.1 {`):
   - the entry points: `fabric/BlockflightFabric`, `client/fabric/BlockflightFabricClient`, `neoforge/BlockflightNeoForge`
     and `client/neoforge/BlockflightNeoForgeClient`. These register content, keys, renderers and the HUD, and hook
     the loader's events up to the shared code (`Blockflight`, `BlockflightClient`, `PilotSessions`);
@@ -544,6 +553,8 @@ Building needs JDK 21 and 25. Gradle downloads them automatically via the foojay
 ./gradlew :26.3:test                     # physics/rates/calibration/video unit tests only
 ./gradlew :26.3:runClient                # dev client (also :26.3:runServer, :1.21.11:runClient, ...)
 ./gradlew :1.21.1-neoforge:runClient     # NeoForge dev client (run/neoforge/; also :1.21.1-neoforge:runServer)
+./gradlew :26.3-neoforge:runClient       # other NeoForge versions run in run/neoforge-<mc>/ (servers in
+                                         # run/neoforge-server-<mc>/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
@@ -556,8 +567,8 @@ SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
 (`ReplayOverlayMixin`, `RecordingIndicatorMixin`), so the jar has no dependency on it.
 
 CI doesn't run the in-game test, because it's too slow and flaky on free GitHub runners. Run it for each Fabric
-version before tagging a release. The NeoForge version has no automated in-game test: try it in
-`:1.21.1-neoforge:runClient` (fly, OSD, DVR, kamikaze, jammer, the Mods list's *Config* button).
+version before tagging a release. The NeoForge versions have no automated in-game test: try them in
+`:<mc>-neoforge:runClient` (fly, OSD, DVR, kamikaze, jammer, the Mods list's *Config* button).
 
 **Working on an older version.** Your IDE sees `src/` as the active version (26.3 by default). To edit or debug
 1.21.11 code with working completion, run the Gradle task *stonecutter › Set active project to 1.21.11*. It
@@ -566,21 +577,22 @@ before you commit. Builds don't depend on the active version, because each versi
 
 **Adding a Minecraft version:**
 
-1. Add it to `versions(...)` in `settings.gradle.kts` (for NeoForge: a `version("<mc>-neoforge", "<mc>")` with
-   `.buildscript("build.neoforge.gradle.kts")`).
+1. Add it to `versions(...)` in `settings.gradle.kts` (for NeoForge: to the `listOf(...)` the NeoForge versions are
+   made from).
 2. Add a `["<mc>"]` table with its Fabric API version (or `["<mc>-neoforge"]` with its NeoForge version) to
    `stonecutter.properties.toml`.
 3. Run `./gradlew :<mc>:build`, then fix what breaks with `//? if` blocks. Prefer small version-specific classes,
    like `record/FrameGrabber` or the joystick backends.
-4. CI picks up the new version automatically.
+4. CI picks up the new version automatically (it reads the list from `settings.gradle.kts`).
 
 **CI and releases** (`.github/workflows/build.yml`):
 
-- **Every push and pull request:** builds and unit-tests every version, and keeps the jars as workflow artifacts.
+- **Every push and pull request:** builds and unit-tests every version, each in its own parallel job (a NeoForge setup
+  alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
   2. Tag the commit: `git tag v0.5.1 && git push origin v0.5.1`.
-  3. The workflow publishes a GitHub Release with one jar per Minecraft version (the 1.21.1 one is for NeoForge).
+  3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
 The game test covers:

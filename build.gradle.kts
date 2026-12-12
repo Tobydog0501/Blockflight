@@ -1,5 +1,5 @@
-// Build script for the Fabric versions; Stonecutter runs it once per version in versions/<mc>/. The NeoForge version
-// uses build.neoforge.gradle.kts.
+// Build script for the Fabric versions; Stonecutter runs it once per version in versions/<mc>/. The NeoForge versions
+// use build.neoforge.gradle.kts.
 plugins {
 	// Applies the right Loom for the Minecraft version: fabric-loom-remap below 26, fabric-loom from 26 on.
 	id("dev.kikugie.loom-back-compat")

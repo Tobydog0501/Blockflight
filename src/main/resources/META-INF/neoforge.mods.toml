@@ -8,7 +8,8 @@ modId = "blockflight"
 version = "${version}"
 displayName = "Blockflight"
 authors = "tobydog"
-logoFile = "assets/blockflight/icon.png"
+# logoFile before NeoForge 26.x, iconFile from then on (square icon)
+${logo_key} = "assets/blockflight/icon.png"
 description = '''
 Fly acro-mode FPV quadcopters with a real RC radio (EdgeTX/OpenTX USB joystick). Calibration wizard, switch bindings and Uncrashed-style physics settings.
 '''
@@ -22,7 +23,7 @@ config = "blockflight.client.mixins.json"
 [[dependencies.blockflight]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.1,)"
+versionRange = "${neoforge}"
 ordering = "NONE"
 side = "BOTH"
 

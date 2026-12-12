@@ -3,6 +3,7 @@ package net.blockflight.client.screen;
 import com.google.gson.Gson;
 import java.util.ArrayList;
 import java.util.List;
+import net.blockflight.ai.Accuracy;
 import net.blockflight.client.net.ClientNet;
 import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.render.Gfx;
@@ -95,6 +96,10 @@ public class ServerRulesScreen extends SettingsScreen {
 			"Survival drones keep their battery charge and prop damage between flights.");
 		toggle(s, "Mobs shoot at drones", () -> r.mobsShootDrones, v -> r.mobsShootDrones = v,
 			"Skeletons, pillagers, witches, blazes, ghasts and other ranged mobs shoot at drones they see, before their own target.");
+		number(s, "Mob accuracy at drones", () -> r.mobAccuracyPercent, v -> r.mobAccuracyPercent = (int) Math.round(v), Accuracy.MIN_PERCENT,
+			Accuracy.MAX_PERCENT, 5, r.mobAccuracyPercent + "%", "%.0f%%",
+			"100% = vanilla spread with perfect leading. Lower: wider spread and worse leading (0% = 4x spread, no lead). "
+				+ "Higher: tighter (200% = no spread).");
 		number(s, "Drone light level", () -> r.droneLightLevel, v -> r.droneLightLevel = (int) Math.round(v), 0, ServerConfig.MAX_LIGHT_LEVEL,
 			1, r.droneLightLevel == 0 ? "off" : String.valueOf(r.droneLightLevel), "%.0f", "0 = drone lights off.");
 		s.add(new Setting.Header("Kamikaze"));

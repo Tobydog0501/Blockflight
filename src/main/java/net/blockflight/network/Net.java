@@ -40,7 +40,7 @@ public final class Net {
 
 	/** Declares a client-to-server packet. */
 	static <T extends CustomPacketPayload> void toServer(CustomPacketPayload.Type<T> type, StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
-		//? if >=26.1 {
+		//? if fabric && >=26.1 {
 		PayloadTypeRegistry.serverboundPlay().register(type, codec);
 		//?} elif fabric {
 		/*PayloadTypeRegistry.playC2S().register(type, codec);
@@ -51,7 +51,7 @@ public final class Net {
 
 	/** Declares a server-to-client packet. */
 	static <T extends CustomPacketPayload> void toClient(CustomPacketPayload.Type<T> type, StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
-		//? if >=26.1 {
+		//? if fabric && >=26.1 {
 		PayloadTypeRegistry.clientboundPlay().register(type, codec);
 		//?} elif fabric {
 		/*PayloadTypeRegistry.playS2C().register(type, codec);

@@ -3,7 +3,7 @@ package net.blockflight.registry;
 import java.util.function.Function;
 import net.blockflight.Blockflight;
 import net.blockflight.block.JammerBlock;
-//? if >=26.1 {
+//? if fabric && >=26.1 {
 import java.util.Set;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 //?} elif fabric {
@@ -49,7 +49,7 @@ public final class ModBlocks {
 	}
 
 	public static void registerPoi() {
-		//? if >=26.1 {
+		//? if fabric && >=26.1 {
 		PoiTypes.register(BuiltInRegistries.POINT_OF_INTEREST_TYPE, JAMMER_POI, Set.copyOf(DRONE_JAMMER.getStateDefinition().getPossibleStates()), 0, 1);
 		//?} elif fabric {
 		/*PointOfInterestHelper.register(JAMMER_POI.identifier(), 0, 1, DRONE_JAMMER);
