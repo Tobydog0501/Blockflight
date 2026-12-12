@@ -5,7 +5,7 @@ plugins {
 	id("net.neoforged.moddev")
 }
 
-// Jar: blockflight-<mod version>+<minecraft>-neoforge.jar, e.g. blockflight-0.5.1+1.21.1-neoforge.jar
+// Jar: blockflight-<mod version>+<minecraft>-neoforge.jar, e.g. blockflight-0.5.2+1.21.1-neoforge.jar
 version = "${sc.properties["mod.version"]}+${sc.current.project}"
 base.archivesName = sc.properties["mod.id"]
 
