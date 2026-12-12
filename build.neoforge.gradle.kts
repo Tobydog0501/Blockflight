@@ -5,7 +5,7 @@ plugins {
 	id("net.neoforged.moddev")
 }
 
-// Jar: blockflight-<mod version>+<minecraft>-neoforge.jar, e.g. blockflight-0.5.3+1.21.1-neoforge.jar
+// Jar: blockflight-<mod version>+<minecraft>-neoforge.jar, e.g. blockflight-0.5.4+1.21.1-neoforge.jar
 version = "${sc.properties["mod.version"]}+${sc.current.project}"
 base.archivesName = sc.properties["mod.id"]
 
@@ -104,7 +104,7 @@ tasks {
 		filesMatching(listOf("META-INF/neoforge.mods.toml", "*.mixins.json")) {
 			expand(props)
 		}
-		exclude("fabric.mod.json")
+		exclude("fabric.mod.json", "META-INF/mods.toml")
 		// Recipes are written in the 1.21.2+ format, where an ingredient is just the item id. 1.21.1 wants
 		// {"item": "<id>"}: rewrite the shaped recipes' key entries ("X": "ns:id") and the shapeless ingredient lists.
 		if (sc.current.parsed < "1.21.2") {

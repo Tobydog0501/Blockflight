@@ -5,7 +5,7 @@ plugins {
 	id("dev.kikugie.loom-back-compat")
 }
 
-// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.5.3+26.3.jar
+// Jar: blockflight-<mod version>+<minecraft>.jar, e.g. blockflight-0.5.4+26.3.jar
 version = "${sc.properties["mod.version"]}+${sc.current.version}"
 base.archivesName = sc.properties["mod.id"]
 
@@ -101,7 +101,7 @@ tasks {
 		filesMatching(listOf("fabric.mod.json", "*.mixins.json")) {
 			if (!file.path.contains("gametest")) expand(props)
 		}
-		exclude("META-INF/neoforge.mods.toml")
+		exclude("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
 	}
 
 	test {

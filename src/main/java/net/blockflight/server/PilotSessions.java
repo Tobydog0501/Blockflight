@@ -30,6 +30,7 @@ import net.blockflight.network.ModPayloads.ServerRulesS2C;
 import net.blockflight.network.ModPayloads.SessionEndS2C;
 import net.blockflight.network.ModPayloads.SessionStartS2C;
 import net.blockflight.network.ModPayloads.SetBlastPowerC2S;
+import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
@@ -229,8 +230,8 @@ public final class PilotSessions {
 	private static @Nullable DroneEntity findDefaultDrone(ServerPlayer player) {
 		ServerLevel level = level(player);
 		ItemStack radio = RadioItem.activeRadio(player);
-		if (radio != null && radio.has(ModComponents.LINKED_DRONE)
-			&& level.getEntity(radio.get(ModComponents.LINKED_DRONE)) instanceof DroneEntity linked) {
+		if (radio != null && ItemData.has(radio, ModComponents.LINKED_DRONE)
+			&& level.getEntity(ItemData.get(radio, ModComponents.LINKED_DRONE)) instanceof DroneEntity linked) {
 			return linked;
 		}
 		int range = maxRange(level.getServer());

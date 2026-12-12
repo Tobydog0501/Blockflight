@@ -3,6 +3,7 @@ package net.blockflight.item;
 import java.util.function.Consumer;
 import net.blockflight.Blockflight;
 import net.blockflight.physics.KamikazePayload;
+import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
@@ -34,12 +35,12 @@ public class CreativeKamikazeDroneItem extends DroneItem {
 	};
 
 	public CreativeKamikazeDroneItem(Properties properties) {
-		super(properties, ModEntities.CREATIVE_KAMIKAZE_DRONE);
+		super(properties, () -> ModEntities.CREATIVE_KAMIKAZE_DRONE);
 	}
 
 	/** The blast power stored on a stack. */
 	public static int blastPower(ItemStack stack) {
-		return KamikazePayload.clamp(stack.getOrDefault(ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.CREATIVE_DEFAULT_POWER),
+		return KamikazePayload.clamp(ItemData.getOrDefault(stack, ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.CREATIVE_DEFAULT_POWER),
 			KamikazePayload.CREATIVE_MAX_POWER);
 	}
 
@@ -80,7 +81,7 @@ public class CreativeKamikazeDroneItem extends DroneItem {
 			return;
 		}
 		int p = KamikazePayload.clamp(power, KamikazePayload.CREATIVE_MAX_POWER);
-		stack.set(ModComponents.KAMIKAZE_PAYLOAD, p);
+		ItemData.set(stack, ModComponents.KAMIKAZE_PAYLOAD, p);
 		Blockflight.overlay(player, Component.translatable("message.blockflight.blast_power_set", p));
 	}
 }

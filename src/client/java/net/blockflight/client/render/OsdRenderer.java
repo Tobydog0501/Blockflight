@@ -15,7 +15,9 @@ import net.blockflight.entity.DroneEntity;
 import net.blockflight.osd.OsdConfig;
 import net.blockflight.osd.OsdElement;
 import net.blockflight.osd.Placement;
+//? if >=1.21 {
 import net.minecraft.client.DeltaTracker;
+//?}
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 //? if >=26.1 {
@@ -62,8 +64,10 @@ public final class OsdRenderer implements HudElement {
 	*///?} elif fabric && >=1.21.11 {
 	/*@Override
 	public void render(GuiGraphics g, DeltaTracker deltaTracker) {
-	*///?} else {
+	*///?} elif >=1.21 {
 	/*public void render(GuiGraphics g, DeltaTracker deltaTracker) {
+	*///?} else {
+	/*public void render(GuiGraphics g, float partialTick) {
 	*///?}
 		FpvSession session = FpvSession.get();
 		VideoReceiver watch = VideoReceiver.get();

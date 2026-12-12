@@ -19,7 +19,9 @@ import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.monster.Witch;
+//? if >=1.21 {
 import net.minecraft.world.entity.monster.breeze.Breeze;
+//?}
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -28,7 +30,9 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball;
 import net.minecraft.world.entity.projectile.hurtingprojectile.SmallFireball;
+//? if >=1.21 {
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.BreezeWindCharge;
+//?}
 //? if >=1.21.11 {
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion;
 //?} else {
@@ -40,7 +44,11 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TridentItem;
+//? if >=1.20.5 {
 import net.minecraft.world.item.alchemy.PotionContents;
+//?} else {
+/*import net.minecraft.world.item.alchemy.PotionUtils;
+*///?}
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -61,15 +69,20 @@ public final class DroneAttacks {
 
 	/** Whether this mob can ever shoot at drones (it gets the goal); whether it can right now is {@link #forMob}. */
 	public static boolean canEverShoot(Mob mob) {
+		//? if >=1.21 {
+		if (mob instanceof Breeze) return true;
+		//?}
 		return mob instanceof Enemy
-			&& (mob instanceof RangedAttackMob || mob instanceof Blaze || mob instanceof Ghast || mob instanceof Breeze || mob instanceof Shulker);
+			&& (mob instanceof RangedAttackMob || mob instanceof Blaze || mob instanceof Ghast || mob instanceof Shulker);
 	}
 
 	/** The attack this mob can make right now (it holds the weapon for it...), or null. */
 	public static @Nullable Attack forMob(Mob mob) {
 		if (mob instanceof Blaze blaze) return new BlazeFireballs(blaze);
 		if (mob instanceof Ghast ghast) return new GhastFireball(ghast);
+		//? if >=1.21 {
 		if (mob instanceof Breeze breeze) return new WindCharge(breeze);
+		//?}
 		if (mob instanceof Shulker shulker) return new ShulkerBullets(shulker);
 		if (mob instanceof Witch witch) return witch.isDrinkingPotion() ? null : new SplashPotion(witch);
 		if (!(mob instanceof RangedAttackMob)) return null;
@@ -192,9 +205,15 @@ public final class DroneAttacks {
 			ItemStack bow = mob.getItemInHand(hand);
 			ItemStack ammo = mob.getProjectile(bow);
 			// Skeletons make their own arrows (a stray's slow you, a bogged's poison you).
+			//? if >=1.21 {
 			AbstractArrow arrow = mob instanceof AbstractSkeleton skeleton
 				? ((AbstractSkeletonInvoker) skeleton).blockflight$getArrow(ammo, power, bow)
 				: ProjectileUtil.getMobArrow(mob, ammo, power, bow);
+			//?} else {
+			/*AbstractArrow arrow = mob instanceof AbstractSkeleton skeleton
+				? ((AbstractSkeletonInvoker) skeleton).blockflight$getArrow(ammo, power)
+				: ProjectileUtil.getMobArrow(mob, ammo, power);
+			*///?}
 			Ballistics.Shot shot = aim(Ballistics.Model.arrow(1.6), arrow.position(), drone);
 			if (shot == null) {
 				return;
@@ -263,7 +282,11 @@ public final class DroneAttacks {
 				case CHARGING -> {
 					if (!mob.isUsingItem()) {
 						state = State.UNCHARGED;
+					//? if >=1.21 {
 					} else if (mob.getTicksUsingItem() >= CrossbowItem.getChargeDuration(mob.getUseItem(), mob)) {
+					//?} else {
+					/*} else if (mob.getTicksUsingItem() >= CrossbowItem.getChargeDuration(mob.getUseItem())) {
+					*///?}
 						mob.releaseUsingItem(); // loads it
 						shooter.setChargingCrossbow(false);
 						delay = 20 + mob.getRandom().nextInt(20);
@@ -310,7 +333,11 @@ public final class DroneAttacks {
 			mob.setYRot(yaw);
 			mob.setYHeadRot(yaw);
 			mob.setXRot(pitch);
+			//? if >=1.21 {
 			crossbow.performShooting(level, mob, hand, stack, 1.6F, uncertainty(level), null);
+			//?} else {
+			/*CrossbowItem.performShooting(level, mob, hand, stack, 1.6F, uncertainty(level));
+			*///?}
 			((CrossbowAttackMob) mob).onCrossbowAttackPerformed();
 			return true;
 		}
@@ -483,7 +510,11 @@ public final class DroneAttacks {
 			if (--cooldown > 0 || !seen) {
 				return;
 			}
+			//? if >=1.20.5 {
 			ItemStack potion = PotionContents.createItemStack(Items.SPLASH_POTION, Potions.HARMING);
+			//?} else {
+			/*ItemStack potion = PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), Potions.HARMING);
+			*///?}
 			//? if >=1.21.11 {
 			ThrownSplashPotion thrown = new ThrownSplashPotion(level, witch, potion);
 			//?} else {
@@ -561,7 +592,11 @@ public final class DroneAttacks {
 			double spread = Math.sqrt(dist) * 0.5 * spreadScale();
 			Vec3 aimed = new Vec3(
 				blaze.getRandom().triangle(dir.x * dist, 2.297 * spread), dir.y * dist, blaze.getRandom().triangle(dir.z * dist, 2.297 * spread));
+			//? if >=1.21 {
 			SmallFireball fireball = new SmallFireball(level, blaze, aimed.normalize());
+			//?} else {
+			/*SmallFireball fireball = new SmallFireball(level, blaze, aimed.x, aimed.y, aimed.z);
+			*///?}
 			fireball.setPos(from.x, from.y, from.z);
 			level.addFreshEntity(fireball);
 		}
@@ -620,7 +655,11 @@ public final class DroneAttacks {
 			if (!ghast.isSilent()) {
 				level.levelEvent(null, GHAST_SHOOT, ghast.blockPosition(), 0);
 			}
+			//? if >=1.21 {
 			LargeFireball fireball = new LargeFireball(level, ghast, new Vec3(shot.x(), shot.y(), shot.z()).normalize(), ghast.getExplosionPower());
+			//?} else {
+			/*LargeFireball fireball = new LargeFireball(level, ghast, shot.x(), shot.y(), shot.z(), ghast.getExplosionPower());
+			*///?}
 			fireball.setPos(from.x, from.y, from.z);
 			level.addFreshEntity(fireball);
 		}
@@ -631,6 +670,8 @@ public final class DroneAttacks {
 		}
 	}
 
+	// No breezes before 1.21.
+	//? if >=1.21 {
 	// ------------------------------------------------------------------ wind charge (breezes)
 
 	static final class WindCharge extends Attack {
@@ -688,6 +729,7 @@ public final class DroneAttacks {
 			}
 		}
 	}
+	//?}
 
 	// ------------------------------------------------------------------ homing bullets (shulkers)
 

@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # Let Gradle toolchains use the JDKs from setup-java instead of downloading them again.
-  GRADLE_JDKS: -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+  GRADLE_JDKS: -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
 
 jobs:
   setup:
@@ -45,11 +45,13 @@ jobs:
       - id: versions
         name: List the Minecraft versions
         run: |
-          # From settings.gradle.kts: Fabric versions("a", "b"), NeoForge for (mc in listOf("a", ...)) -> "<mc>-neoforge"
+          # From settings.gradle.kts: Fabric versions("a", "b"), NeoForge for (mc in listOf("a", ...)) -> "<mc>-neoforge",
+          # Forge version("<mc>-forge", ...)
           fabric=$(sed -n 's/^\s*versions(\(.*\))/\1/p' settings.gradle.kts | grep -o '"[^"]*"' | tr -d '"')
           neoforge=$(sed -n 's/.*for (mc in listOf(\(.*\))).*/\1/p' settings.gradle.kts | grep -o '"[^"]*"' | tr -d '"' | sed 's/$/-neoforge/')
-          [ -n "$fabric" ] && [ -n "$neoforge" ] || { echo "::error::Could not read the versions from settings.gradle.kts"; exit 1; }
-          json="[$(printf '"%s",' $fabric $neoforge | sed 's/,$//')]"
+          forge=$(grep -o 'version("[^"]*-forge"' settings.gradle.kts | grep -o '"[^"]*"' | tr -d '"')
+          [ -n "$fabric" ] && [ -n "$neoforge" ] && [ -n "$forge" ] || { echo "::error::Could not read the versions from settings.gradle.kts"; exit 1; }
+          json="[$(printf '"%s",' $fabric $neoforge $forge | sed 's/,$//')]"
           echo "Versions: $json"
           echo "versions=$json" >> "$GITHUB_OUTPUT"
       - name: Check the tag matches mod.version
@@ -79,6 +81,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
+            17
             21
             25
       - uses: gradle/actions/setup-gradle@v6

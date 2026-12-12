@@ -4,12 +4,15 @@ pluginManagement {
 		gradlePluginPortal()
 		maven("https://maven.fabricmc.net/") { name = "Fabric" }
 		maven("https://maven.neoforged.net/releases") { name = "NeoForged" }
+		maven("https://maven.minecraftforge.net/") { name = "MinecraftForge" }
 		maven("https://maven.kikugie.dev/releases") { name = "KikuGie Releases" }
 		maven("https://maven.kikugie.dev/snapshots") { name = "KikuGie Snapshots" }
 	}
 	plugins {
 		// ModDevGradle, for the NeoForge build (build.neoforge.gradle.kts)
 		id("net.neoforged.moddev") version "2.0.150"
+		// Its legacyforge variant, for the (Minecraft)Forge build (build.forge.gradle.kts)
+		id("net.neoforged.moddev.legacyforge") version "2.0.150"
 	}
 }
 
@@ -31,6 +34,8 @@ stonecutter {
 		for (mc in listOf("1.21.1", "1.21.11", "26.3")) {
 			version("$mc-neoforge", mc).buildscript("build.neoforge.gradle.kts")
 		}
+		// Forge:
+		version("1.20.1-forge", "1.20.1").buildscript("build.forge.gradle.kts")
 		// The version the code in src/ is written for when committed to git.
 		vcsVersion = "26.3"
 	}

@@ -3,13 +3,17 @@ package net.blockflight.platform;
 import java.nio.file.Path;
 //? if fabric {
 import net.fabricmc.loader.api.FabricLoader;
-//?} else {
+//?} elif neoforge {
 /*import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.fml.loading.LoadingModList;
+*///?} else {
+/*import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.fml.loading.LoadingModList;
 *///?}
 
-/** The few things the mod asks its mod loader (Fabric or NeoForge). */
+/** The few things the mod asks its mod loader (Fabric, NeoForge or Forge). */
 public final class Platform {
 	private Platform() {
 	}

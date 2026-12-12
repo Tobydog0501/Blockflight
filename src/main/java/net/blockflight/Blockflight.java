@@ -15,7 +15,7 @@ import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Common setup, called by the mod loader's entry point (BlockflightFabric / BlockflightNeoForge). */
+/** Common setup, called by the mod loader's entry point (BlockflightFabric / BlockflightNeoForge / BlockflightForge). */
 public final class Blockflight {
 	public static final String MOD_ID = "blockflight";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
@@ -33,7 +33,7 @@ public final class Blockflight {
 		TaczCompat.available();
 	}
 
-	/** Fills every registry at once (Fabric; NeoForge fills them one registry event at a time). */
+	/** Fills every registry at once (Fabric; NeoForge and Forge fill them one registry event at a time). */
 	public static void registerContent() {
 		ModComponents.init();
 		ModBlocks.init();
@@ -43,7 +43,11 @@ public final class Blockflight {
 	}
 
 	public static Identifier id(String path) {
+		//? if >=1.21 {
 		return Identifier.fromNamespaceAndPath(MOD_ID, path);
+		//?} else {
+		/*return new Identifier(MOD_ID, path);
+		*///?}
 	}
 
 	/** Shows a message to the player above the hotbar (action bar). */

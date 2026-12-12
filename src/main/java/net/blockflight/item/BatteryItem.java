@@ -1,6 +1,7 @@
 package net.blockflight.item;
 
 import java.util.function.Consumer;
+import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -24,7 +25,7 @@ public class BatteryItem extends Item {
 	}
 
 	public static float charge(ItemStack stack) {
-		return stack.getOrDefault(ModComponents.BATTERY_CHARGE, 1F);
+		return ItemData.getOrDefault(stack, ModComponents.BATTERY_CHARGE, 1F);
 	}
 
 	@Override

@@ -43,7 +43,7 @@ public class JammerBlock extends Block {
 	//? if >=1.21.11 {
 	protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, @Nullable Orientation orientation, boolean movedByPiston) {
 	//?} else {
-	/*protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean movedByPiston) {
+	/*public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean movedByPiston) {
 	*///?}
 		if (level.isClientSide()) {
 			return;

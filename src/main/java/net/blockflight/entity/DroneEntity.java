@@ -13,6 +13,7 @@ import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
 import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
+import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
 import net.blockflight.server.PilotSessions;
@@ -144,7 +145,12 @@ public class DroneEntity extends Entity {
 	}
 
 	@Override
+	//? if >=1.20.5 {
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+	//?} else {
+	/*protected void defineSynchedData() {
+		SynchedEntityData builder = entityData;
+	*///?}
 		builder.define(DATA_ROTATION, new Quaternionf());
 		builder.define(DATA_MOTOR, 0F);
 		builder.define(DATA_ARMED, false);
@@ -169,7 +175,7 @@ public class DroneEntity extends Entity {
 	public InterpolationHandler getInterpolation() {
 		return interpolation;
 	}
-	*///?} else {
+	*///?} elif >=1.20.5 {
 	/*// Before 1.21.2 entities jump to each position the server sends unless they interpolate themselves.
 	private int lerpSteps;
 	private double lerpX;
@@ -206,6 +212,34 @@ public class DroneEntity extends Entity {
 	private void tickLerp() {
 		if (lerpSteps > 0) {
 			lerpPositionAndRotationStep(lerpSteps, lerpX, lerpY, lerpZ, lerpYRot, lerpXRot);
+			lerpSteps--;
+		}
+	}
+	*///?} else {
+	/*// Before 1.21.2 entities jump to each position the server sends unless they interpolate themselves.
+	private int lerpSteps;
+	private double lerpX;
+	private double lerpY;
+	private double lerpZ;
+	private float lerpYRot;
+	private float lerpXRot;
+
+	@Override
+	public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
+		lerpX = x;
+		lerpY = y;
+		lerpZ = z;
+		lerpYRot = yRot;
+		lerpXRot = xRot;
+		lerpSteps = 2;
+	}
+
+	private void tickLerp() {
+		if (lerpSteps > 0) {
+			double step = 1.0 / lerpSteps;
+			setPos(getX() + (lerpX - getX()) * step, getY() + (lerpY - getY()) * step, getZ() + (lerpZ - getZ()) * step);
+			setYRot(getYRot() + net.minecraft.util.Mth.wrapDegrees(lerpYRot - getYRot()) * (float) step);
+			setXRot(getXRot() + (lerpXRot - getXRot()) * (float) step);
 			lerpSteps--;
 		}
 	}
@@ -612,19 +646,23 @@ public class DroneEntity extends Entity {
 				return;
 			}
 			java.util.Arrays.fill(propHealth, 1F);
+			//? if >=1.20.5 {
 			held.consume(1, player);
+			//?} else {
+			/*if (!player.getAbilities().instabuild) held.shrink(1);
+			*///?}
 			Blockflight.overlay(player, Component.translatable("message.blockflight.props_replaced"));
 			level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.NEUTRAL, 0.7F, 1.6F);
 			return;
 		}
 		// Battery swap: the drone gets the held pack, the player gets the drone's pack back.
-		float incoming = held.getOrDefault(ModComponents.BATTERY_CHARGE, 1F);
+		float incoming = ItemData.getOrDefault(held, ModComponents.BATTERY_CHARGE, 1F);
 		float outgoing = batteryCharge;
 		batteryCharge = incoming;
 		if (outgoing >= 1F) {
-			held.remove(ModComponents.BATTERY_CHARGE);
+			ItemData.remove(held, ModComponents.BATTERY_CHARGE);
 		} else {
-			held.set(ModComponents.BATTERY_CHARGE, outgoing);
+			ItemData.set(held, ModComponents.BATTERY_CHARGE, outgoing);
 		}
 		Blockflight.overlay(player, Component.translatable("message.blockflight.battery_swapped",
 			Math.round(incoming * 100), Math.round(outgoing * 100)));
@@ -650,18 +688,18 @@ public class DroneEntity extends Entity {
 	protected ItemStack droneStack() {
 		ItemStack stack = new ItemStack(droneItem());
 		if (batteryCharge < 1F) {
-			stack.set(ModComponents.BATTERY_CHARGE, batteryCharge);
+			ItemData.set(stack, ModComponents.BATTERY_CHARGE, batteryCharge);
 		}
 		if (propsDamaged()) {
-			stack.set(ModComponents.PROP_HEALTH, List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]));
+			ItemData.set(stack, ModComponents.PROP_HEALTH, List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]));
 		}
 		return stack;
 	}
 
 	/** Takes on what the item it was placed from stores (its battery and props; a kamikaze's payload). */
 	public void copyFromStack(ItemStack stack) {
-		batteryCharge = clamp01(stack.getOrDefault(ModComponents.BATTERY_CHARGE, 1F), 1F);
-		List<Float> props = stack.getOrDefault(ModComponents.PROP_HEALTH, List.of());
+		batteryCharge = clamp01(ItemData.getOrDefault(stack, ModComponents.BATTERY_CHARGE, 1F), 1F);
+		List<Float> props = ItemData.getOrDefault(stack, ModComponents.PROP_HEALTH, List.of());
 		for (int i = 0; i < 4; i++) {
 			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
 		}
@@ -774,10 +812,12 @@ public class DroneEntity extends Entity {
 		return distance < 160 * 160;
 	}
 
+	//? if >=1.20.5 {
 	@Override
 	protected double getDefaultGravity() {
 		return 0;
 	}
+	//?}
 
 	@Override
 	protected Entity.MovementEmission getMovementEmission() {

@@ -64,22 +64,18 @@ public class SettingsScreen extends FpvBaseScreen {
 	}
 
 	private void addRow(Setting s, int x, int y) {
-		switch (s) {
-			case Setting.Header h -> {
-			}
-			case Setting.Info i -> {
-			}
-			case Setting.Number n -> {
-				var slider = addRenderableWidget(new NumberSlider(x, y, listWidth, 20, n));
-				if (!n.tooltip().isEmpty()) slider.setTooltip(Tooltip.create(Component.literal(n.tooltip())));
-			}
-			case Setting.Toggle t -> {
-				var btn = addRenderableWidget(CycleButton.onOffBuilder(t.get().getAsBoolean())
-					.create(x, y, listWidth, 20, Component.literal(t.label()), (b, v) -> t.set().accept(v)));
-				if (!t.tooltip().isEmpty()) btn.setTooltip(Tooltip.create(Component.literal(t.tooltip())));
-			}
-			case Setting.Choice<?> c -> addChoice(c, x, y);
-			case Setting.Button b -> addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal(b.label()), btn -> b.onPress().run())
+		// Headers and info lines are drawn, not widgets. (An instanceof chain: Minecraft 1.20.1 runs on Java 17.)
+		if (s instanceof Setting.Number n) {
+			var slider = addRenderableWidget(new NumberSlider(x, y, listWidth, 20, n));
+			if (!n.tooltip().isEmpty()) slider.setTooltip(Tooltip.create(Component.literal(n.tooltip())));
+		} else if (s instanceof Setting.Toggle t) {
+			var btn = addRenderableWidget(CycleButton.onOffBuilder(t.get().getAsBoolean())
+				.create(x, y, listWidth, 20, Component.literal(t.label()), (b, v) -> t.set().accept(v)));
+			if (!t.tooltip().isEmpty()) btn.setTooltip(Tooltip.create(Component.literal(t.tooltip())));
+		} else if (s instanceof Setting.Choice<?> c) {
+			addChoice(c, x, y);
+		} else if (s instanceof Setting.Button b) {
+			addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal(b.label()), btn -> b.onPress().run())
 				.bounds(x, y, listWidth, 20).build());
 		}
 	}

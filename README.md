@@ -1,4 +1,4 @@
-# Blockflight (Minecraft 26.3 and 1.21.11 on Fabric, 1.21.1 on NeoForge)
+# Blockflight (Minecraft 26.3 and 1.21.11 on Fabric, 1.21.1 on NeoForge, 1.20.1 on Forge)
 
 Fly acro-mode FPV quadcopters in Minecraft with a real RC transmitter, such as a RadioMaster Pocket on EdgeTX in
 USB-joystick mode. A keyboard debug mode is included for testing.
@@ -73,14 +73,16 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 | 26.3 | [NeoForge](https://neoforged.net/) 26.3 | `blockflight-<version>+26.3-neoforge.jar` |
 | 1.21.11 | [NeoForge](https://neoforged.net/) 21.11 | `blockflight-<version>+1.21.11-neoforge.jar` |
 | 1.21.1 | [NeoForge](https://neoforged.net/) 21.1 | `blockflight-<version>+1.21.1-neoforge.jar` |
+| 1.20.1 | [Forge](https://files.minecraftforge.net/) 47 | `blockflight-<version>+1.20.1-forge.jar` |
 
 1. Install the mod loader for your Minecraft version.
 2. Download the matching jar and put it in your `mods` folder.
 
-Minecraft 26.x needs Java 25; 1.21.x needs Java 21. The official launcher already ships the right one.
+Minecraft 26.x needs Java 25, 1.21.x Java 21, and 1.20.1 Java 17. The official launcher already ships the right one.
 
-The NeoForge versions have every feature except [Replay Mod](#replay-mod) support, because Replay Mod only exists for
-Fabric. Its settings menu is also in the Mods list (*Config*), instead of Mod Menu.
+The NeoForge and Forge versions have every feature except [Replay Mod](#replay-mod) support, because Replay Mod only
+exists for Fabric. Their settings menu is also in the Mods list (*Config*), instead of Mod Menu. Minecraft 1.20.1 has no
+breezes or bogged, so those can't shoot at drones there.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
 
@@ -128,13 +130,13 @@ Hostile mobs that attack from range shoot at a flying drone they can see, with t
 
 | Mob | Shoots |
 |---|---|
-| Skeleton, Stray, Bogged, Illusioner | arrows (a stray's slow you, a bogged's poison you) |
+| Skeleton, Stray, Bogged (not on 1.20.1), Illusioner | arrows (a stray's slow you, a bogged's poison you) |
 | Pillager, Piglin | crossbow bolts (multishot and piercing work) |
 | Drowned with a trident | tridents |
 | Witch | splash potions of Harming (she walks closer first, because a potion doesn't carry far) |
 | Blaze | bursts of three fireballs |
 | Ghast | an exploding fireball |
-| Breeze | wind charges |
+| Breeze (not on 1.20.1) | wind charges |
 | Shulker | homing bullets |
 
 - They aim ahead of a moving drone and allow for the drop, but keep vanilla's spread (tighter on Hard, wider on
@@ -150,7 +152,7 @@ Hostile mobs that attack from range shoot at a flying drone they can see, with t
   follow range (16 blocks for a skeleton, more for pillagers, blazes and ghasts).
 - A splash potion that bursts within 1.5 blocks of a drone breaks it.
 - Modded mobs count too if they're ranged attackers holding a bow or crossbow.
-- **TaCZ guns (NeoForge):** with [TaCZ](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero)
+- **TaCZ guns (NeoForge 1.21.1, Forge 1.20.1):** with [TaCZ](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero)
   installed, a ranged mob holding a TaCZ gun (for example a pillager armed by an add-on like TACZ Armed Pillagers)
   fires it at drones, aiming for the bullet's speed and drop. It waits half a second before the first shot and
   fires at most 5 rounds a second.
@@ -531,23 +533,29 @@ player.sendOverlayMessage(message);
 For each version, Stonecutter writes a copy of `src/` with the right blocks commented in and out to
 `versions/<mc>/build/generated/stonecutter/`, and compiles that.
 
-- **Versions:** the list lives in `settings.gradle.kts`: `1.21.11` and `26.3` (Fabric) and `1.21.1-neoforge`,
-  `1.21.11-neoforge` and `26.3-neoforge`.
+- **Versions:** the list lives in `settings.gradle.kts`: `1.21.11` and `26.3` (Fabric), `1.21.1-neoforge`,
+  `1.21.11-neoforge` and `26.3-neoforge`, and `1.20.1-forge`.
 - **Shared settings:** the mod version and dependency versions live in `stonecutter.properties.toml`.
 - **Build scripts:** `build.gradle.kts` builds the Fabric versions (Loom), `build.neoforge.gradle.kts` the NeoForge ones
-  (ModDevGradle). `stonecutter.gradle.kts` holds what applies to all of them: the renames between Minecraft
-  versions (e.g. `Identifier` → `ResourceLocation`) and the `fabric`/`neoforge` constants.
-- **Mod loaders:** loader differences use `//? if fabric {` / `//? if neoforge {` blocks, and are kept to a few places
+  (ModDevGradle), and `build.forge.gradle.kts` the Forge one (ModDevGradle's legacyforge plugin: SRG reobfuscation,
+  mixin refmaps, MixinExtras bundled with jarJar). `stonecutter.gradle.kts` holds what applies to all of them: the
+  renames between Minecraft versions (e.g. `Identifier` → `ResourceLocation`) and the `fabric`/`neoforge`/`forge`
+  constants.
+- **Mod loaders:** loader differences use `//? if fabric {` / `//? if neoforge {` / `//? if forge {` blocks, and are kept to a few places
   (Fabric API code that only one Minecraft version needs is guarded with both, e.g. `//? if fabric && >=26.1 {`):
-  - the entry points: `fabric/BlockflightFabric`, `client/fabric/BlockflightFabricClient`, `neoforge/BlockflightNeoForge`
-    and `client/neoforge/BlockflightNeoForgeClient`. These register content, keys, renderers and the HUD, and hook
+  - the entry points: `fabric/BlockflightFabric`, `client/fabric/BlockflightFabricClient`, `neoforge/BlockflightNeoForge`,
+    `client/neoforge/BlockflightNeoForgeClient`, `forge/BlockflightForge` and `client/forge/BlockflightForgeClient`. These register content, keys, renderers and the HUD, and hook
     the loader's events up to the shared code (`Blockflight`, `BlockflightClient`, `PilotSessions`);
   - `platform/Platform` (config folder, installed mods);
-  - `network/Net` and `client/net/ClientNet` (sending and receiving the mod's packets).
+  - `network/Net` and `client/net/ClientNet` (sending and receiving the mod's packets; on Forge they all travel in one
+    `SimpleChannel` envelope).
+- **Before 1.20.5:** 1.20.1 has no data components and no `StreamCodec`/`CustomPacketPayload`. Item data goes through
+  `registry/ItemData` (NBT under the component ids on 1.20.1), and `legacy/` holds small stand-ins for the packet
+  classes, which `stonecutter.gradle.kts` points the imports at.
 - **Resources:** recipes are written in the 1.21.2+ format; the NeoForge build rewrites their ingredients to the
-  1.21.1 format.
+  1.21.1 format, and the Forge build to 1.20.1 (also `"item"`/`"nbt"` results, plural data folders, a `pack.mcmeta`).
 
-Building needs JDK 21 and 25. Gradle downloads them automatically via the foojay toolchain resolver.
+Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the foojay toolchain resolver.
 
 ```sh
 ./gradlew build buildAndCollect          # every version: compiles, runs the unit tests, and copies the jars
@@ -558,6 +566,7 @@ Building needs JDK 21 and 25. Gradle downloads them automatically via the foojay
 ./gradlew :1.21.1-neoforge:runClient     # NeoForge dev client (run/neoforge/; also :1.21.1-neoforge:runServer)
 ./gradlew :26.3-neoforge:runClient       # other NeoForge versions run in run/neoforge-<mc>/ (servers in
                                          # run/neoforge-server-<mc>/)
+./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
@@ -570,8 +579,8 @@ SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
 (`ReplayOverlayMixin`, `RecordingIndicatorMixin`), so the jar has no dependency on it.
 
 CI doesn't run the in-game test, because it's too slow and flaky on free GitHub runners. Run it for each Fabric
-version before tagging a release. The NeoForge versions have no automated in-game test: try them in
-`:<mc>-neoforge:runClient` (fly, OSD, DVR, kamikaze, jammer, the Mods list's *Config* button).
+version before tagging a release. The NeoForge and Forge versions have no automated in-game test: try them in
+`:<mc>-neoforge:runClient` / `:1.20.1-forge:runClient` (fly, OSD, DVR, kamikaze, jammer, the Mods list's *Config* button).
 
 **Working on an older version.** Your IDE sees `src/` as the active version (26.3 by default). To edit or debug
 1.21.11 code with working completion, run the Gradle task *stonecutter › Set active project to 1.21.11*. It
@@ -594,8 +603,8 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.5.3 && git push origin v0.5.3`.
-  3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge).
+  2. Tag the commit: `git tag v0.5.4 && git push origin v0.5.4`.
+  3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
 The game test covers:

@@ -2,11 +2,19 @@
 mod.id = "blockflight"
 mod.name = "Blockflight"
 # Release version. A release tag must match: vX.Y.Z
-mod.version = "0.5.3"
+mod.version = "0.5.4"
 
 deps.fabric_loader = "0.20.1"
 deps.junit = "5.11.4"
 loomx.loom_version = "1.19-SNAPSHOT"
+
+["1.20.1-forge"]
+# MinecraftForge (build.forge.gradle.kts). Maven range written into mods.toml: 1.20.1 only.
+mod.mc_compat = "[1.20.1,1.20.2)"
+mod.mc_releases = ["1.20.1"]
+deps.forge = "47.4.29"
+# Forge range written into mods.toml
+mod.forge_compat = "[47,)"
 
 ["1.21.1-neoforge"]
 # NeoForge (build.neoforge.gradle.kts). Maven range written into neoforge.mods.toml: 1.21.1 only.

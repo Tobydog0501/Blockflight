@@ -4,7 +4,9 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.session.FpvSession;
+//? if >=1.21 {
 import net.minecraft.client.DeltaTracker;
+//?}
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,10 +30,14 @@ public abstract class GameRendererMixin {
 	// Per-frame hook: poll the radio and step the physics right before the camera is placed.
 	//? if >=26.1 {
 	@Inject(method = "update", at = @At("HEAD"))
-	//?} else {
-	/*@Inject(method = "renderLevel", at = @At("HEAD"))
-	*///?}
 	private void blockflight$beforeCamera(DeltaTracker deltaTracker, CallbackInfo ci) {
+	//?} elif >=1.21 {
+	/*@Inject(method = "renderLevel", at = @At("HEAD"))
+	private void blockflight$beforeCamera(DeltaTracker deltaTracker, CallbackInfo ci) {
+	*///?} else {
+	/*@Inject(method = "renderLevel", at = @At("HEAD"))
+	private void blockflight$beforeCamera(float partialTick, long nanoTime, com.mojang.blaze3d.vertex.PoseStack poseStack, CallbackInfo ci) {
+	*///?}
 		BlockflightClient.onFrame();
 	}
 

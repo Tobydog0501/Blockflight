@@ -79,7 +79,7 @@ class KamikazePayloadTest {
 			int drones = 0;
 			int tntIn = 0;
 			for (JsonElement e : recipe.getAsJsonArray("ingredients")) {
-				// "ns:id", or {"item": "ns:id"} in the 1.21.1 build's converted recipes.
+				// "ns:id", or {"item": "ns:id"} in the 1.21.1 and 1.20.1 builds' converted recipes.
 				String id = e.isJsonObject() ? e.getAsJsonObject().get("item").getAsString() : e.getAsString();
 				if (id.equals("blockflight:drone")) drones++;
 				else if (id.equals("minecraft:tnt")) tntIn++;
@@ -88,16 +88,23 @@ class KamikazePayloadTest {
 			assertEquals(1, drones);
 			assertEquals(tnt, tntIn);
 			JsonObject result = recipe.getAsJsonObject("result");
-			assertEquals("blockflight:kamikaze_drone", result.get("id").getAsString());
-			assertEquals(KamikazePayload.forTnt(tnt), result.getAsJsonObject("components").get("blockflight:payload").getAsInt());
+			// 1.20.1 (Forge) names the result "item" and its data "nbt".
+			String id = (result.has("id") ? result.get("id") : result.get("item")).getAsString();
+			JsonObject data = result.has("components") ? result.getAsJsonObject("components") : result.getAsJsonObject("nbt");
+			assertEquals("blockflight:kamikaze_drone", id);
+			assertEquals(KamikazePayload.forTnt(tnt), data.get("blockflight:payload").getAsInt());
 		}
 		assertNull(recipe(KamikazePayload.MAX_TNT + 1));
 	}
 
 	private static JsonObject recipe(int tnt) throws IOException {
 		String name = tnt == 1 ? "kamikaze_drone" : "kamikaze_drone_" + tnt + "_tnt";
-		try (InputStream in = KamikazePayloadTest.class.getResourceAsStream("/data/blockflight/recipe/" + name + ".json")) {
-			return in == null ? null : JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+		// "recipes/" in the 1.20.1 build.
+		InputStream in = KamikazePayloadTest.class.getResourceAsStream("/data/blockflight/recipe/" + name + ".json");
+		if (in == null) in = KamikazePayloadTest.class.getResourceAsStream("/data/blockflight/recipes/" + name + ".json");
+		if (in == null) return null;
+		try (InputStream stream = in) {
+			return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
 		}
 	}
 }

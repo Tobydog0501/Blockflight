@@ -69,7 +69,11 @@ public class HandheldJammerItem extends Item {
 
 	*///?}
 	@Override
+	//? if >=1.21 {
 	public int getUseDuration(ItemStack stack, LivingEntity entity) {
+	//?} else {
+	/*public int getUseDuration(ItemStack stack) {
+	*///?}
 		return 72000;
 	}
 
@@ -88,13 +92,21 @@ public class HandheldJammerItem extends Item {
 		if (!(level instanceof ServerLevel)) {
 			return;
 		}
+		//? if >=1.21 {
 		int used = getUseDuration(stack, entity) - remaining;
+		//?} else {
+		/*int used = getUseDuration(stack) - remaining;
+		*///?}
 		if (used % 20 == 0) {
 			level.playSound(null, entity.getX(), entity.getEyeY(), entity.getZ(), SoundEvents.BEACON_AMBIENT, SoundSource.PLAYERS, 0.8F, 1.8F);
 		}
 		if (used > 0 && used % TICKS_PER_DAMAGE == 0) {
 			EquipmentSlot slot = entity.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+			//? if >=1.20.5 {
 			stack.hurtAndBreak(1, entity, slot);
+			//?} else {
+			/*stack.hurtAndBreak(1, entity, e -> e.broadcastBreakEvent(slot));
+			*///?}
 		}
 	}
 

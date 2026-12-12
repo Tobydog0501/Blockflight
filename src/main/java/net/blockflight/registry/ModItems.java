@@ -31,8 +31,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 
 public final class ModItems {
-	public static final Item DRONE = register("drone", p -> new DroneItem(p, ModEntities.DRONE), new Item.Properties().stacksTo(1));
-	public static final Item KAMIKAZE_DRONE = register("kamikaze_drone", p -> new DroneItem(p, ModEntities.KAMIKAZE_DRONE), new Item.Properties().stacksTo(1));
+	public static final Item DRONE = register("drone", p -> new DroneItem(p, () -> ModEntities.DRONE), new Item.Properties().stacksTo(1));
+	public static final Item KAMIKAZE_DRONE = register("kamikaze_drone", p -> new DroneItem(p, () -> ModEntities.KAMIKAZE_DRONE), new Item.Properties().stacksTo(1));
 	/** Creative-only (no recipe): fixed 1.2 kg payload, blast power set with a slider. */
 	public static final Item CREATIVE_KAMIKAZE_DRONE = register("creative_kamikaze_drone", CreativeKamikazeDroneItem::new,
 		new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
@@ -102,7 +102,7 @@ public final class ModItems {
 		// One kamikaze per payload size that can be crafted (1..5 TNT).
 		for (int tnt = 1; tnt <= KamikazePayload.MAX_TNT; tnt++) {
 			ItemStack kamikaze = new ItemStack(KAMIKAZE_DRONE);
-			kamikaze.set(ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.forTnt(tnt));
+			ItemData.set(kamikaze, ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.forTnt(tnt));
 			output.accept(kamikaze);
 		}
 		output.accept(new ItemStack(CREATIVE_KAMIKAZE_DRONE));

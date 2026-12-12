@@ -4,6 +4,7 @@ import java.util.function.Consumer;
 import net.blockflight.Blockflight;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.physics.KamikazePayload;
+import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
@@ -15,6 +16,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
+import java.util.function.Supplier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -29,9 +31,10 @@ import net.minecraft.world.phys.Vec3;
 
 /** Places a drone on the clicked block, owned by (and linked to the radio of) the placing player. */
 public class DroneItem extends Item {
-	private final EntityType<? extends DroneEntity> type;
+	// Looked up on use: on Forge the items are registered before the entity types.
+	private final Supplier<EntityType<? extends DroneEntity>> type;
 
-	public DroneItem(Properties properties, EntityType<? extends DroneEntity> type) {
+	public DroneItem(Properties properties, Supplier<EntityType<? extends DroneEntity>> type) {
 		super(properties);
 		this.type = type;
 	}
@@ -43,8 +46,8 @@ public class DroneItem extends Item {
 	/*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
 		Consumer<Component> builder = lines::add;
 	*///?}
-		if (type == ModEntities.KAMIKAZE_DRONE) {
-			int power = stack.getOrDefault(ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.DEFAULT_POWER);
+		if (type.get() == ModEntities.KAMIKAZE_DRONE) {
+			int power = ItemData.getOrDefault(stack, ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.DEFAULT_POWER);
 			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone.payload",
 				(int) KamikazePayload.grams(power), KamikazePayload.clamp(power)).withStyle(ChatFormatting.RED));
 			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone").withStyle(ChatFormatting.GRAY));
@@ -54,8 +57,8 @@ public class DroneItem extends Item {
 
 	/** "Battery 62% · Props 3/4" for a drone that has flown in survival (nothing for a fresh one). */
 	public static void appendWear(ItemStack stack, Consumer<Component> builder) {
-		Float charge = stack.get(ModComponents.BATTERY_CHARGE);
-		java.util.List<Float> props = stack.get(ModComponents.PROP_HEALTH);
+		Float charge = ItemData.get(stack, ModComponents.BATTERY_CHARGE);
+		java.util.List<Float> props = ItemData.get(stack, ModComponents.PROP_HEALTH);
 		if (charge == null && props == null) {
 			return;
 		}
@@ -84,9 +87,9 @@ public class DroneItem extends Item {
 		double y = context.getClickedFace() == net.minecraft.core.Direction.UP ? hit.y : pos.getY();
 
 		//? if >=1.21.11 {
-		DroneEntity drone = type.create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
+		DroneEntity drone = type.get().create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
 		//?} else {
-		/*DroneEntity drone = type.create(level);
+		/*DroneEntity drone = type.get().create(level);
 		*///?}
 		if (drone == null) {
 			return InteractionResult.FAIL;
@@ -104,7 +107,11 @@ public class DroneItem extends Item {
 		}
 		level.addFreshEntity(drone);
 		level.playSound(null, x, y, z, SoundEvents.ARMOR_EQUIP_GENERIC.value(), SoundSource.NEUTRAL, 0.7F, 1.4F);
+		//? if >=1.20.5 {
 		context.getItemInHand().consume(1, player);
+		//?} else {
+		/*if (player == null || !player.getAbilities().instabuild) context.getItemInHand().shrink(1);
+		*///?}
 		return InteractionResult.SUCCESS;
 	}
 
@@ -115,7 +122,7 @@ public class DroneItem extends Item {
 		for (int i = 0; i < inv.getContainerSize(); i++) {
 			ItemStack s = inv.getItem(i);
 			if (!s.is(ModItems.RADIO)) continue;
-			if (!s.has(ModComponents.LINKED_DRONE)) {
+			if (!ItemData.has(s, ModComponents.LINKED_DRONE)) {
 				fallback = s;
 				break;
 			}

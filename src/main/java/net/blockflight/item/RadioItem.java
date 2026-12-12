@@ -3,6 +3,7 @@ package net.blockflight.item;
 import java.util.function.Consumer;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.KamikazeDroneEntity;
+import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
 import net.minecraft.ChatFormatting;
@@ -27,11 +28,11 @@ public class RadioItem extends Item {
 
 	/** Links a radio to a drone, remembering whether it is a kamikaze drone. */
 	public static void link(ItemStack radio, DroneEntity drone) {
-		radio.set(ModComponents.LINKED_DRONE, drone.getUUID());
+		ItemData.set(radio, ModComponents.LINKED_DRONE, drone.getUUID());
 		if (drone instanceof KamikazeDroneEntity) {
-			radio.set(ModComponents.LINKED_KAMIKAZE, Unit.INSTANCE);
+			ItemData.set(radio, ModComponents.LINKED_KAMIKAZE, Unit.INSTANCE);
 		} else {
-			radio.remove(ModComponents.LINKED_KAMIKAZE);
+			ItemData.remove(radio, ModComponents.LINKED_KAMIKAZE);
 		}
 	}
 
@@ -40,9 +41,9 @@ public class RadioItem extends Item {
 		var inv = player.getInventory();
 		for (int i = 0; i < inv.getContainerSize(); i++) {
 			ItemStack s = inv.getItem(i);
-			if (s.is(ModItems.RADIO) && drone.equals(s.get(ModComponents.LINKED_DRONE))) {
-				s.remove(ModComponents.LINKED_DRONE);
-				s.remove(ModComponents.LINKED_KAMIKAZE);
+			if (s.is(ModItems.RADIO) && drone.equals(ItemData.get(s, ModComponents.LINKED_DRONE))) {
+				ItemData.remove(s, ModComponents.LINKED_DRONE);
+				ItemData.remove(s, ModComponents.LINKED_KAMIKAZE);
 			}
 		}
 	}
@@ -54,7 +55,7 @@ public class RadioItem extends Item {
 		for (int i = 0; i < inv.getContainerSize(); i++) {
 			ItemStack s = inv.getItem(i);
 			if (s.is(ModItems.RADIO)) {
-				if (s.has(ModComponents.LINKED_DRONE)) return s;
+				if (ItemData.has(s, ModComponents.LINKED_DRONE)) return s;
 				if (any == null) any = s;
 			}
 		}
@@ -68,9 +69,9 @@ public class RadioItem extends Item {
 	/*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
 		Consumer<Component> builder = lines::add;
 	*///?}
-		if (stack.has(ModComponents.LINKED_KAMIKAZE)) {
+		if (ItemData.has(stack, ModComponents.LINKED_KAMIKAZE)) {
 			builder.accept(Component.translatable("tooltip.blockflight.radio.linked_kamikaze").withStyle(ChatFormatting.RED));
-		} else if (stack.has(ModComponents.LINKED_DRONE)) {
+		} else if (ItemData.has(stack, ModComponents.LINKED_DRONE)) {
 			builder.accept(Component.translatable("tooltip.blockflight.radio.linked").withStyle(ChatFormatting.GREEN));
 		} else {
 			builder.accept(Component.translatable("tooltip.blockflight.radio.unlinked").withStyle(ChatFormatting.GRAY));

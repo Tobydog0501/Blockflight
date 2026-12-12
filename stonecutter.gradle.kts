@@ -2,11 +2,15 @@
 // (stonecutter group); switch back to the vcsVersion (26.3) before committing.
 stonecutter active "26.3"
 
-// Applies to every version, Fabric and NeoForge alike.
+// Applies to every version, on every loader.
 stonecutter.parameters {
-	// "//? if fabric {" / "//? if neoforge {" in src/ for the loader differences.
-	val loader = if (current.project.endsWith("-neoforge")) "neoforge" else "fabric"
-	constants.match(loader, "fabric", "neoforge")
+	// "//? if fabric {" / "//? if neoforge {" / "//? if forge {" in src/ for the loader differences.
+	val loader = when {
+		current.project.endsWith("-neoforge") -> "neoforge"
+		current.project.endsWith("-forge") -> "forge"
+		else -> "fabric"
+	}
+	constants.match(loader, "fabric", "neoforge", "forge")
 
 	// Pure renames between Minecraft versions, applied to src/ (written for the newest version) for older ones.
 	replacements {
@@ -23,6 +27,27 @@ stonecutter.parameters {
 			// Renamed methods.
 			replace(".getMinY()", ".getMinBuildHeight()")
 			replace("SoundEvents.ITEM_BREAK.value()", "SoundEvents.ITEM_BREAK")
+		}
+		// Models took the tint as four floats before 1.21.
+		string(current.parsed < "1.21") {
+			replace("OverlayTexture.NO_OVERLAY, -1)", "OverlayTexture.NO_OVERLAY, 1F, 1F, 1F, 1F)")
+		}
+		// Mouse wheel events got a horizontal delta in 1.20.2.
+		string(current.parsed < "1.20.2") {
+			replace("mouseScrolled(double x, double y, double scrollX, double scrollY)", "mouseScrolled(double x, double y, double scrollY)")
+			replace("super.mouseScrolled(x, y, scrollX, scrollY)", "super.mouseScrolled(x, y, scrollY)")
+		}
+		// 1.20.1 has no StreamCodec / CustomPacketPayload (1.20.5): stand-ins in net.blockflight.legacy.
+		string(current.parsed < "1.20.5") {
+			replace("net.minecraft.network.codec.StreamCodec", "net.blockflight.legacy.StreamCodec")
+			replace("net.minecraft.network.protocol.common.custom.CustomPacketPayload", "net.blockflight.legacy.CustomPacketPayload")
+			replace("RegistryFriendlyByteBuf", "FriendlyByteBuf")
+			// Item.appendHoverText took the level instead of a TooltipContext (the mod never reads it).
+			replace("TooltipContext context", "net.minecraft.world.level.Level context")
+			// The armor sounds became holders in 1.20.5.
+			replace("SoundEvents.ARMOR_EQUIP_GENERIC.value()", "SoundEvents.ARMOR_EQUIP_GENERIC")
+			replace("SoundEvents.ARMOR_EQUIP_IRON.value()", "SoundEvents.ARMOR_EQUIP_IRON")
+			replace("SoundEvents.ARMOR_EQUIP_LEATHER.value()", "SoundEvents.ARMOR_EQUIP_LEATHER")
 		}
 	}
 }

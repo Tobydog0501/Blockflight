@@ -1,0 +1,29 @@
+# Forge 1.20.1 metadata (NeoForge uses neoforge.mods.toml, Fabric fabric.mod.json). The mixin configs are listed in
+# the jar manifest (MixinConfigs), written by build.forge.gradle.kts.
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+
+[[mods]]
+modId = "blockflight"
+version = "${version}"
+displayName = "Blockflight"
+authors = "tobydog"
+logoFile = "assets/blockflight/icon.png"
+description = '''
+Fly acro-mode FPV quadcopters with a real RC radio (EdgeTX/OpenTX USB joystick). Calibration wizard, switch bindings and Uncrashed-style physics settings.
+'''
+
+[[dependencies.blockflight]]
+modId = "forge"
+mandatory = true
+versionRange = "${forge}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.blockflight]]
+modId = "minecraft"
+mandatory = true
+versionRange = "${minecraft}"
+ordering = "NONE"
+side = "BOTH"

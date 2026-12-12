@@ -14,6 +14,7 @@ import net.blockflight.entity.KamikazeDroneEntity;
 import net.blockflight.entity.LevelCollider;
 import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads;
+import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.physics.Battery;
@@ -252,7 +253,7 @@ public final class FpvSession {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null) return false;
 		ItemStack radio = RadioItem.activeRadio(mc.player);
-		return radio != null && radio.has(ModComponents.LINKED_KAMIKAZE);
+		return radio != null && ItemData.has(radio, ModComponents.LINKED_KAMIKAZE);
 	}
 
 	public void requestExit() {
@@ -326,7 +327,11 @@ public final class FpvSession {
 		Vec3 start = mc.player.getEyePosition().add(flat.scale(0.6));
 		rig.setPos(start.x, start.y - DroneEntity.CENTER_OFFSET, start.z);
 		rig.setInitialYaw(mc.player.getYRot());
+		//? if >=1.20.2 {
 		mc.level.addEntity(rig);
+		//?} else {
+		/*mc.level.putNonPlayerEntity(rig.getId(), rig);
+		*///?}
 		home.set(start.x, start.y, start.z);
 		homeYaw = mc.player.getYRot();
 		serverRange = FREECAM_RANGE;

@@ -33,16 +33,21 @@ public final class ClientNet {
 	public static boolean canSend(CustomPacketPayload.Type<?> type) {
 		//? if fabric {
 		return ClientPlayNetworking.canSend(type);
-		//?} else {
+		//?} elif neoforge {
 		/*ClientPacketListener connection = Minecraft.getInstance().getConnection();
 		return connection != null && connection.hasChannel(type);
+		*///?} else {
+		/*ClientPacketListener connection = Minecraft.getInstance().getConnection();
+		return connection != null && Net.canSend(connection.getConnection());
 		*///?}
 	}
 
 	public static void send(CustomPacketPayload payload) {
 		//? if fabric {
 		ClientPlayNetworking.send(payload);
-		//?} elif >=1.21.11 {
+		//?} elif forge {
+		/*Net.channel().sendToServer(new Net.Envelope(payload));
+		*///?} elif >=1.21.11 {
 		/*ClientPacketDistributor.sendToServer(payload);
 		*///?} else {
 		/*PacketDistributor.sendToServer(payload);

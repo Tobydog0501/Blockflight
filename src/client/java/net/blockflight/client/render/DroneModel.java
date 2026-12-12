@@ -84,7 +84,7 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 	@Override
 	public void setupAnim(DroneRenderState state) {
 		super.setupAnim(state);
-	//?} else {
+	//?} elif >=1.21 {
 	/*// Posed from DroneRenderer's own render state instead.
 	@Override
 	public void setupAnim(DroneEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
@@ -93,6 +93,18 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 	@Override
 	public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int light, int overlay, int color) {
 		root.render(poseStack, buffer, light, overlay, color);
+	}
+
+	public void setupAnim(DroneRenderState state) {
+	*///?} else {
+	/*// Posed from DroneRenderer's own render state instead.
+	@Override
+	public void setupAnim(DroneEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
+	}
+
+	@Override
+	public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int light, int overlay, float r, float g, float b, float a) {
+		root.render(poseStack, buffer, light, overlay, r, g, b, a);
 	}
 
 	public void setupAnim(DroneRenderState state) {

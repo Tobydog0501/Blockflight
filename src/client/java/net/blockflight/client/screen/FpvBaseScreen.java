@@ -35,14 +35,25 @@ public abstract class FpvBaseScreen extends Screen {
 		JoystickManager.get().poll();
 		//? if >=26.1 {
 		super.extractRenderState(g, mouseX, mouseY, a);
-		//?} else {
+		//?} elif >=1.20.2 {
 		/*super.render(g, mouseX, mouseY, a);
+		*///?} else {
+		/*// Before 1.20.2 screens draw their own background.
+		renderBackground(g, mouseX, mouseY, a);
+		super.render(g, mouseX, mouseY, a);
 		*///?}
 		if (showTitle()) {
 			Gfx.centered(g, font, title, width / 2, 10, 0xFFFFFFFF);
 		}
 	}
 
+	//? if <1.20.2 {
+	/*// The 1.20.2+ background hook (dims the world), for the screens that draw their own background.
+	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float a) {
+		renderBackground(g);
+	}
+
+	*///?}
 	protected boolean showTitle() {
 		return true;
 	}

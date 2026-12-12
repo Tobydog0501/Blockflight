@@ -3,6 +3,7 @@ package net.blockflight.entity;
 import java.util.UUID;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.physics.KamikazePayload;
+import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -54,8 +55,14 @@ public class KamikazeDroneEntity extends DroneEntity {
 	}
 
 	@Override
+	//? if >=1.20.5 {
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		super.defineSynchedData(builder);
+	//?} else {
+	/*protected void defineSynchedData() {
+		super.defineSynchedData();
+		SynchedEntityData builder = entityData;
+	*///?}
 		builder.define(DATA_PAYLOAD_POWER, KamikazePayload.DEFAULT_POWER);
 	}
 
@@ -67,14 +74,14 @@ public class KamikazeDroneEntity extends DroneEntity {
 	@Override
 	protected ItemStack droneStack() {
 		ItemStack stack = super.droneStack();
-		stack.set(ModComponents.KAMIKAZE_PAYLOAD, getPayloadPower());
+		ItemData.set(stack, ModComponents.KAMIKAZE_PAYLOAD, getPayloadPower());
 		return stack;
 	}
 
 	@Override
 	public void copyFromStack(ItemStack stack) {
 		super.copyFromStack(stack);
-		setPayloadPower(stack.getOrDefault(ModComponents.KAMIKAZE_PAYLOAD, defaultPayloadPower()));
+		setPayloadPower(ItemData.getOrDefault(stack, ModComponents.KAMIKAZE_PAYLOAD, defaultPayloadPower()));
 	}
 
 	/** The strongest payload this kind of drone carries. */

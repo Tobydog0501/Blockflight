@@ -441,8 +441,10 @@ public final class SettingsScreens {
 			}
 			//? if >=26.1 {
 			com.mojang.blaze3d.Blaze3D.openPath(dir);
-			//?} else {
+			//?} elif >=1.21 {
 			/*net.minecraft.util.Util.getPlatform().openPath(dir);
+			*///?} else {
+			/*net.minecraft.util.Util.getPlatform().openFile(dir.toFile());
 			*///?}
 		}));
 		return s;
