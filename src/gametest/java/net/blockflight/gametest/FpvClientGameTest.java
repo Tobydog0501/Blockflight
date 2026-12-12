@@ -981,6 +981,21 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
 		ctx.waitTicks(2);
 		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().payloadArmed()), "payload should arm again");
+		// Jammed: Detonate and the payload switch can't reach the drone, but the impact fuse still works.
+		String jammer = String.format(java.util.Locale.ROOT, "%d %d %d", base.getX() - 3, base.getY(), base.getZ() - 3);
+		String jammerPower = String.format(java.util.Locale.ROOT, "%d %d %d", base.getX() - 3, base.getY() + 1, base.getZ() - 3);
+		world.getServer().runCommand("setblock " + jammer + " blockflight:drone_jammer");
+		world.getServer().runCommand("setblock " + jammerPower + " minecraft:redstone_block");
+		ctx.waitFor(mc -> FpvSession.get().drone().jam() > 0.99, 40);
+		ctx.waitTicks(2);
+		ctx.getInput().pressKey(Bindings.key(Action.DETONATE));
+		ctx.waitTicks(5);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().active() && !FpvSession.get().detonationSent()),
+			"Detonate must do nothing while the drone is jammed");
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(second) != null), "a jammed kamikaze must not go off by button");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
+		ctx.waitTicks(3);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().payloadArmed()), "the payload switch must do nothing while jammed");
 		ctx.runOnClient(mc -> {
 			DroneState st = FpvSession.get().state();
 			st.resetAt(st.pos.x, base.getY() + 1.5, st.pos.z, -90); // facing east, at the wall
@@ -989,7 +1004,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.waitFor(mc -> !FpvSession.get().active(), 60);
 		int stoneAfter = world.getServer().computeOnServer(srv -> countStone(srv, base));
 		System.out.println("[blockflight-test] kamikaze impact: stone " + stoneBefore + " -> " + stoneAfter);
-		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(second) == null), "impact must detonate the drone");
+		world.getServer().runCommand("setblock " + jammerPower + " minecraft:air");
+		world.getServer().runCommand("setblock " + jammer + " minecraft:air");
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(second) == null), "impact must detonate the drone, even jammed");
 		assertTrue(stoneAfter < stoneBefore, "the blast should break part of the wall");
 		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base)) == 0, "no light may be left after the impact");
 		ctx.waitTicks(5);
@@ -2004,8 +2021,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		exitGoggles(ctx);
 	}
 
-	/** A powered Drone Jammer next to the quad cuts the link: failsafe, and GPS Rescue takes over. */
+	/** A powered Drone Jammer next to the quad cuts the link and forces a disarm, even with GPS Rescue as the failsafe. */
 	private void jammer(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		ctx.runOnClient(mc -> ClientConfig.get().failsafe = ClientConfig.FailsafeProcedure.GPS_RESCUE);
 		enterQuickDeploy(ctx);
 		ctx.getInput().pressKey(Bindings.key(Action.ARM));
 		ctx.waitTicks(2);
@@ -2028,21 +2046,21 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 		assertTrue(powered, "redstone powers the jammer");
 		ctx.waitFor(mc -> FpvSession.get().drone().jam() > 0.99, 40);
-		ctx.waitFor(mc -> FpvSession.get().rescuing() || !FpvSession.get().state().armed, 20);
-		boolean rescuing = ctx.computeOnClient(mc -> FpvSession.get().rescuing());
-		assertTrue(rescuing, "a jammed link is a failsafe, and GPS Rescue takes over");
+		ctx.waitFor(mc -> !FpvSession.get().state().armed, 20);
+		boolean disarmed = ctx.computeOnClient(mc -> !FpvSession.get().state().armed && !FpvSession.get().rescuing());
+		assertTrue(disarmed, "a jammer forces a disarm, without GPS Rescue");
 		assertTrue(warning(ctx) == FpvSession.Warning.FAILSAFE, "FAILSAFE shows, got " + warning(ctx));
 		ctx.waitTicks(10);
 		ctx.takeScreenshot("49-jammed");
+		// Arming is refused while jammed (the switch is still on: flip it off and on, at idle throttle).
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().state().armed), "the quad must not arm while jammed");
 		world.getServer().runCommand("setblock " + power + " minecraft:air");
 		ctx.waitFor(mc -> FpvSession.get().drone().jam() < 0.01, 40);
-		ctx.waitTicks(5);
-		if (ctx.computeOnClient(mc -> FpvSession.get().rescuing())) {
-			// Link back: a firm stick move takes control back from the rescue.
-			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0.6f, 0, hover, 0)));
-			ctx.waitTicks(3);
-			assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().rescuing()), "moving a stick takes control back once the link is back");
-		}
 		world.getServer().runCommand("setblock " + jammer + " minecraft:air");
 		if (ctx.computeOnClient(mc -> FpvSession.get().state().armed)) {
 			ctx.getInput().pressKey(Bindings.key(Action.ARM));

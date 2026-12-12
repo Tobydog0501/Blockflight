@@ -69,7 +69,7 @@ public final class ClientConfig {
 	/** Leave FPV automatically when the pilot's body takes damage. */
 	public boolean exitWhenHurt = false;
 
-	/** What the quad does when the link fails (range edge with Failsafe, radio unplugged, jammed). */
+	/** What the quad does when the link fails (range edge with Failsafe, radio unplugged). A jammer always disarms. */
 	public enum FailsafeProcedure {
 		DROP("Drop (disarm)"), GPS_RESCUE("GPS Rescue (fly home)");
 

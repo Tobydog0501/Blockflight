@@ -191,7 +191,7 @@ fly it like any drone entity: the radio links to it, and **H** puts the goggles 
   - it **hits something with its front**: a block, or a mob, player or other drone (never your own body). "Front" is
     the camera's direction: the hit must come from within 60° of where the FPV camera looks, at 2 m/s or more.
     Landing, backing or sliding into something, and glancing scrapes don't set it off;
-  - you press **Detonate** (radio button, or **U**).
+  - you press **Detonate** (radio button, or **U**), unless a jammer has cut the link.
 - Taking the goggles off doesn't make the payload safe. A drone left with its payload armed falls and goes off as
   soon as it touches a block, at any angle or speed (right away if it's already on the ground). Putting the goggles
   back on before that makes it safe, like every new flight. With the payload safe, it just lands.
@@ -308,8 +308,9 @@ and disarms on touchdown. Close to home (under 10 m) it just lands where it is. 
 quad and home and climbs over it, and climbs higher if it gets stuck. It flies in angle mode and holds off the wind.
 
 - **On failsafe:** *K → Video & Failsafe › On failsafe* is *GPS Rescue* by default. The failsafe can be the range
-  limit (with *At range limit: Failsafe*), the radio being unplugged, or a jammer. Set it to *Drop* to disarm
-  instead, as before 0.4.0. When the link comes back, move a stick firmly to take control again.
+  limit (with *At range limit: Failsafe*) or the radio being unplugged. Set it to *Drop* to disarm instead, as
+  before 0.4.0. When the link comes back, move a stick firmly to take control again. A [jammer](#jammers) always
+  disarms the quad, even mid-rescue.
 - **From a switch:** bind **GPS Rescue** in *Switch Bindings*. It rescues while the switch is on (Hold on the radio,
   Toggle on a key; no key by default).
 - Rescue altitude (30 m above home by default), speed (12 m/s) and descent speed (2 m/s) are in
@@ -337,9 +338,11 @@ receive. The screen lists the channels in use nearby, with the pilots' names.
   `jammerRadius` (48 blocks by default), and fully inside half of that.
 - **Handheld Drone Jammer:** hold right-click to jam drones within a cone in front of you (64 blocks,
   20° by default). It wears out as you use it; repair it with redstone dust.
-- Jamming adds static and lowers LQ, whatever the pilot's *Signal loss* setting. Full jamming is a failsafe, so the
-  quad drops or, with GPS Rescue, flies home (and out of the jam). People watching the drone's video see the static
-  too.
+- Jamming adds static and lowers LQ, whatever the pilot's *Signal loss* setting. Full jamming forces a disarm, so
+  the quad drops, even with GPS Rescue on (a rescue in progress stops too). It can't be armed again until the jam
+  lifts. People watching the drone's video see the static too.
+- A jammed [kamikaze drone](#kamikaze-drone) can't be set off with **Detonate**, and its payload switch does nothing
+  until the link is back. An armed payload still goes off if the falling drone hits something with its front.
 - Freecam drones can't be jammed, because they don't exist on the server. Set `allowFreecam: false` if jammers
   matter on your server.
 
@@ -591,7 +594,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.5.2 && git push origin v0.5.2`.
+  2. Tag the commit: `git tag v0.5.3 && git push origin v0.5.3`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 

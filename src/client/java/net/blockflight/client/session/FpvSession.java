@@ -607,8 +607,11 @@ public final class FpvSession {
 		return true;
 	}
 
-	/** Payload switch: arms when switched on (after a cycle if it was already on), safe when off. */
+	/** Payload switch: arms when switched on (after a cycle if it was already on), safe when off. Frozen while jammed. */
 	private void updatePayload() {
+		if (jammed) {
+			return; // the link is cut: the payload stays as it was until the switch can reach it again
+		}
 		boolean on = Bindings.isOn(Action.ARM_PAYLOAD);
 		if (!on) {
 			payloadNeedsCycle = false;
@@ -802,7 +805,8 @@ public final class FpvSession {
 		updateRescue(radioOk);
 		if (isKamikaze()) {
 			updatePayload();
-			if (Bindings.fired(Action.DETONATE) && payloadArmed) {
+			// Jammed: the button's command never reaches the drone; only the impact fuse can set it off.
+			if (Bindings.fired(Action.DETONATE) && payloadArmed && !jammed) {
 				detonate(state.pos.x, state.pos.y, state.pos.z);
 				return;
 			}
@@ -866,6 +870,10 @@ public final class FpvSession {
 			refused = null;
 		}
 		if (state.armed) {
+			if (jammed) {
+				disarm(true); // a jammer forces a disarm, GPS Rescue or not
+				return;
+			}
 			boolean linkDown = !radioOk || failsafe;
 			if (rescuing) {
 				// The pilot can still disarm, if the radio is there to do it with.
