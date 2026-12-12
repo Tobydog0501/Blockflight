@@ -393,7 +393,6 @@ final class FrameGrabber {
 }
 //?} else {
 /*import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import java.io.IOException;
 import java.io.Reader;
@@ -409,11 +408,13 @@ import net.blockflight.video.PixelFormat;
 import net.minecraft.client.Minecraft;
 import org.apache.commons.io.IOUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32;
+import org.lwjgl.opengl.GL33;
 
 // Copies frames from the GPU without stalling (Minecraft 1.21.1, plain OpenGL; the newer versions use the game's GPU
 // API). Each frame is drawn scaled into our own framebuffers, then read into one of a few pixel buffers
@@ -422,8 +423,10 @@ import org.lwjgl.opengl.GL32;
 // worker is done and is closed again on the render thread (pump()).
 //
 // NV12 frames are converted by a shader (dvr_nv12_legacy.fsh) into a Y and a UV plane, already top-down. RGBA frames
-// are a scaled blit and come out bottom row first. The game caches some GL state (bound texture, viewport, enabled
-// tests), so everything changed here is put back through GlStateManager. Render thread only, except where noted.
+// are a scaled blit and come out bottom row first. Every GL state changed here is read from GL first and put back with
+// plain GL calls, never through GlStateManager: its caches (and the mods that hook them, e.g. Iris deferring blend
+// and color mask changes) must keep describing the real state, or the game draws with wrong textures/blending after
+// a recorded frame. Render thread only, except where noted.
 final class FrameGrabber {
 	// One framebuffer (with its texture) we draw the frame into and read out at offset in the pixel buffer.
 	private record Plane(int texture, int framebuffer, int width, int height, int glFormat, long offset) {
@@ -459,6 +462,8 @@ final class FrameGrabber {
 	// Slots whose pixels the worker has finished reading; they get unmapped on the render thread.
 	private final ConcurrentLinkedQueue<Integer> readDone = new ConcurrentLinkedQueue<>();
 	private final ExecutorService worker;
+	// For glGetBooleanv(GL_COLOR_WRITEMASK).
+	private final ByteBuffer colorMask = ByteBuffer.allocateDirect(16);
 	private int inFlight;
 	private int grabbed;
 	// Render-thread time spent in grab and pump, for the log line at the end.
@@ -621,7 +626,7 @@ final class FrameGrabber {
 		boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
 		int prevPack = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
 		int packAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
-		GlStateManager._disableScissorTest();
+		GL11.glDisable(GL11.GL_SCISSOR_TEST);
 
 		if (format == PixelFormat.NV12) {
 			drawPlanes(source);
@@ -635,7 +640,7 @@ final class FrameGrabber {
 
 		// Read every plane into the slot's pixel buffer: returns at once, the GPU copies when it gets there.
 		GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, buffers[slot]);
-		GlStateManager._pixelStore(GL11.GL_PACK_ALIGNMENT, 1);
+		GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
 		for (Plane p : planes) {
 			GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, p.framebuffer);
 			GL11.glReadPixels(0, 0, p.width, p.height, p.glFormat, GL11.GL_UNSIGNED_BYTE, p.offset);
@@ -643,12 +648,12 @@ final class FrameGrabber {
 		long fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 
 		// Put it all back.
-		GlStateManager._pixelStore(GL11.GL_PACK_ALIGNMENT, packAlignment);
+		GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, packAlignment);
 		GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, prevPack);
 		GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
 		GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
-		GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-		if (scissor) GlStateManager._enableScissorTest();
+		GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+		if (scissor) GL11.glEnable(GL11.GL_SCISSOR_TEST);
 
 		busy[slot] = true;
 		inFlight++;
@@ -662,21 +667,22 @@ final class FrameGrabber {
 		boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
 		boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
 		boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-		byte[] colorMask = new byte[4];
-		ByteBuffer mask = ByteBuffer.allocateDirect(16);
-		GL11.glGetBooleanv(GL11.GL_COLOR_WRITEMASK, mask);
-		for (int i = 0; i < 4; i++) colorMask[i] = mask.get(i);
+		boolean stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
+		GL11.glGetBooleanv(GL11.GL_COLOR_WRITEMASK, colorMask);
 		int prevProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
 		int prevVertexArray = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
-		int prevActive = GlStateManager._getActiveTexture();
+		int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
 
-		GlStateManager._disableBlend();
-		GlStateManager._disableDepthTest();
-		GlStateManager._disableCull();
-		GlStateManager._colorMask(true, true, true, true);
-		GlStateManager._activeTexture(GL20.GL_TEXTURE0);
+		GL11.glDisable(GL11.GL_BLEND);
+		GL11.glDisable(GL11.GL_DEPTH_TEST);
+		GL11.glDisable(GL11.GL_CULL_FACE);
+		GL11.glDisable(GL11.GL_STENCIL_TEST);
+		GL11.glColorMask(true, true, true, true);
+		GL13.glActiveTexture(GL13.GL_TEXTURE0);
 		int prevTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-		GlStateManager._bindTexture(source.getColorTextureId());
+		int prevSampler = GL11.glGetInteger(GL33.GL_SAMPLER_BINDING);
+		if (prevSampler != 0) GL33.glBindSampler(0, 0);
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, source.getColorTextureId());
 		// Scaled down with linear filtering, like the newer versions' sampler.
 		int minFilter = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER);
 		int magFilter = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER);
@@ -696,12 +702,14 @@ final class FrameGrabber {
 		GL20.glUseProgram(prevProgram);
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, minFilter);
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, magFilter);
-		GlStateManager._bindTexture(prevTexture);
-		GlStateManager._activeTexture(prevActive);
-		GlStateManager._colorMask(colorMask[0] != 0, colorMask[1] != 0, colorMask[2] != 0, colorMask[3] != 0);
-		if (cull) GlStateManager._enableCull();
-		if (depth) GlStateManager._enableDepthTest();
-		if (blend) GlStateManager._enableBlend();
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTexture);
+		if (prevSampler != 0) GL33.glBindSampler(0, prevSampler);
+		GL13.glActiveTexture(prevActive);
+		GL11.glColorMask(colorMask.get(0) != 0, colorMask.get(1) != 0, colorMask.get(2) != 0, colorMask.get(3) != 0);
+		if (stencil) GL11.glEnable(GL11.GL_STENCIL_TEST);
+		if (cull) GL11.glEnable(GL11.GL_CULL_FACE);
+		if (depth) GL11.glEnable(GL11.GL_DEPTH_TEST);
+		if (blend) GL11.glEnable(GL11.GL_BLEND);
 	}
 
 	// Unmaps the buffers the worker is done with, and hands landed copies to the worker (in grab order). Call every
