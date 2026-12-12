@@ -167,24 +167,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 			}
 			y += 24;
 		}
-		addRenderableWidget(new AbstractSliderButton(x, y + 4, 150, 20, Component.empty(), deadband() / 0.2) {
-			{
-				updateMessage();
-			}
-
-			@Override
-			protected void updateMessage() {
-				setMessage(Component.literal(String.format("Stick deadband: %.0f%%", value * 20)));
-			}
-
-			@Override
-			protected void applyValue() {
-				for (Channel ch : new Channel[] {Channel.ROLL, Channel.PITCH, Channel.YAW}) {
-					int axis = work.axisFor(ch);
-					if (axis >= 0) work.calibration(axis).deadband = value * 0.2;
-				}
-			}
-		});
+		addRenderableWidget(new DeadbandSlider(x, y + 4));
 		addRenderableWidget(Gfx.<StickMode>cycleButton(m -> Component.literal("Mode " + m.number), work.mode())
 			.withValues(java.util.List.of(StickMode.values()))
 			.create(x + 160, y + 4, 150, 20, Component.literal("Stick mode"), (btn, m) -> work.stickMode = m.number));
@@ -456,6 +439,28 @@ public class CalibrationScreen extends FpvBaseScreen {
 		}
 		if (axes.length == 0) {
 			Gfx.centered(g, font, "No axes - is the radio connected?", cx, y, 0xFFFF7070);
+		}
+	}
+
+	// A named class, not an anonymous one: the JDK 17 javac on CI rejects this slider as an anonymous class in the
+	// 1.20.1 build ("variable o is already defined").
+	private final class DeadbandSlider extends AbstractSliderButton {
+		DeadbandSlider(int x, int y) {
+			super(x, y, 150, 20, Component.empty(), deadband() / 0.2);
+			updateMessage();
+		}
+
+		@Override
+		protected void updateMessage() {
+			setMessage(Component.literal(String.format("Stick deadband: %.0f%%", value * 20)));
+		}
+
+		@Override
+		protected void applyValue() {
+			for (Channel ch : new Channel[] {Channel.ROLL, Channel.PITCH, Channel.YAW}) {
+				int axis = work.axisFor(ch);
+				if (axis >= 0) work.calibration(axis).deadband = value * 0.2;
+			}
 		}
 	}
 }
