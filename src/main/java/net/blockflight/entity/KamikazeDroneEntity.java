@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -143,7 +144,10 @@ public class KamikazeDroneEntity extends DroneEntity {
 		return true;
 	}
 
-	/** Armed: the hit sets the payload off, credited to whoever hit it (else the pilot). Safe: breaks like any drone. */
+	/**
+	 * Armed: the hit sets the payload off, credited to whoever hit it if that's a player, else the pilot (so a mob
+	 * shooting the drone down doesn't steal the pilot's kills). Safe: breaks like any drone.
+	 */
 	@Override
 	protected String destroy(ServerLevel level, DamageSource source, boolean shot) {
 		if (!payloadArmed) {
@@ -153,13 +157,17 @@ public class KamikazeDroneEntity extends DroneEntity {
 		return shot ? "message.blockflight.shot_down_detonated" : "message.blockflight.drone_destroyed_detonated";
 	}
 
-	/** Who a blast counts for: whoever set it off, else the pilot, else whoever armed it (if they're online). */
+	/**
+	 * Who a blast counts for: a player who set it off, else the pilot, else whoever armed it (if they're online), else
+	 * whatever set it off (e.g. the mob that shot it down).
+	 */
 	private @Nullable Entity culprit(ServerLevel level, @Nullable Entity hitBy) {
-		if (hitBy != null) {
+		if (hitBy instanceof Player) {
 			return hitBy;
 		}
-		UUID player = getPilot() != null ? getPilot() : armedBy;
-		return player != null ? level.getServer().getPlayerList().getPlayer(player) : null;
+		UUID id = getPilot() != null ? getPilot() : armedBy;
+		Player player = id != null ? level.getServer().getPlayerList().getPlayer(id) : null;
+		return player != null ? player : hitBy;
 	}
 
 	/**
