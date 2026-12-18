@@ -57,6 +57,10 @@ RX LOSS...). Your body stays where you stand, and range is limited by render dis
 The frame fixes the hardware, the same for everyone. Your profile still sets rates, throttle, camera and angle mode.
 The physics, collision and battery settings in the **K** menu only apply to Freecam.
 
+Server owners can change each frame's hardware in **K → Server Rules → Frames**: weight, thrust, responsiveness,
+drag, hitbox, crash speed, invincible/waterproof, the LiPo (or no drain at all), prop damage and the payload limit.
+The table shows the defaults.
+
 | | 3" | 5" | 7" | 10" |
 |---|---|---|---|---|
 | Reference build | 1404 3800KV, 4S | 2207 1750KV, 6S | 2807 1300KV, 6S | 3115 900KV, 6S |
@@ -147,7 +151,8 @@ arrow keys pitch and roll.
   operators. Among them: `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
   `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
-  `handheldJammerRange`, `mobsShootDrones`, `mobAccuracyPercent`.
+  `handheldJammerRange`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
+  `5in`, `7in`, `10in`; a value left out keeps its default).
 
 **Upgrading to 0.6.0:** old Kamikaze Drones still work: placed ones, and old items when you place them, are a 5" with
 a pack and an HE warhead of the same strength. Old FPV Drones and LiPos are the new 5" ones.

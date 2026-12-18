@@ -81,10 +81,10 @@ public final class SettingsScreens {
 	private static List<Setting> physicsSettings() {
 		DroneProfile p = ProfileStore.active();
 		List<Setting> s = new ArrayList<>();
-		// Drone entities fly their frame's hardware (3", 5", 7", 10"): these only change Freecam.
+		// Drone entities fly their frame's hardware (3", 5", 7", 10", set in Server Rules): these only change Freecam.
 		s.add(new Setting.Header("Drone (Freecam only)"));
 		s.add(new Setting.Number("Weight", () -> p.massGrams, v -> p.massGrams = v, 20, 3000, 1, "%.0f g",
-			"All-up weight including battery. Drone entities weigh what their frame does."));
+			"All-up weight including battery. Drone entities fly their frame's hardware, which the server sets (Server Rules)."));
 		s.add(new Setting.Number("Thrust per motor", () -> p.motorThrustGrams, v -> p.motorThrustGrams = v, 10, 5000, 5, "%.0f g"));
 		s.add(new Setting.Number("Motor response", () -> p.motorResponseMs, v -> p.motorResponseMs = v, 5, 200, 1, "%.0f ms"));
 		s.add(new Setting.Number("Rotation response", () -> p.angularResponseMs, v -> p.angularResponseMs = v, 5, 150, 1, "%.0f ms",
@@ -197,7 +197,8 @@ public final class SettingsScreens {
 		List<Setting> s = new ArrayList<>();
 		s.add(new Setting.Header("Battery (Freecam only)"));
 		s.add(new Setting.Toggle("Battery", () -> p.batteryEnabled, v -> p.batteryEnabled = v,
-			"Off: the pack never drains or sags (the motors always have full power). Drone entities fly the LiPo in them."));
+			"Off: the pack never drains or sags (the motors always have full power). Drone entities fly the LiPo in them, "
+				+ "as the server sets it for their frame (Server Rules)."));
 		s.add(new Setting.Number("Cells", () -> p.batteryCells, v -> p.batteryCells = (int) Math.round(v), 1, 8, 1, "%.0fS",
 			"Cells in series. 1S whoops, 4S cinewhoops, 6S for 5 inch and up."));
 		s.add(new Setting.Number("Capacity", () -> p.batteryCapacityMah, v -> p.batteryCapacityMah = v, 100, 6000, 50, "%.0f mAh"));

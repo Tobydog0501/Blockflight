@@ -39,9 +39,9 @@ class WarheadTest {
 	@Test
 	void framesHaveTheirHardwareAndLimits() {
 		assertFalse(Frame.THREE.carriesPayload());
-		assertEquals(900, Frame.FIVE.maxPayloadGrams, 1e-9);
-		assertEquals(1500, Frame.SEVEN.maxPayloadGrams, 1e-9);
-		assertEquals(2400, Frame.TEN.maxPayloadGrams, 1e-9);
+		assertEquals(900, Frame.FIVE.maxPayloadGrams(), 1e-9);
+		assertEquals(1500, Frame.SEVEN.maxPayloadGrams(), 1e-9);
+		assertEquals(2400, Frame.TEN.maxPayloadGrams(), 1e-9);
 		assertEquals("4S 650 mAh", Frame.THREE.packName());
 		assertEquals("6S 1300 mAh", Frame.FIVE.packName());
 		assertEquals("6S 3000 mAh", Frame.SEVEN.packName());
@@ -60,7 +60,7 @@ class WarheadTest {
 		for (Frame f : Frame.values()) {
 			assertEquals(empty[f.ordinal()], Math.round(DronePhysics.hoverMotorFraction(f.hardware()) * 100), f.label + " empty");
 			if (f.carriesPayload()) {
-				DroneProfile full = f.hardware().withPayload(f.maxPayloadGrams);
+				DroneProfile full = f.hardware().withPayload(f.maxPayloadGrams());
 				assertEquals(loaded[f.ordinal()], Math.round(DronePhysics.hoverMotorFraction(full) * 100), f.label + " loaded");
 			}
 		}
@@ -85,6 +85,18 @@ class WarheadTest {
 		assertEquals(42, flown.cameraAngle, 1e-9);
 		assertEquals(0.3, flown.throttleExpo, 1e-9);
 		assertEquals(5, mine.massGrams, 1e-9, "the pilot's profile is left alone");
+
+		// The server can make a frame invincible, waterproof, or turn the battery and prop damage off.
+		DroneProfile hw = Frame.TEN.hardware().copy();
+		hw.invincible = true;
+		hw.waterproof = true;
+		hw.batteryEnabled = false;
+		hw.propDamage = false;
+		DroneProfile easy = new DroneProfile().withHardware(hw);
+		assertTrue(easy.invincible);
+		assertTrue(easy.waterproof);
+		assertFalse(easy.batteryEnabled);
+		assertFalse(easy.propDamage);
 	}
 
 	@Test

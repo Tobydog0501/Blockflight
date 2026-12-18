@@ -85,7 +85,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.6.0 && git push origin v0.6.0`.
+  2. Tag the commit: `git tag v0.6.1 && git push origin v0.6.1`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -105,6 +105,8 @@ The game test covers:
 - the warhead types against no-AI zombies: HE open vs behind a wall, thermobaric in a room (also behind a pillar)
   vs in the open, AP through 3 stone but not obsidian;
 - the dropper: down camera and impact marker, Drop only while armed, lighter at once, the bomb going off on landing;
+- 0.6.1 server frames: a changed 5" frame from the Server Rules packet reaches the server and the drone's flight
+  profile (with the pilot's own camera), and the frame's screen opens from Server Rules;
 - old Kamikaze Drone entities and items loading as a 5" with an HE warhead;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
@@ -128,7 +130,10 @@ Notes for porting:
 
 ## Layout
 
-- `src/main/java/net/blockflight/physics`: flight model and frame sizes (pure Java + JOML, unit tested).
+- `src/main/java/net/blockflight/physics`: flight model and frame sizes (pure Java + JOML, unit tested). A frame's
+  hardware lives in `FrameSpecs`: the server fills it from `ServerConfig.frames` (on load, on server start, and when the
+  rules change) and sends it to clients (`FrameSpecsS2C`, on join and on every change); clients go back to the defaults
+  when they leave. In singleplayer both sides share it.
 - `src/main/java/net/blockflight/payload`: warheads, loadout rules, thermobaric/AP/drop maths (pure Java, unit tested);
   `server/WarheadEffects` applies them in the world.
 - `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).

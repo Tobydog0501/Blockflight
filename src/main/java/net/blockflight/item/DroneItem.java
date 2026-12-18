@@ -120,7 +120,7 @@ public class DroneItem extends Item {
 				builder.accept(Component.literal("  ").append(WarheadItem.describe(w)).withStyle(ChatFormatting.DARK_RED));
 			}
 		} else if (frame.carriesPayload()) {
-			builder.accept(Component.translatable("tooltip.blockflight.drone.payload_capacity", Math.round(frame.maxPayloadGrams))
+			builder.accept(Component.translatable("tooltip.blockflight.drone.payload_capacity", Math.round(frame.maxPayloadGrams()))
 				.withStyle(ChatFormatting.DARK_GRAY));
 		} else {
 			builder.accept(Component.translatable("tooltip.blockflight.drone.no_payload").withStyle(ChatFormatting.DARK_GRAY));

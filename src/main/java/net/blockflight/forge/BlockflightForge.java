@@ -14,6 +14,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -49,6 +50,7 @@ public class BlockflightForge {
 		game.addListener((TickEvent.ServerTickEvent event) -> {
 			if (event.phase == TickEvent.Phase.END) PilotSessions.onServerTick(event.getServer());
 		});
+		game.addListener((ServerStartingEvent event) -> PilotSessions.onServerStarting(event.getServer()));
 		game.addListener((ServerStoppingEvent event) -> PilotSessions.onServerStopping(event.getServer()));
 		game.addListener((ServerStoppedEvent event) -> PilotSessions.onServerStopped(event.getServer()));
 

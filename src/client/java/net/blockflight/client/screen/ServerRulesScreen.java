@@ -1,14 +1,19 @@
 package net.blockflight.client.screen;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.blockflight.ai.Accuracy;
 import net.blockflight.client.net.ClientNet;
 import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.render.Gfx;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.network.ModPayloads;
+import net.blockflight.physics.Frame;
+import net.blockflight.physics.FrameSpec;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
@@ -32,6 +37,8 @@ public class ServerRulesScreen extends SettingsScreen {
 	private boolean canEdit;
 	/** No answer from the server (not in a world, or the server doesn't have the mod). */
 	private boolean waiting;
+	/** A frame's screen is opening on top: don't send the rules yet (they are sent when this screen closes). */
+	private boolean openingChild;
 
 	public ServerRulesScreen(@Nullable Screen parent) {
 		super(Component.literal("Server Rules"), parent, null, () -> {
@@ -55,11 +62,25 @@ public class ServerRulesScreen extends SettingsScreen {
 		return canEdit;
 	}
 
+	/** Opens a frame's hardware on top (once the rules have arrived from a server with frames). */
+	public void openFrame(Frame frame) {
+		ServerConfig r = rules;
+		if (r != null && r.frames != null) {
+			openingChild = true;
+			Gfx.setScreen(new FrameRulesScreen(this, r.frames, frame, canEdit));
+		}
+	}
+
 	/** The server sent its rules (we asked when the screen opened, or after a change). */
 	public static void onRules(ModPayloads.RulesS2C p) {
 		if (Gfx.screen() instanceof ServerRulesScreen screen) {
 			try {
-				screen.rules = GSON.fromJson(p.json(), ServerConfig.class);
+				JsonElement tree = JsonParser.parseString(p.json());
+				ServerConfig rules = GSON.fromJson(tree, ServerConfig.class);
+				if (rules != null && !(tree.isJsonObject() && tree.getAsJsonObject().has("frames"))) {
+					rules.frames = null; // a server older than 0.6.1 (not the defaults Gson left in)
+				}
+				screen.rules = rules;
 			} catch (RuntimeException e) {
 				screen.rules = null;
 			}
@@ -108,6 +129,17 @@ public class ServerRulesScreen extends SettingsScreen {
 			"Caps every warhead (2 per TNT; creative up to 500). 0 = no blasts. TNT is 4. Big blasts can lag the server.");
 		toggle(s, "Warheads change blocks", () -> r.kamikazeBreaksBlocks, v -> r.kamikazeBreaksBlocks = v,
 			"HE blasts break blocks, AP jets punch holes, thermobaric fireballs light fires.");
+		s.add(new Setting.Header("Frames (drone entities)"));
+		Map<String, FrameSpec> frames = r.frames;
+		if (frames == null) {
+			s.add(new Setting.Info("Server older than 0.6.1", "fixed"));
+		} else {
+			for (Frame f : Frame.values()) {
+				FrameSpec spec = frames.get(f.id);
+				boolean changed = spec != null && !GSON.toJson(spec).equals(GSON.toJson(FrameSpec.defaults(f)));
+				s.add(new Setting.Button(f.label + " frame" + (changed ? " (changed)" : "") + "...", () -> openFrame(f)));
+			}
+		}
 		s.add(new Setting.Header("Jammers"));
 		number(s, "Jammer block radius", () -> r.jammerRadius, v -> r.jammerRadius = (int) Math.round(v), 0, ServerConfig.MAX_JAMMER_RANGE, 1,
 			r.jammerRadius == 0 ? "off" : r.jammerRadius + " blocks", "%.0f blocks", "0 = jammer blocks off. Full jamming inside half of it.");
@@ -125,12 +157,24 @@ public class ServerRulesScreen extends SettingsScreen {
 
 	private void toggle(List<Setting> s, String label, java.util.function.BooleanSupplier get, java.util.function.Consumer<Boolean> set,
 		String tooltip) {
-		s.add(canEdit ? new Setting.Toggle(label, get, set, tooltip) : new Setting.Info(label, get.getAsBoolean() ? "On" : "Off"));
+		toggle(s, canEdit, label, get, set, tooltip);
 	}
 
 	private void number(List<Setting> s, String label, java.util.function.DoubleSupplier get, java.util.function.DoubleConsumer set,
 		double min, double max, double step, String shown, String format, String tooltip) {
-		s.add(canEdit ? new Setting.Number(label, get, set, min, max, step, format, tooltip) : new Setting.Info(label, shown));
+		number(s, canEdit, label, get, set, min, max, step, shown, format, tooltip);
+	}
+
+	/** A switch, or for players who can't edit, a line showing On/Off. */
+	static void toggle(List<Setting> s, boolean edit, String label, java.util.function.BooleanSupplier get,
+		java.util.function.Consumer<Boolean> set, String tooltip) {
+		s.add(edit ? new Setting.Toggle(label, get, set, tooltip) : new Setting.Info(label, get.getAsBoolean() ? "On" : "Off"));
+	}
+
+	/** A slider, or for players who can't edit, a line showing {@code shown}. */
+	static void number(List<Setting> s, boolean edit, String label, java.util.function.DoubleSupplier get,
+		java.util.function.DoubleConsumer set, double min, double max, double step, String shown, String format, String tooltip) {
+		s.add(edit ? new Setting.Number(label, get, set, min, max, step, format, tooltip) : new Setting.Info(label, shown));
 	}
 
 	private <T> void choice(List<Setting> s, ServerConfig r, String label, List<T> values, java.util.function.Supplier<T> get,
@@ -139,7 +183,16 @@ public class ServerRulesScreen extends SettingsScreen {
 	}
 
 	@Override
+	protected void init() {
+		openingChild = false;
+		super.init();
+	}
+
+	@Override
 	public void removed() {
+		if (openingChild) {
+			return;
+		}
 		ServerConfig r = rules;
 		if (r != null && canEdit) {
 			String json = r.toJson();

@@ -10,6 +10,7 @@ import net.blockflight.entity.DroneEntity;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.payload.WarheadType;
 import net.blockflight.physics.Frame;
+import net.blockflight.physics.FrameSpecs;
 import net.blockflight.item.RadioItem;
 import net.blockflight.network.Net;
 import net.blockflight.network.ModPayloads.ArmPayloadC2S;
@@ -21,6 +22,7 @@ import net.blockflight.network.ModPayloads.DroneStateC2S;
 import net.blockflight.network.ModPayloads.DroneWearC2S;
 import net.blockflight.network.ModPayloads.DroneWearS2C;
 import net.blockflight.network.ModPayloads.RulesRequestC2S;
+import net.blockflight.network.ModPayloads.FrameSpecsS2C;
 import net.blockflight.network.ModPayloads.RulesS2C;
 import net.blockflight.network.ModPayloads.ServerRules2S2C;
 import net.blockflight.network.ModPayloads.SetRulesC2S;
@@ -103,6 +105,14 @@ public final class PilotSessions {
 		tick(server);
 	}
 
+	/**
+	 * Flies this server's frame hardware. Already set when the config loaded, but in singleplayer the client shares
+	 * FrameSpecs and puts the defaults back when it leaves a world, so a second world needs it set again.
+	 */
+	public static void onServerStarting(MinecraftServer server) {
+		FrameSpecs.set(ServerConfig.get().frames);
+	}
+
 	/** Lets go of every drone before the world is saved, so no drone light is left behind in it. */
 	public static void onServerStopping(MinecraftServer server) {
 		SESSIONS.values().forEach(s -> releaseDrone(server, s));
@@ -126,6 +136,9 @@ public final class PilotSessions {
 		if (Net.canSend(player, ServerRules2S2C.TYPE)) {
 			Net.send(player, new ServerRules2S2C(cfg.allowSpectating, cfg.allowGpsRescue, cfg.persistentWear,
 				cfg.requireGoggles, maxRange(level(player).getServer())));
+		}
+		if (Net.canSend(player, FrameSpecsS2C.TYPE)) {
+			Net.send(player, new FrameSpecsS2C(FrameSpecs.toJson(cfg.frames)));
 		}
 	}
 

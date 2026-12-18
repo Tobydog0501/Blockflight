@@ -2,12 +2,18 @@ package net.blockflight.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import net.blockflight.platform.Platform;
 import net.blockflight.Blockflight;
 import net.blockflight.ai.Accuracy;
+import net.blockflight.physics.FrameSpec;
+import net.blockflight.physics.FrameSpecs;
 import org.jspecify.annotations.Nullable;
 
 /** Server rules, in config/blockflight-server.json. */
@@ -96,6 +102,13 @@ public final class ServerConfig {
 	 * 200 = no spread. See {@link net.blockflight.ai.Accuracy}.
 	 */
 	public int mobAccuracyPercent = 100;
+	/**
+	 * The hardware of each frame size, keyed by frame id ("3in", "5in", "7in", "10in"): weight, motors, drag, hitbox,
+	 * crash behaviour, the LiPo, props and the payload limit. Every drone entity of that size flies it, with the pilot's
+	 * own rates, throttle and camera. A frame or value left out keeps its default (see Frame / Presets). Null only in
+	 * rules from a server older than 0.6.1 (the Server Rules screen hides the frames then).
+	 */
+	public @Nullable Map<String, FrameSpec> frames = FrameSpecs.defaults();
 
 	public static ServerConfig get() {
 		return instance;
@@ -114,6 +127,7 @@ public final class ServerConfig {
 					instance = loaded;
 				}
 			}
+			FrameSpecs.set(instance.frames);
 			instance.configVersion = CURRENT_VERSION;
 			Files.createDirectories(path.getParent());
 			Files.writeString(path, GSON.toJson(instance));
@@ -134,7 +148,8 @@ public final class ServerConfig {
 	public static boolean replaceAndSave(String json) {
 		ServerConfig cfg;
 		try {
-			cfg = parse(json);
+			// A client older than 0.6.1 sends no frames: keep the ones we have.
+			cfg = parse(json, instance.frames);
 		} catch (RuntimeException e) {
 			return false;
 		}
@@ -143,6 +158,7 @@ public final class ServerConfig {
 		}
 		cfg.configVersion = CURRENT_VERSION;
 		instance = cfg;
+		FrameSpecs.set(cfg.frames);
 		try {
 			Files.createDirectories(path().getParent());
 			Files.writeString(path(), GSON.toJson(instance));
@@ -176,10 +192,29 @@ public final class ServerConfig {
 
 	/** Reads a config file's contents, updated and sanitized; null for an empty file. */
 	static @Nullable ServerConfig parse(String json) {
-		ServerConfig cfg = GSON.fromJson(json, ServerConfig.class);
+		return parse(json, null);
+	}
+
+	/** {@link #parse(String)}, with {@code framesIfMissing} (or else the defaults) when the JSON has no "frames". */
+	static @Nullable ServerConfig parse(String json, @Nullable Map<String, FrameSpec> framesIfMissing) {
+		JsonElement tree = JsonParser.parseString(json);
+		if (tree == null || tree.isJsonNull()) {
+			return null;
+		}
+		// The frames are read on their own: each starts from its own frame's defaults, not FrameSpec's field values.
+		JsonElement frames = null;
+		if (tree.isJsonObject()) {
+			JsonObject obj = tree.getAsJsonObject();
+			frames = obj.remove("frames");
+		}
+		ServerConfig cfg = GSON.fromJson(tree, ServerConfig.class);
 		if (cfg == null) {
 			return null;
 		}
+		if (frames == null && framesIfMissing != null) {
+			frames = COMPACT.toJsonTree(framesIfMissing);
+		}
+		cfg.frames = FrameSpecs.read(frames);
 		if (cfg.quickDeploy == null) cfg.quickDeploy = QuickDeploy.CREATIVE_ONLY;
 		migrate(cfg);
 		cfg.kamikazeMaxExplosionPower = Float.isFinite(cfg.kamikazeMaxExplosionPower)

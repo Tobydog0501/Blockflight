@@ -374,6 +374,21 @@ public final class ModPayloads {
 		}
 	}
 
+	/**
+	 * Every frame's hardware (0.6.1), JSON of FrameSpecs, sent next to the other rules on join and whenever they change.
+	 * Drone entities fly it; a client that never gets it flies the defaults.
+	 */
+	public record FrameSpecsS2C(String json) implements CustomPacketPayload {
+		public static final Type<FrameSpecsS2C> TYPE = new Type<>(Blockflight.id("frame_specs"));
+		public static final StreamCodec<FriendlyByteBuf, FrameSpecsS2C> CODEC =
+			StreamCodec.of((buf, p) -> buf.writeUtf(p.json, MAX_RULES_JSON), buf -> new FrameSpecsS2C(buf.readUtf(MAX_RULES_JSON)));
+
+		@Override
+		public Type<FrameSpecsS2C> type() {
+			return TYPE;
+		}
+	}
+
 	public static final int MAX_RULES_JSON = 8192;
 
 	private static void writeProps(FriendlyByteBuf buf, float[] props) {
@@ -414,5 +429,6 @@ public final class ModPayloads {
 		Net.toClient(ServerRules2S2C.TYPE, ServerRules2S2C.CODEC);
 		Net.toClient(RulesS2C.TYPE, RulesS2C.CODEC);
 		Net.toClient(VideoLostS2C.TYPE, VideoLostS2C.CODEC);
+		Net.toClient(FrameSpecsS2C.TYPE, FrameSpecsS2C.CODEC);
 	}
 }

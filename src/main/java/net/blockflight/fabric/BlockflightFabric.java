@@ -18,6 +18,7 @@ public class BlockflightFabric implements ModInitializer {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> PilotSessions.onJoin(handler.player));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> PilotSessions.onDisconnect(handler.player));
 		ServerTickEvents.END_SERVER_TICK.register(PilotSessions::onServerTick);
+		ServerLifecycleEvents.SERVER_STARTING.register(PilotSessions::onServerStarting);
 		ServerLifecycleEvents.SERVER_STOPPING.register(PilotSessions::onServerStopping);
 		ServerLifecycleEvents.SERVER_STOPPED.register(PilotSessions::onServerStopped);
 	}

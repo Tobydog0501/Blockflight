@@ -15,6 +15,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -46,6 +47,7 @@ public class BlockflightNeoForge {
 			if (event.getEntity() instanceof ServerPlayer player) PilotSessions.onDisconnect(player);
 		});
 		game.addListener(ServerTickEvent.Post.class, event -> PilotSessions.onServerTick(event.getServer()));
+		game.addListener(ServerStartingEvent.class, event -> PilotSessions.onServerStarting(event.getServer()));
 		game.addListener(ServerStoppingEvent.class, event -> PilotSessions.onServerStopping(event.getServer()));
 		game.addListener(ServerStoppedEvent.class, event -> PilotSessions.onServerStopped(event.getServer()));
 	}

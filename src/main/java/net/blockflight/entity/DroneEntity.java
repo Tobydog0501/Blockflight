@@ -174,6 +174,8 @@ public class DroneEntity extends Entity {
 	private final DroneState sim = new DroneState();
 	private final DronePhysics physics = new DronePhysics();
 	private @Nullable DroneProfile fallProfile;
+	/** The frame hardware {@link #fallProfile} was made from (a new object when the server changes the frames). */
+	private @Nullable DroneProfile fallHardware;
 	private boolean simInitialized;
 	private boolean resting;
 
@@ -363,8 +365,13 @@ public class DroneEntity extends Entity {
 			simInitialized = false;
 			return;
 		}
-		if (fallProfile == null) {
-			fallProfile = frame().hardware().withPayload(payloadGrams());
+		DroneProfile hardware = frame().hardware();
+		if (fallProfile == null || hardware != fallHardware) {
+			if (fallHardware != null && hardware != fallHardware) {
+				simInitialized = false; // the server changed the frames: start again, out of the ground with a new hitbox
+			}
+			fallHardware = hardware;
+			fallProfile = hardware.withPayload(payloadGrams());
 		}
 		if (simInitialized && resting) {
 			if (supported(level, fallProfile)) {
@@ -1016,7 +1023,7 @@ public class DroneEntity extends Entity {
 	}
 
 	private void refuse(Player player, Loadout.Problem problem, Frame f) {
-		Blockflight.overlay(player, Component.translatable(problem.key, f.label, Math.round(f.maxPayloadGrams), Loadout.MAX_BOMBS));
+		Blockflight.overlay(player, Component.translatable(problem.key, f.label, Math.round(f.maxPayloadGrams()), Loadout.MAX_BOMBS));
 	}
 
 	/**

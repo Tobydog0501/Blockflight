@@ -16,6 +16,7 @@ import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.network.ModPayloads;
+import net.blockflight.physics.FrameSpecs;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -57,6 +58,10 @@ public final class BlockflightClient {
 		ClientNet.receive(ModPayloads.RulesS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) ServerRulesScreen.onRules(p);
 		});
+		// Replays fly Freecam only, which has no frame.
+		ClientNet.receive(ModPayloads.FrameSpecsS2C.TYPE, p -> {
+			if (!ReplayModCompat.inReplay()) onFrameSpecs(p.json());
+		});
 
 		Recorder.init();
 	}
@@ -68,10 +73,22 @@ public final class BlockflightClient {
 		}
 	}
 
+	/** The server's frame hardware. */
+	private static void onFrameSpecs(String json) {
+		try {
+			FrameSpecs.set(FrameSpecs.parse(json));
+		} catch (RuntimeException e) {
+			net.blockflight.Blockflight.LOGGER.warn("Unreadable frame hardware from the server, flying the defaults", e);
+			FrameSpecs.reset();
+		}
+	}
+
 	/** Left a world or server. */
 	public static void onDisconnect() {
 		VideoReceiver.get().stop();
 		FpvSession.get().onDisconnect();
+		// The next server may not send any (no mod, or older than 0.6.1).
+		FrameSpecs.reset();
 	}
 
 	/** The game is closing. */

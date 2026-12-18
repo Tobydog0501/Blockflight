@@ -153,10 +153,10 @@ public final class DroneProfile {
 	}
 
 	/**
-	 * A copy that flies on another drone's hardware: weight, motors, drag, size, crash behaviour, pack and props come
-	 * from {@code hw} (a {@link Frame}'s), while the pilot's own settings stay: rates, throttle, camera, angle mode and
-	 * the low-battery warning. The battery and prop damage are always simulated (they are real parts), and the drone
-	 * is never invincible or waterproof. This profile is left unchanged.
+	 * A copy that flies on another drone's hardware: weight, motors, drag, size, crash behaviour (invincible,
+	 * waterproof), pack, props and whether the battery and prop damage are simulated come from {@code hw} (a
+	 * {@link Frame}'s, as the server set it), while the pilot's own settings stay: rates, throttle, camera, angle mode
+	 * and the low-battery warning. This profile is left unchanged.
 	 */
 	public DroneProfile withHardware(DroneProfile hw) {
 		DroneProfile p = copy();
@@ -172,16 +172,16 @@ public final class DroneProfile {
 		p.hitboxSize = hw.hitboxSize;
 		p.bounciness = hw.bounciness;
 		p.crashThreshold = hw.crashThreshold;
-		p.invincible = false;
-		p.waterproof = false;
+		p.invincible = hw.invincible;
+		p.waterproof = hw.waterproof;
 		p.gravity = hw.gravity;
 		p.propWash = hw.propWash;
-		p.batteryEnabled = true;
+		p.batteryEnabled = hw.batteryEnabled;
 		p.batteryCells = hw.batteryCells;
 		p.batteryCapacityMah = hw.batteryCapacityMah;
 		p.batteryMaxCurrentA = hw.batteryMaxCurrentA;
 		p.batteryResistanceMilliohm = hw.batteryResistanceMilliohm;
-		p.propDamage = true;
+		p.propDamage = hw.propDamage;
 		p.propToughness = hw.propToughness;
 		return p;
 	}

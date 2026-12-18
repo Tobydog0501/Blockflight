@@ -36,7 +36,7 @@ public final class Loadout {
 	public static @Nullable Problem canMount(Frame frame, boolean hasDropper, Warhead warhead) {
 		if (!frame.carriesPayload()) return Problem.NO_PAYLOAD;
 		if (hasDropper) return Problem.HAS_DROPPER;
-		if (warhead.limitGrams() > frame.maxPayloadGrams + 1e-6) return Problem.TOO_HEAVY;
+		if (warhead.limitGrams() > frame.maxPayloadGrams() + 1e-6) return Problem.TOO_HEAVY;
 		return null;
 	}
 
@@ -53,7 +53,7 @@ public final class Loadout {
 		if (loaded.size() >= MAX_BOMBS) return Problem.DROPPER_FULL;
 		double used = 0;
 		for (Warhead w : loaded) used += w.limitGrams();
-		if (used + warhead.limitGrams() > frame.maxPayloadGrams + 1e-6) return Problem.TOO_HEAVY;
+		if (used + warhead.limitGrams() > frame.maxPayloadGrams() + 1e-6) return Problem.TOO_HEAVY;
 		return null;
 	}
 

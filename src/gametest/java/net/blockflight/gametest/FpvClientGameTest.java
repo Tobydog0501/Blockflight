@@ -2198,6 +2198,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand("gamemode creative @a");
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
 		modMenuAndScreens(ctx, world);
+		serverFrames(ctx, world);
 		battery(ctx);
 		props(ctx, world);
 		wind(ctx, world);
@@ -2205,6 +2206,46 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		jammer(ctx, world);
 		spectating(ctx, world);
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+	}
+
+	/**
+	 * The server changes the 5" frame (0.6.1): drone entities fly the new hardware with the pilot's own camera and rates,
+	 * and the Server Rules screen opens the frame.
+	 */
+	private void serverFrames(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		String json = world.getServer().computeOnServer(srv -> net.blockflight.config.ServerConfig.get().toJson());
+		com.google.gson.JsonObject changed = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+		com.google.gson.JsonObject five = changed.getAsJsonObject("frames").getAsJsonObject("5in");
+		five.addProperty("massGrams", 800);
+		five.addProperty("maxPayloadGrams", 1200);
+		five.addProperty("waterproof", true);
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+			new net.blockflight.network.ModPayloads.SetRulesC2S(changed.toString())));
+		ctx.waitFor(mc -> Frame.FIVE.hardware().massGrams == 800, 40);
+		assertTrue(world.getServer().computeOnServer(srv -> net.blockflight.config.ServerConfig.get().frames.get("5in").maxPayloadGrams) == 1200,
+			"the server saved the 5\" payload limit");
+		assertTrue(ctx.computeOnClient(mc -> Frame.FIVE.maxPayloadGrams()) == 1200, "the client has the 5\" payload limit");
+
+		enterQuickDeploy(ctx);
+		double[] flown = ctx.computeOnClient(mc -> {
+			net.blockflight.physics.DroneProfile p = FpvSession.get().flightProfile();
+			return new double[] {p.massGrams, p.waterproof ? 1 : 0, p.cameraAngle - ProfileStore.active().cameraAngle};
+		});
+		assertTrue(flown[0] == 800 && flown[1] == 1, "a 5\" drone flies the server's hardware, got " + flown[0] + " g, waterproof " + flown[1]);
+		assertTrue(flown[2] == 0, "the pilot keeps their own camera angle");
+		exitGoggles(ctx);
+
+		ctx.setScreen(() -> new ServerRulesScreen(null));
+		ctx.waitFor(mc -> net.blockflight.client.render.Gfx.screen() instanceof ServerRulesScreen r && r.loaded(), 100);
+		ctx.runOnClient(mc -> ((ServerRulesScreen) net.blockflight.client.render.Gfx.screen()).openFrame(Frame.FIVE));
+		ctx.waitFor(mc -> net.blockflight.client.render.Gfx.screen() instanceof net.blockflight.client.screen.FrameRulesScreen, 20);
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("43b-server-rules-5in-frame");
+		ctx.setScreen(() -> null);
+
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+			new net.blockflight.network.ModPayloads.SetRulesC2S(json)));
+		ctx.waitFor(mc -> Frame.FIVE.hardware().massGrams == 650 && Frame.FIVE.maxPayloadGrams() == 900, 40);
 	}
 
 	/** Stick position (-1..1) that gives the motor output this profile hovers at. */

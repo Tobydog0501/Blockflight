@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
+import java.util.Map;
+import net.blockflight.network.ModPayloads;
+import net.blockflight.physics.Frame;
+import net.blockflight.physics.FrameSpec;
 import org.junit.jupiter.api.Test;
 
 class ServerConfigTest {
@@ -134,5 +138,63 @@ class ServerConfigTest {
 		assertEquals(35, ServerConfig.parse("{\"mobAccuracyPercent\": 35}").mobAccuracyPercent);
 		assertEquals(0, ServerConfig.parse("{\"mobAccuracyPercent\": -10}").mobAccuracyPercent);
 		assertEquals(200, ServerConfig.parse("{\"mobAccuracyPercent\": 999}").mobAccuracyPercent);
+	}
+
+	@Test
+	void framesDefaultToTheBuiltInHardware() {
+		// Files from before 0.6.1 have no frames.
+		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 6}");
+		for (Frame f : Frame.values()) {
+			assertEquals(new Gson().toJson(FrameSpec.defaults(f)), new Gson().toJson(cfg.frames.get(f.id)), f.label);
+		}
+		assertEquals(4, cfg.frames.size());
+	}
+
+	@Test
+	void aFrameLeftPartlyOutKeepsItsOwnDefaults() {
+		// Only the 3" weight given: its thrust and pack stay the 3"'s (not FrameSpec's or the 5"'s).
+		ServerConfig cfg = ServerConfig.parse("{\"frames\": {\"3in\": {\"massGrams\": 300, \"invincible\": true}, \"12in\": {}}}");
+		FrameSpec three = cfg.frames.get("3in");
+		assertEquals(300, three.massGrams, 1e-9);
+		assertTrue(three.invincible);
+		assertEquals(550, three.motorThrustGrams, 1e-9);
+		assertEquals(4, three.batteryCells);
+		assertEquals(0, three.maxPayloadGrams, 1e-9);
+		assertEquals(2000, cfg.frames.get("10in").massGrams, 1e-9);
+		assertNull(cfg.frames.get("12in"), "unknown frames are dropped");
+	}
+
+	@Test
+	void frameValuesAreClamped() {
+		ServerConfig cfg = ServerConfig.parse("{\"frames\": {\"5in\": {\"massGrams\": -5, \"batteryCells\": 40,"
+			+ " \"hitboxSize\": 9, \"maxPayloadGrams\": 1e9, \"crashThreshold\": \"fast\"}, \"7in\": \"nonsense\"}}");
+		FrameSpec five = cfg.frames.get("5in");
+		// "fast" isn't a number: the whole 5" falls back to its defaults rather than half-applying.
+		assertEquals(650, five.massGrams, 1e-9);
+		cfg = ServerConfig.parse("{\"frames\": {\"5in\": {\"massGrams\": -5, \"batteryCells\": 40, \"hitboxSize\": 9,"
+			+ " \"maxPayloadGrams\": 1e9}}}");
+		five = cfg.frames.get("5in");
+		assertEquals(20, five.massGrams, 1e-9);
+		assertEquals(8, five.batteryCells);
+		assertEquals(1.0, five.hitboxSize, 1e-9);
+		assertEquals(FrameSpec.MAX_PAYLOAD_GRAMS, five.maxPayloadGrams, 1e-9);
+		assertEquals(1500, cfg.frames.get("7in").maxPayloadGrams, 1e-9);
+	}
+
+	@Test
+	void savedRulesWithoutFramesKeepTheCurrentOnes() {
+		// A client older than 0.6.1 saving the Server Rules screen sends no frames.
+		Map<String, FrameSpec> mine = ServerConfig.parse("{\"frames\": {\"10in\": {\"maxPayloadGrams\": 4000}}}").frames;
+		ServerConfig cfg = ServerConfig.parse("{\"jammerRadius\": 5}", mine);
+		assertEquals(4000, cfg.frames.get("10in").maxPayloadGrams, 1e-9);
+		assertEquals(2400, ServerConfig.parse("{\"jammerRadius\": 5}").frames.get("10in").maxPayloadGrams, 1e-9);
+	}
+
+	@Test
+	void rulesWithFramesStillFitInOnePacket() {
+		ServerConfig cfg = ServerConfig.parse("{}");
+		String json = cfg.toJson();
+		assertTrue(json.length() < ModPayloads.MAX_RULES_JSON / 2, "rules JSON is " + json.length() + " chars");
+		assertEquals(json, ServerConfig.parse(json).toJson());
 	}
 }

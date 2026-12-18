@@ -5,7 +5,8 @@ import java.util.function.Supplier;
 /**
  * The size of a physical drone (a drone entity). The frame fixes the hardware: weight, motors, size and the LiPo it
  * takes, the same for every pilot (see {@link DroneProfile#withHardware}). It also says how much payload it can lift:
- * the 3" carries none.
+ * by default the 3" carries none. Server owners can change each frame's hardware ({@link FrameSpecs}); the values
+ * here are the defaults.
  *
  * <p>Freecam rigs have no frame: they fly the pilot's whole profile.
  */
@@ -19,9 +20,9 @@ public enum Frame {
 	public final String id;
 	/** "5\"", as the OSD and tooltips show it. */
 	public final String label;
-	private final DroneProfile hardware;
-	/** The heaviest warhead, or dropper load, it can lift (grams). 0 = can't carry any payload. */
-	public final double maxPayloadGrams;
+	private final DroneProfile defaultHardware;
+	/** The payload limit unless the server changes it (grams). */
+	public final double defaultMaxPayloadGrams;
 	/** The box it can be hit and shot in (blocks). */
 	public final float entityWidth;
 	public final float entityHeight;
@@ -31,26 +32,40 @@ public enum Frame {
 	Frame(String id, String label, Supplier<DroneProfile> hardware, double maxPayloadGrams, float entityWidth, float entityHeight, float modelScale) {
 		this.id = id;
 		this.label = label;
-		this.hardware = hardware.get();
-		this.maxPayloadGrams = maxPayloadGrams;
+		this.defaultHardware = hardware.get();
+		this.defaultMaxPayloadGrams = maxPayloadGrams;
 		this.entityWidth = entityWidth;
 		this.entityHeight = entityHeight;
 		this.modelScale = modelScale;
 	}
 
-	/** The frame's hardware (weight, motors, size, pack) as a profile. Shared: don't change it. */
+	/**
+	 * The frame's hardware (weight, motors, size, pack) as a profile, as the server set it. Shared: don't change it. A new
+	 * object whenever the server changes the frames.
+	 */
 	public DroneProfile hardware() {
-		return hardware;
+		return FrameSpecs.profile(this);
 	}
 
-	/** Whether it can carry a warhead or a dropper (5", 7" and 10"). */
+	/** The built-in hardware (the preset), what {@link #hardware()} is unless the server changes it. Shared: don't change it. */
+	public DroneProfile defaultHardware() {
+		return defaultHardware;
+	}
+
+	/** The heaviest warhead, or dropper load, it can lift (grams). 0 = can't carry any payload. */
+	public double maxPayloadGrams() {
+		return FrameSpecs.spec(this).maxPayloadGrams;
+	}
+
+	/** Whether it can carry a warhead or a dropper (by default the 5", 7" and 10"). */
 	public boolean carriesPayload() {
-		return maxPayloadGrams > 0;
+		return maxPayloadGrams() > 0;
 	}
 
 	/** "6S 1300 mAh". */
 	public String packName() {
-		return hardware.batteryCells + "S " + Math.round(hardware.batteryCapacityMah) + " mAh";
+		DroneProfile hw = hardware();
+		return hw.batteryCells + "S " + Math.round(hw.batteryCapacityMah) + " mAh";
 	}
 
 	public static Frame byOrdinal(int ordinal) {
