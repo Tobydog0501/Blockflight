@@ -6,17 +6,21 @@ import java.util.PriorityQueue;
 /**
  * The maths of a thermal (thermobaric) warhead, graded by how enclosed the blast point is.
  *
- * <p>A drone always gets into a room through some opening, so "closed or open" would almost never say closed. Instead
- * the {@link #enclosure enclosure score} counts how many of {@link #RAYS} evenly spread rays from the blast point hit a
- * block within the {@link #radius}: on open ground only the downward half does (score 0), in a room entered through a
- * window nearly all do (score about 0.9). The fill then flows through open blocks ({@link #reach}), around corners and
- * pillars and out of doors and windows but never through walls, and hurts by walking distance.
+ * <p>The fuel cloud flows through open blocks ({@link #reach}): around corners and pillars, out of doors and windows,
+ * never through walls. It hurts by walking distance. Its {@link #enclosure confinement} is the share of the cloud's
+ * boundary that is wall rather than open air: W / (W + O), where W counts faces against a block and O counts faces
+ * where the cloud ran out of reach in open air.
+ *
+ * <p>A drone always gets into a room through some opening, and a cloud counted past it would spill outside and look
+ * open. So indoors (the blast block can't see the sky) the opening is the vent: a face into a sky-lit block counts as
+ * open and the cloud isn't counted past it. A room entered through a window then scores almost 1, at any charge size,
+ * while outdoors (open ground, beside a wall, a trench) the plain ratio applies.
  */
 public final class Thermobaric {
-	public static final int RAYS = 64;
 	/** The largest fill radius (blocks), so huge creative blasts stay cheap. */
 	public static final double MAX_RADIUS = 16;
-	private static final double[][] DIRECTIONS = fibonacciSphere(RAYS);
+	/** The confinement W / (W + O) of a blast just over flat open ground: what counts as 0 enclosure. */
+	static final double OPEN_GROUND = 0.25;
 
 	private Thermobaric() {
 	}
@@ -26,20 +30,34 @@ public final class Thermobaric {
 		return Math.min(MAX_RADIUS, 6 + Math.max(0, power) / 2);
 	}
 
-	/** {@link #RAYS} unit vectors spread evenly over the sphere. Shared: don't change them. */
-	public static double[][] directions() {
-		return DIRECTIONS;
+	/**
+	 * 0..1: how confined the cloud {@code reach} is. Over its blocks (indoors, only those that can't see the sky), each
+	 * face against a block counts as wall (W), each face into open air the cloud didn't reach, or indoors into a sky-lit
+	 * block, as open (O). W / (W + O) is about 0.25 just over open ground (the ground is wall) and 1 in a sealed room;
+	 * that range is stretched to 0..1.
+	 */
+	public static double enclosure(Space space, Reach reach) {
+		boolean indoor = !space.sky(reach.originX, reach.originY, reach.originZ);
+		int[] faces = new int[2]; // wall, open
+		reach.forEach((x, y, z, d) -> {
+			if (indoor && space.sky(x, y, z)) return;
+			for (int[] f : FACES) {
+				int nx = x + f[0];
+				int ny = y + f[1];
+				int nz = z + f[2];
+				if (!space.open(nx, ny, nz)) {
+					faces[0]++;
+				} else if (!Double.isFinite(reach.distance(nx, ny, nz)) || (indoor && space.sky(nx, ny, nz))) {
+					faces[1]++;
+				}
+			}
+		});
+		int total = faces[0] + faces[1];
+		double confinement = total == 0 ? 1 : (double) faces[0] / total;
+		return Math.max(0, Math.min(1, (confinement - OPEN_GROUND) / (1 - OPEN_GROUND)));
 	}
 
-	/**
-	 * 0..1 from how many rays hit a block: half of them (open ground, where only the ground is in reach) or fewer is 0,
-	 * all of them is 1.
-	 */
-	public static double enclosure(int hits, int rays) {
-		if (rays <= 0) return 0;
-		double f = (double) hits / rays;
-		return Math.max(0, Math.min(1, (f - 0.5) / 0.5));
-	}
+	private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
 	/** Damage to something this far (walking distance) from the blast: power × (1.5 + 3.5 × enclosure), fading out. */
 	public static double damage(double power, double enclosure, double distance, double radius) {
@@ -52,9 +70,13 @@ public final class Thermobaric {
 		return (int) Math.round((2 + 6 * Math.max(0, Math.min(1, enclosure))) * 20);
 	}
 
-	/** Which blocks the fill can flow through. */
+	/** The world as the fill sees it. */
 	public interface Space {
+		/** The fill can flow through this block (nothing to collide with). */
 		boolean open(int x, int y, int z);
+
+		/** Nothing above this block stops the sky (it's outdoors). */
+		boolean sky(int x, int y, int z);
 	}
 
 	/**
@@ -161,17 +183,5 @@ public final class Thermobaric {
 		public interface Visitor {
 			void accept(int x, int y, int z, double distance);
 		}
-	}
-
-	private static double[][] fibonacciSphere(int n) {
-		double[][] out = new double[n][];
-		double golden = Math.PI * (3 - Math.sqrt(5));
-		for (int i = 0; i < n; i++) {
-			double y = 1 - (i + 0.5) * 2.0 / n;
-			double r = Math.sqrt(1 - y * y);
-			double a = golden * i;
-			out[i] = new double[] {Math.cos(a) * r, y, Math.sin(a) * r};
-		}
-		return out;
 	}
 }

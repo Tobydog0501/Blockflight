@@ -39,18 +39,24 @@ class WarheadEffectsMathTest {
 			return !solid(x, y, z);
 		}
 
-		/** Ray hits within r: marches in small steps. */
-		int hits(double cx, double cy, double cz, double r) {
-			int hits = 0;
-			for (double[] d : Thermobaric.directions()) {
-				for (double t = 0; t <= r; t += 0.05) {
-					if (solid((int) Math.floor(cx + d[0] * t), (int) Math.floor(cy + d[1] * t), (int) Math.floor(cz + d[2] * t))) {
-						hits++;
-						break;
-					}
-				}
+		/** The highest solid block of each column, made by {@link #enclosure}. */
+		private final java.util.Map<Long, Integer> tops = new java.util.HashMap<>();
+
+		/** Above every block of its column (like a heightmap). */
+		@Override
+		public boolean sky(int x, int y, int z) {
+			Integer top = tops.get(key(x, 0, z));
+			return top == null || y > top;
+		}
+
+		/** The enclosure of a blast in block (x, y, z) with this much power. */
+		double enclosure(int x, int y, int z, double power) {
+			tops.clear();
+			for (long k : solid) {
+				int ky = (int) (k << 22 >> 43); // the 21-bit y field, sign-extended
+				tops.merge(k & ~(0x1FFFFFL << 21), ky, Math::max);
 			}
-			return hits;
+			return Thermobaric.enclosure(this, Thermobaric.reach(this, x, y, z, Thermobaric.radius(power)));
 		}
 
 		private static long key(int x, int y, int z) {
@@ -65,17 +71,20 @@ class WarheadEffectsMathTest {
 		return w;
 	}
 
-	/**
-	 * A room with an inside of 5×3×5 (x 0..4, y 0..2, z 0..4), walls one block thick, and a 1×2 window in the
-	 * x = 5 wall at z = 2, y = 1..2.
-	 */
-	private static World roomWithWindow() {
+	/** A room with an inside of 5×3×5 (x 0..4, y 0..2, z 0..4), walls and roof one block thick, no openings. */
+	private static World sealedRoom() {
 		World w = ground();
 		w.box(-1, -1, -1, 5, 3, 5);
 		for (int x = 0; x <= 4; x++)
 			for (int y = 0; y <= 2; y++)
 				for (int z = 0; z <= 4; z++)
 					w.clear(x, y, z);
+		return w;
+	}
+
+	/** {@link #sealedRoom} with a 1×2 window in the x = 5 wall at z = 2, y = 1..2. */
+	private static World roomWithWindow() {
+		World w = sealedRoom();
 		w.clear(5, 1, 2);
 		w.clear(5, 2, 2);
 		return w;
@@ -84,22 +93,59 @@ class WarheadEffectsMathTest {
 	@Test
 	void openGroundIsNotEnclosed() {
 		World w = ground();
-		double r = Thermobaric.radius(6);
-		double e = Thermobaric.enclosure(w.hits(0.5, 0.3, 0.5, r), Thermobaric.RAYS);
+		double e = w.enclosure(0, 0, 0, 6);
 		assertTrue(e < 0.05, "open ground: " + e);
+		assertEquals(0, w.enclosure(0, 4, 0, 6), 1e-9, "in the air");
 	}
 
 	@Test
-	void roomWithAWindowIsNearlyEnclosed() {
-		World w = roomWithWindow();
-		double r = Thermobaric.radius(6);
-		double e = Thermobaric.enclosure(w.hits(2.5, 1.5, 2.5, r), Thermobaric.RAYS);
-		assertTrue(e >= 0.75, "room with a window: " + e);
-		// Next to one wall under the open sky: in between.
+	void outdoorsOnlyTheNearbyBlocksCount() {
 		World wall = ground();
 		wall.box(1, 0, -20, 1, 6, 20);
-		double half = Thermobaric.enclosure(wall.hits(0.5, 0.5, 0.5, r), Thermobaric.RAYS);
-		assertTrue(half > 0.2 && half < 0.7, "beside a wall: " + half);
+		double e = wall.enclosure(0, 0, 0, 6);
+		assertTrue(e > 0.05 && e < 0.35, "beside a wall: " + e);
+		// A trench 3 wide and 3 deep: the cloud spills out over the top.
+		World trench = new World();
+		trench.box(-20, -4, -20, 20, -1, 20);
+		for (int x = -20; x <= 20; x++)
+			for (int y = -3; y <= -1; y++)
+				for (int z = -1; z <= 1; z++)
+					trench.clear(x, y, z);
+		e = trench.enclosure(0, -3, 0, 6);
+		assertTrue(e < 0.35, "trench: " + e);
+		// Four walls without a roof: open to the sky.
+		World yard = sealedRoom();
+		for (int x = -1; x <= 5; x++)
+			for (int z = -1; z <= 5; z++)
+				yard.clear(x, 3, z);
+		e = yard.enclosure(2, 1, 2, 6);
+		assertTrue(e < 0.2, "roofless walls: " + e);
+	}
+
+	@Test
+	void aRoomStaysEnclosedThroughItsWindowOrDoor() {
+		// The cloud spills out of the window, but indoors the window is only a vent: what's outside doesn't count.
+		World w = roomWithWindow();
+		for (double power : new double[] {2, 6, 16}) {
+			double e = w.enclosure(2, 1, 2, power);
+			assertTrue(e >= 0.9, "room with a window, power " + power + ": " + e);
+		}
+		World door = sealedRoom();
+		for (int y = 0; y <= 1; y++)
+			for (int z = 1; z <= 3; z++)
+				door.clear(5, y, z);
+		double e = door.enclosure(2, 1, 2, 6);
+		assertTrue(e >= 0.85, "room with a 3x2 door: " + e);
+		assertEquals(1, sealedRoom().enclosure(2, 1, 2, 6), 1e-9, "sealed room");
+		// A 3x3 tunnel, open at both ends far away: the cloud runs out of reach inside it.
+		World tunnel = new World();
+		tunnel.box(-20, -1, -2, 20, 3, 2);
+		for (int x = -20; x <= 20; x++)
+			for (int y = 0; y <= 2; y++)
+				for (int z = -1; z <= 1; z++)
+					tunnel.clear(x, y, z);
+		e = tunnel.enclosure(0, 1, 0, 6);
+		assertTrue(e >= 0.7, "tunnel: " + e);
 	}
 
 	@Test

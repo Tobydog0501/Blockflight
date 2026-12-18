@@ -18,6 +18,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -98,15 +99,10 @@ public final class WarheadEffects {
 
 	private static void thermobaric(ServerLevel level, Entity source, DamageSource damage, Vec3 c, float power, boolean breakBlocks) {
 		double radius = Thermobaric.radius(power);
-		int hits = 0;
-		for (double[] d : Thermobaric.directions()) {
-			Vec3 to = c.add(d[0] * radius, d[1] * radius, d[2] * radius);
-			if (!clear(level, source, c, to)) hits++;
-		}
-		double enclosure = Thermobaric.enclosure(hits, Thermobaric.RAYS);
 		BlockPos origin = BlockPos.containing(c);
-		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-		Thermobaric.Reach reach = Thermobaric.reach((x, y, z) -> open(level, cursor.set(x, y, z)), origin.getX(), origin.getY(), origin.getZ(), radius);
+		LevelSpace space = new LevelSpace(level);
+		Thermobaric.Reach reach = Thermobaric.reach(space, origin.getX(), origin.getY(), origin.getZ(), radius);
+		double enclosure = Thermobaric.enclosure(space, reach);
 
 		List<Entity> victims = new ArrayList<>();
 		List<Double> distances = new ArrayList<>();
@@ -130,6 +126,27 @@ public final class WarheadEffects {
 		}
 		if (breakBlocks) {
 			lightFires(level, reach, radius, enclosure);
+		}
+	}
+
+	/** The world as the thermobaric fill sees it. */
+	private static final class LevelSpace implements Thermobaric.Space {
+		private final ServerLevel level;
+		private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+
+		LevelSpace(ServerLevel level) {
+			this.level = level;
+		}
+
+		@Override
+		public boolean open(int x, int y, int z) {
+			return WarheadEffects.open(level, cursor.set(x, y, z));
+		}
+
+		/** From the heightmap, which follows every block change at once (sky light can lag a tick behind). */
+		@Override
+		public boolean sky(int x, int y, int z) {
+			return y >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
 		}
 	}
 
