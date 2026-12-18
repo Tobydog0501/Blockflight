@@ -3,10 +3,7 @@ package net.blockflight.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.blockflight.Blockflight;
 import net.blockflight.client.session.FpvSession;
-import net.blockflight.entity.CreativeKamikazeDroneEntity;
 import net.blockflight.entity.DroneEntity;
-import net.blockflight.entity.KamikazeDroneEntity;
-import net.blockflight.physics.KamikazePayload;
 //? if >=1.21.11 {
 import net.minecraft.client.renderer.SubmitNodeCollector;
 //?} else {
@@ -54,16 +51,25 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 
 	@Override
 	public Identifier getTextureLocation(T entity) {
-		return entity instanceof CreativeKamikazeDroneEntity ? CREATIVE_TEXTURE : TEXTURE;
+		return entity.isKamikaze() && entity.creativeWarhead() ? CREATIVE_TEXTURE : TEXTURE;
 	}
 
 	private void extractRenderState(T entity, DroneRenderState state, float partialTicks) {
 	*///?}
-		state.kamikaze = entity instanceof KamikazeDroneEntity;
-		state.creative = entity instanceof CreativeKamikazeDroneEntity;
-		// Volume follows weight, relative to the default (3 TNT) payload.
-		state.payloadScale = state.kamikaze
-			? (float) Math.cbrt(entity.payloadGrams() / KamikazePayload.grams(KamikazePayload.DEFAULT_POWER)) : 1;
+		state.frameScale = entity.frame().modelScale;
+		boolean kamikaze = entity.isKamikaze();
+		state.warhead = kamikaze ? entity.warheadType().ordinal() : -1;
+		state.creative = kamikaze && entity.creativeWarhead();
+		// Volume follows weight, relative to a 3 TNT warhead.
+		state.payloadScale = kamikaze ? (float) Math.cbrt(entity.payloadGrams() / 900.0) : 1;
+		state.dropper = entity.hasDropper();
+		int n = state.dropper ? entity.bombCount() : 0;
+		if (state.bombs.length != n) {
+			state.bombs = new int[n];
+		}
+		for (int i = 0; i < n; i++) {
+			state.bombs[i] = entity.bombType(i).ordinal();
+		}
 		FpvSession session = FpvSession.get();
 		if (session.active() && session.drone() == entity) {
 			Quaterniond q = session.interpolatedRot(new Quaterniond());
@@ -82,7 +88,7 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		poseStack.pushPose();
 		poseStack.translate(0, DroneEntity.CENTER_OFFSET, 0);
 		poseStack.rotate(state.rotation);
-		poseStack.scale(SCALE, SCALE, SCALE);
+		poseStack.scale(SCALE * state.frameScale, SCALE * state.frameScale, SCALE * state.frameScale);
 		collector.submitModel(model, state, poseStack, state.creative ? CREATIVE_TEXTURE : TEXTURE, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
 		poseStack.popPose();
 		super.submit(state, poseStack, collector, camera);
@@ -93,7 +99,7 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		poseStack.pushPose();
 		poseStack.translate(0, DroneEntity.CENTER_OFFSET, 0);
 		poseStack.mulPose(state.rotation);
-		poseStack.scale(SCALE, SCALE, SCALE);
+		poseStack.scale(SCALE * state.frameScale, SCALE * state.frameScale, SCALE * state.frameScale);
 		collector.submitModel(model, state, poseStack, model.renderType(state.creative ? CREATIVE_TEXTURE : TEXTURE), state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
 		poseStack.popPose();
 		super.submit(state, poseStack, collector, camera);
@@ -105,7 +111,7 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		poseStack.pushPose();
 		poseStack.translate(0, DroneEntity.CENTER_OFFSET, 0);
 		poseStack.mulPose(state.rotation);
-		poseStack.scale(SCALE, SCALE, SCALE);
+		poseStack.scale(SCALE * state.frameScale, SCALE * state.frameScale, SCALE * state.frameScale);
 		model.setupAnim(state);
 		model.renderToBuffer(poseStack, buffers.getBuffer(model.renderType(getTextureLocation(entity))), light, OverlayTexture.NO_OVERLAY, -1);
 		poseStack.popPose();

@@ -2,15 +2,19 @@
   "type": "minecraft:crafting_shapeless",
   "category": "equipment",
   "ingredients": [
-    "blockflight:drone",
+    "minecraft:copper_ingot",
+    "minecraft:tnt",
+    "minecraft:tnt",
+    "minecraft:tnt",
+    "minecraft:tnt",
     "minecraft:tnt",
     "minecraft:tnt",
     "minecraft:tnt"
   ],
   "result": {
-    "id": "blockflight:kamikaze_drone",
+    "id": "blockflight:ap_warhead",
     "components": {
-      "blockflight:payload": 6
+      "blockflight:tnt": 7
     }
   }
 }

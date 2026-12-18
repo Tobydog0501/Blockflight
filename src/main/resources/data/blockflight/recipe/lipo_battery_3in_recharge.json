@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "blockflight:lipo_battery_3in",
+    "minecraft:redstone"
+  ],
+  "result": {
+    "id": "blockflight:lipo_battery_3in",
+    "components": {
+      "blockflight:battery_charge": 1.0
+    }
+  }
+}

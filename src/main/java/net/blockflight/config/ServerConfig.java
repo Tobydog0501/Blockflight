@@ -52,9 +52,10 @@ public final class ServerConfig {
 	 */
 	public boolean allowFreecam = true;
 	/**
-	 * Strongest kamikaze blast allowed. A blast is as strong as the drone's payload (2 per TNT it was crafted with, up to
-	 * 10; creeper = 3, TNT = 4, charged creeper = 6; a Creative Kamikaze Drone up to 500) but never stronger than this.
-	 * 0 = no blasts. Clamped to 0..500. Big blasts can lag or freeze the server: lower it to limit the creative drone.
+	 * Strongest warhead allowed, for every type (HE, thermobaric, AP; kamikaze or dropped). A warhead is as strong as its
+	 * TNT (2 per TNT, up to 16; creeper = 3, TNT = 4, charged creeper = 6; a Creative Warhead up to 500) but never
+	 * stronger than this. 0 = no blasts. Clamped to 0..500. Big blasts can lag or freeze the server: lower it to limit
+	 * the creative warhead. (The name is from before 0.6.0, kept so existing files still apply.)
 	 */
 	public float kamikazeMaxExplosionPower = MAX_EXPLOSION_POWER;
 	/**
@@ -62,7 +63,7 @@ public final class ServerConfig {
 	 * {@link #kamikazeMaxExplosionPower}, then dropped from the file.
 	 */
 	@Nullable Float kamikazeExplosionPower;
-	/** Kamikaze blasts break blocks, like TNT. */
+	/** Warheads change blocks: HE blasts break them like TNT, thermobaric ones light fires, AP jets punch holes. */
 	public boolean kamikazeBreaksBlocks = true;
 	/**
 	 * Brightness (1..15) of the light a pilot can switch on for their drone (vision "Drone light"), carried as an

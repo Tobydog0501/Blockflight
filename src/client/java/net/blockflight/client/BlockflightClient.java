@@ -14,7 +14,7 @@ import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.ReplayControls;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.DroneSounds;
-import net.blockflight.item.CreativeKamikazeDroneItem;
+import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.network.ModPayloads;
 import net.minecraft.client.Minecraft;
 
@@ -31,7 +31,7 @@ public final class BlockflightClient {
 		ClientConfig.load();
 		ProfileStore.load();
 
-		CreativeKamikazeDroneItem.openBlastPowerScreen = hand -> {
+		CreativeWarheadItem.openScreen = hand -> {
 			Minecraft mc = Minecraft.getInstance();
 			if (mc.player != null) {
 				Gfx.setScreen(BlastPowerScreen.forHand(mc.player, hand));
@@ -45,6 +45,9 @@ public final class BlockflightClient {
 		});
 		ClientNet.receive(ModPayloads.SessionEndS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) FpvSession.get().onSessionEnd(p);
+		});
+		ClientNet.receive(ModPayloads.VideoLostS2C.TYPE, p -> {
+			if (!ReplayModCompat.inReplay()) FpvSession.get().onVideoLost();
 		});
 		ClientNet.receive(ModPayloads.ServerRulesS2C.TYPE, p -> FpvSession.get().onServerRules(p));
 		ClientNet.receive(ModPayloads.ServerRules2S2C.TYPE, p -> FpvSession.get().onServerRules2(p));

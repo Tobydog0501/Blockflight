@@ -4,20 +4,21 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import net.blockflight.Blockflight;
 import net.blockflight.item.BatteryItem;
-import net.blockflight.item.CreativeKamikazeDroneItem;
+import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.item.HandheldJammerItem;
 import net.blockflight.item.HintItem;
 import net.blockflight.item.DroneItem;
 import net.blockflight.item.RadioItem;
-import net.blockflight.physics.KamikazePayload;
+import net.blockflight.item.WarheadItem;
+import net.blockflight.payload.Warhead;
+import net.blockflight.payload.WarheadType;
+import net.blockflight.physics.Frame;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
 //? if <1.21.11 {
 /*import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -31,10 +32,15 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 
 public final class ModItems {
-	public static final Item DRONE = register("drone", p -> new DroneItem(p, () -> ModEntities.DRONE), new Item.Properties().stacksTo(1));
-	public static final Item KAMIKAZE_DRONE = register("kamikaze_drone", p -> new DroneItem(p, () -> ModEntities.KAMIKAZE_DRONE), new Item.Properties().stacksTo(1));
-	/** Creative-only (no recipe): fixed 1.2 kg payload, blast power set with a slider. */
-	public static final Item CREATIVE_KAMIKAZE_DRONE = register("creative_kamikaze_drone", CreativeKamikazeDroneItem::new,
+	// Drones, one per frame size. The 5" keeps the id "drone" from before 0.6.0, so drones in old worlds stay.
+	public static final Item DRONE_3IN = register("drone_3in", p -> new DroneItem(p, Frame.THREE), new Item.Properties().stacksTo(1));
+	public static final Item DRONE = register("drone", p -> new DroneItem(p, Frame.FIVE), new Item.Properties().stacksTo(1));
+	public static final Item DRONE_7IN = register("drone_7in", p -> new DroneItem(p, Frame.SEVEN), new Item.Properties().stacksTo(1));
+	public static final Item DRONE_10IN = register("drone_10in", p -> new DroneItem(p, Frame.TEN), new Item.Properties().stacksTo(1));
+	/** Legacy (before 0.6.0), no recipe, not in the creative tab: placed, it becomes a 5" drone with an HE warhead. */
+	public static final Item KAMIKAZE_DRONE = register("kamikaze_drone", p -> new DroneItem(p, Frame.FIVE, true), new Item.Properties().stacksTo(1));
+	/** Legacy (before 0.6.0), like {@link #KAMIKAZE_DRONE} with a creative HE warhead. */
+	public static final Item CREATIVE_KAMIKAZE_DRONE = register("creative_kamikaze_drone", p -> new DroneItem(p, Frame.FIVE, true),
 		new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
 	//? if >=1.21.11 {
 	public static final Item GOGGLES = register("goggles", Item::new, new Item.Properties().stacksTo(1).equippable(EquipmentSlot.HEAD));
@@ -42,11 +48,23 @@ public final class ModItems {
 	/*public static final Item GOGGLES = register("goggles", GogglesItem::new, new Item.Properties().stacksTo(1));
 	*///?}
 	public static final Item RADIO = register("radio", RadioItem::new, new Item.Properties().stacksTo(1));
-	/** A LiPo pack: swap it into a drone; recharge it by crafting it with redstone dust. */
-	public static final Item LIPO_BATTERY = register("lipo_battery", BatteryItem::new, new Item.Properties().stacksTo(1));
-	/** Right-click a drone with broken props to fit a new set. */
+	// LiPo packs, one per frame size; only the matching one fits. The 5" pack keeps the id "lipo_battery".
+	public static final Item LIPO_BATTERY_3IN = register("lipo_battery_3in", p -> new BatteryItem(p, Frame.THREE), new Item.Properties().stacksTo(1));
+	public static final Item LIPO_BATTERY = register("lipo_battery", p -> new BatteryItem(p, Frame.FIVE), new Item.Properties().stacksTo(1));
+	public static final Item LIPO_BATTERY_7IN = register("lipo_battery_7in", p -> new BatteryItem(p, Frame.SEVEN), new Item.Properties().stacksTo(1));
+	public static final Item LIPO_BATTERY_10IN = register("lipo_battery_10in", p -> new BatteryItem(p, Frame.TEN), new Item.Properties().stacksTo(1));
+	/** Right-click a drone with broken props to fit a new set (any frame size). */
 	public static final Item SPARE_PROPS = register("spare_props", p -> new HintItem(p, "tooltip.blockflight.spare_props"),
 		new Item.Properties().stacksTo(16));
+	public static final Item HE_WARHEAD = register("he_warhead", p -> new WarheadItem(p, WarheadType.HE), new Item.Properties().stacksTo(8));
+	public static final Item THERMAL_WARHEAD = register("thermal_warhead", p -> new WarheadItem(p, WarheadType.THERMAL), new Item.Properties().stacksTo(8));
+	public static final Item AP_WARHEAD = register("ap_warhead", p -> new WarheadItem(p, WarheadType.AP), new Item.Properties().stacksTo(8));
+	/** Creative-only (no recipe): any type, blast power 1..500 set with a screen, a fixed 1.2 kg. */
+	public static final Item CREATIVE_WARHEAD = register("creative_warhead", CreativeWarheadItem::new,
+		new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
+	/** Fits on a 5", 7" or 10" drone; holds up to 5 warheads, released with the Drop key. */
+	public static final Item PAYLOAD_DROPPER = register("payload_dropper", p -> new HintItem(p, "tooltip.blockflight.payload_dropper"),
+		new Item.Properties().stacksTo(1));
 	/** Hold right-click to jam drones in front of you. 600 points = 100 s of jamming. */
 	public static final Item HANDHELD_JAMMER = register("handheld_jammer", HandheldJammerItem::new,
 		//? if >=1.21.11 {
@@ -96,23 +114,52 @@ public final class ModItems {
 	public static void init() {
 	}
 
-	/** The mod's items, in the Tools & Utilities creative tab ({@link #CREATIVE_TAB}). */
+	public static Item drone(Frame frame) {
+		return switch (frame) {
+			case THREE -> DRONE_3IN;
+			case FIVE -> DRONE;
+			case SEVEN -> DRONE_7IN;
+			case TEN -> DRONE_10IN;
+		};
+	}
+
+	public static Item battery(Frame frame) {
+		return switch (frame) {
+			case THREE -> LIPO_BATTERY_3IN;
+			case FIVE -> LIPO_BATTERY;
+			case SEVEN -> LIPO_BATTERY_7IN;
+			case TEN -> LIPO_BATTERY_10IN;
+		};
+	}
+
+	public static Item warhead(WarheadType type) {
+		return switch (type) {
+			case HE -> HE_WARHEAD;
+			case THERMAL -> THERMAL_WARHEAD;
+			case AP -> AP_WARHEAD;
+		};
+	}
+
+	/** The mod's items, in its own creative tab ({@link ModTabs}). */
 	public static void creativeTabItems(Consumer<ItemStack> output) {
-		output.accept(new ItemStack(DRONE));
-		// One kamikaze per payload size that can be crafted (1..5 TNT).
-		for (int tnt = 1; tnt <= KamikazePayload.MAX_TNT; tnt++) {
-			ItemStack kamikaze = new ItemStack(KAMIKAZE_DRONE);
-			ItemData.set(kamikaze, ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.forTnt(tnt));
-			output.accept(kamikaze);
+		for (Frame f : Frame.values()) {
+			output.accept(new ItemStack(drone(f)));
 		}
-		output.accept(new ItemStack(CREATIVE_KAMIKAZE_DRONE));
+		for (Frame f : Frame.values()) {
+			output.accept(new ItemStack(battery(f)));
+		}
+		output.accept(new ItemStack(SPARE_PROPS));
+		output.accept(new ItemStack(PAYLOAD_DROPPER));
+		// Every warhead that can be crafted: each type with 1..8 TNT.
+		for (WarheadType type : WarheadType.values()) {
+			for (int tnt = Warhead.MIN_TNT; tnt <= Warhead.MAX_TNT; tnt++) {
+				output.accept(WarheadItem.stack(Warhead.of(type, tnt)));
+			}
+		}
+		output.accept(new ItemStack(CREATIVE_WARHEAD));
 		output.accept(new ItemStack(GOGGLES));
 		output.accept(new ItemStack(RADIO));
-		output.accept(new ItemStack(LIPO_BATTERY));
-		output.accept(new ItemStack(SPARE_PROPS));
 		output.accept(new ItemStack(HANDHELD_JAMMER));
 		output.accept(new ItemStack(DRONE_JAMMER));
 	}
-
-	public static final ResourceKey<CreativeModeTab> CREATIVE_TAB = CreativeModeTabs.TOOLS_AND_UTILITIES;
 }

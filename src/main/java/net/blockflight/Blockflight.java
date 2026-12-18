@@ -8,6 +8,7 @@ import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
+import net.blockflight.registry.ModTabs;
 import net.blockflight.server.PilotSessions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -40,6 +41,7 @@ public final class Blockflight {
 		ModBlocks.registerPoi();
 		ModEntities.init();
 		ModItems.init();
+		ModTabs.init();
 	}
 
 	public static Identifier id(String path) {

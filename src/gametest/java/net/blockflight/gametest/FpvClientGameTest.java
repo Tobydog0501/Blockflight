@@ -30,7 +30,10 @@ import net.blockflight.client.screen.SettingsScreens;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.physics.DroneState;
-import net.blockflight.physics.KamikazePayload;
+import net.blockflight.client.session.LostVideo;
+import net.blockflight.payload.Warhead;
+import net.blockflight.payload.WarheadType;
+import net.blockflight.physics.Frame;
 import net.blockflight.rc.SwitchBinding;
 import net.blockflight.rc.SwitchMode;
 
@@ -185,7 +188,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			switchModes(ctx);
 			vision(ctx, world);
 			kamikaze(ctx, world);
-			creativeKamikaze(ctx, world);
+			creativeWarhead(ctx, world);
+			zeroSix(ctx, world);
 			shootDown(ctx, world);
 			mobsShootDrones(ctx, world);
 			zeroFour(ctx, world);
@@ -904,23 +908,28 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand(String.format("fill %d %d %d %d %d %d minecraft:stone",
 			base.getX() + 5, base.getY(), base.getZ() - 2, base.getX() + 6, base.getY() + 3, base.getZ() + 2));
 
-		// Payload sizes: drone + 1..5 TNT crafts a 2..10 power payload.
-		for (int tnt = 1; tnt <= KamikazePayload.MAX_TNT; tnt++) {
-			int n = tnt;
-			int crafted = world.getServer().computeOnServer(srv -> craftedPayload(srv, n));
-			assertTrue(crafted == KamikazePayload.forTnt(n), "drone + " + n + " TNT should craft payload " + KamikazePayload.forTnt(n) + ", got " + crafted);
+		// Warhead sizes: a casing + 1..8 TNT crafts a warhead of that much TNT, for each type.
+		String[] casings = {"minecraft:iron_ingot", "minecraft:blaze_powder", "minecraft:copper_ingot"};
+		for (WarheadType type : WarheadType.values()) {
+			for (int tnt = 1; tnt <= Warhead.MAX_TNT; tnt++) {
+				int n = tnt;
+				int crafted = world.getServer().computeOnServer(srv -> craftedWarhead(srv, casings[type.ordinal()], type, n));
+				assertTrue(crafted == n, type.id + " casing + " + n + " TNT should craft a " + n + "-TNT warhead, got " + crafted);
+			}
 		}
-		// A 5-TNT kamikaze: the pilot's client flies it 1.5 kg heavier, and its warhead is drawn bigger.
-		java.util.UUID heavy = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.MAX_POWER));
+		// A 5-TNT warhead on a 7": the pilot's client flies it 1.5 kg heavier, and its warhead is drawn bigger.
+		java.util.UUID heavy = world.getServer().computeOnServer(srv -> spawnDrone(srv, base, Frame.SEVEN, Warhead.of(WarheadType.HE, 5), null));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
 		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(heavy), "should fly the heavy kamikaze");
 		double heavyGrams = ctx.computeOnClient(mc -> FpvSession.get().drone().payloadGrams());
 		assertTrue(heavyGrams == 1500, "a 5-TNT payload should weigh 1500 g on the pilot's client, got " + heavyGrams);
+		double heavyMass = ctx.computeOnClient(mc -> FpvSession.get().flightProfile().massGrams);
+		assertTrue(heavyMass == 1050 + 1500, "a 7\" with 1.5 kg should fly at 2550 g, got " + heavyMass);
 		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
 		ctx.waitTicks(5);
-		ctx.takeScreenshot("20-kamikaze-1500g-chase");
+		ctx.takeScreenshot("20-kamikaze-7in-1500g-chase");
 		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
 		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
@@ -934,7 +943,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 		// Detonate button, with the drone light on: the blast starts inside the light block, which must not smother it.
 		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.DRONE_LIGHT);
-		java.util.UUID first = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.DEFAULT_POWER));
+		java.util.UUID first = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, 3));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
@@ -961,6 +970,12 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		int groundBefore = world.getServer().computeOnServer(srv -> countGround(srv, base));
 		ctx.getInput().pressKey(Bindings.key(Action.DETONATE));
 		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		// The camera went up with it: a second of nothing but static, still in the goggles, then they come off.
+		assertTrue(ctx.computeOnClient(mc -> LostVideo.showing() && FpvSession.lookingThroughGoggles()), "a detonation shows the lost-video static");
+		ctx.takeScreenshot("22b-video-lost");
+		ctx.waitFor(mc -> !LostVideo.showing(), 100);
+		assertTrue(ctx.computeOnClient(mc -> !FpvSession.lookingThroughGoggles() && mc.getCameraEntity() == mc.player),
+			"after a second the goggles come off by themselves");
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(first) == null), "detonated drone must be gone");
 		int groundAfter = world.getServer().computeOnServer(srv -> countGround(srv, base));
 		System.out.println("[blockflight-test] kamikaze detonate with drone light: ground " + groundBefore + " -> " + groundAfter);
@@ -973,7 +988,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 		// Impact fuse: nose-first into the wall at 15 m/s.
 		int stoneBefore = world.getServer().computeOnServer(srv -> countStone(srv, base));
-		java.util.UUID second = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.DEFAULT_POWER));
+		java.util.UUID second = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, 3));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
@@ -1025,7 +1040,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	 * as it touches it (no item drops).
 	 */
 	private void armedLeftBehind(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos base) {
-		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.DEFAULT_POWER));
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, 3));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
@@ -1059,7 +1074,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		int stoneAfter = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
 		int drops = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
 			net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
-			e -> e.getItem().is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)).size());
+			e -> e.getItem().getItem() instanceof net.blockflight.item.DroneItem).size());
 		System.out.println("[blockflight-test] armed kamikaze left behind: stone " + stoneBefore + " -> " + stoneAfter + ", dropped items " + drops);
 		assertTrue(stoneAfter < stoneBefore, "the payload should go off where it lands");
 		assertTrue(drops == 0, "a kamikaze that went off must not drop as an item");
@@ -1095,43 +1110,35 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * Creative Kamikaze Drone: a fixed 1.2 kg payload whatever its power; blast power 1..500 set from the slider or number box
-	 * (the server clamps it and ignores other items); the server cap still applies. No real power-500 blast here.
+	 * Creative Warhead: any type, blast power 1..500 set from the type button, slider or number box (the server clamps
+	 * it and ignores other items); always 1.2 kg, on any drone that carries payloads whatever its limit; the server cap
+	 * still applies. No real power-500 blast here.
 	 */
-	private void creativeKamikaze(ClientGameTestContext ctx, TestSingleplayerContext world) {
-		// Rules, on the server.
-		float[] r = world.getServer().computeOnServer(srv -> {
-			var level = srv.overworld();
-			var creative = net.blockflight.registry.ModEntities.CREATIVE_KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-			var regular = net.blockflight.registry.ModEntities.KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-			creative.setPayloadPower(999);
-			regular.setPayloadPower(50);
-			float creativeGramsAtMax = (float) creative.payloadGrams();
-			creative.setPayloadPower(2);
-			float creativeGramsAt2 = (float) creative.payloadGrams();
-			creative.setPayloadPower(500);
+	private void creativeWarhead(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		assertTrue(Warhead.creative(WarheadType.HE, 999).power() == 500, "a creative warhead goes up to power 500");
+		assertTrue(Warhead.creative(WarheadType.HE, 2).grams() == 1200 && Warhead.creative(WarheadType.AP, 500).grams() == 1200,
+			"a creative warhead always weighs 1200 g");
+		float capped = world.getServer().computeOnServer(srv -> {
 			var cfg = net.blockflight.config.ServerConfig.get();
 			float saved = cfg.kamikazeMaxExplosionPower;
 			cfg.kamikazeMaxExplosionPower = 4;
-			float capped = creative.blastPower();
+			float c = net.blockflight.server.WarheadEffects.cappedPower(Warhead.creative(WarheadType.HE, 500));
 			cfg.kamikazeMaxExplosionPower = saved;
-			return new float[] {creativeGramsAtMax, creativeGramsAt2, creative.getPayloadPower(), creative.blastPower(), regular.getPayloadPower(), regular.blastPower(), capped};
+			return c;
 		});
-		assertTrue(r[0] == 1200 && r[1] == 1200, "the creative payload should always weigh 1200 g, got " + r[0] + " / " + r[1]);
-		assertTrue(r[2] == 500 && r[3] == 500, "the creative drone should go up to power 500, got " + r[2] + " / blast " + r[3]);
-		assertTrue(r[4] == 10 && r[5] == 10, "a regular kamikaze should stop at 10, got " + r[4] + " / blast " + r[5]);
-		assertTrue(r[6] == 4, "the server cap should still apply, got " + r[6]);
+		assertTrue(capped == 4, "the server cap should still apply, got " + capped);
 
-		// The item and its slider screen.
+		// The item and its screen.
 		world.getServer().runCommand("clear @a");
-		world.getServer().runCommand("item replace entity @a weapon.mainhand with blockflight:creative_kamikaze_drone");
+		world.getServer().runCommand("item replace entity @a weapon.mainhand with blockflight:creative_warhead");
 		world.getServer().runCommand("give @a blockflight:radio");
 		ctx.waitTicks(3);
 		BlastPowerScreen[] screen = new BlastPowerScreen[1];
 		ctx.setScreen(() -> screen[0] = BlastPowerScreen.forHand(net.minecraft.client.Minecraft.getInstance().player, net.minecraft.world.InteractionHand.MAIN_HAND));
 		ctx.waitTicks(2);
-		assertTrue(screen[0].power() == KamikazePayload.CREATIVE_DEFAULT_POWER, "a new creative drone should start at power 10, got " + screen[0].power());
-		ctx.setScreen(() -> screen[0] = new BlastPowerScreen(net.minecraft.world.InteractionHand.MAIN_HAND, 30));
+		assertTrue(screen[0].power() == Warhead.CREATIVE_DEFAULT_POWER && screen[0].type() == WarheadType.HE,
+			"a new Creative Warhead should start as HE, power 10, got " + screen[0].type() + " " + screen[0].power());
+		ctx.setScreen(() -> screen[0] = new BlastPowerScreen(net.minecraft.world.InteractionHand.MAIN_HAND, WarheadType.HE, 30));
 		ctx.waitTicks(2);
 		String boxAt30 = ctx.computeOnClient(mc -> screen[0].powerBox().getValue());
 		assertTrue(boxAt30.equals("30"), "the number box should show the power, got " + boxAt30);
@@ -1148,41 +1155,39 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.runOnClient(mc -> screen[0].powerBox().setValue(""));
 		assertTrue(screen[0].power() == 250 && !screen[0].canApply(), "an empty box can't be applied");
 		ctx.runOnClient(mc -> screen[0].powerBox().setValue("120"));
+		ctx.runOnClient(mc -> screen[0].cycleType());
 		ctx.waitTicks(2);
-		ctx.takeScreenshot("24-creative-blast-power");
+		assertTrue(screen[0].type() == WarheadType.THERMAL, "the type button goes HE -> thermobaric");
+		ctx.takeScreenshot("24-creative-warhead");
 		ctx.runOnClient(mc -> screen[0].apply());
 		ctx.setScreen(() -> null);
 		waitForHeldPower(ctx, world, 120);
-		assertTrue(heldPower(world) == 120, "Done should set the blast power to 120, got " + heldPower(world));
-		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new net.blockflight.network.ModPayloads.SetBlastPowerC2S(false, 999)));
+		assertTrue(heldPower(world) == 120 && heldType(world) == WarheadType.THERMAL,
+			"Done should set a thermobaric warhead of power 120, got " + heldType(world) + " " + heldPower(world));
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+			new net.blockflight.network.ModPayloads.SetCreativeWarheadC2S(false, WarheadType.AP.ordinal(), 999)));
 		waitForHeldPower(ctx, world, 500);
-		assertTrue(heldPower(world) == 500, "the server should clamp the blast power to 500, got " + heldPower(world));
+		assertTrue(heldPower(world) == 500 && heldType(world) == WarheadType.AP, "the server should clamp the power to 500, got " + heldPower(world));
 		ctx.waitTicks(2);
-		int clientSees = ctx.computeOnClient(mc -> net.blockflight.item.CreativeKamikazeDroneItem.blastPower(mc.player.getMainHandItem()));
+		int clientSees = ctx.computeOnClient(mc -> net.blockflight.item.CreativeWarheadItem.warhead(mc.player.getMainHandItem()).power());
 		assertTrue(clientSees == 500, "the client's stack should update to 500, got " + clientSees);
 
-		// Placed (copied from the item), it flies with the fixed 1.2 kg payload.
+		// Mounted on a 5" (right-click), it flies with the fixed 1.2 kg, over the 5"'s 900 g limit.
 		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
 		java.util.UUID id = world.getServer().computeOnServer(srv -> {
 			var player = srv.getPlayerList().getPlayers().get(0);
-			var level = player.level();
-			var drone = net.blockflight.registry.ModEntities.CREATIVE_KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-			drone.copyFromStack(player.getMainHandItem());
-			drone.setPos(base.getX() + 2.5, base.getY() + 1.0, base.getZ() + 0.5);
-			drone.setInitialYaw(-90);
-			drone.setOwner(player.getUUID());
-			level.addFreshEntity(drone);
-			net.blockflight.item.RadioItem.link(net.blockflight.item.RadioItem.activeRadio(player), drone);
-			return drone.getUUID();
+			java.util.UUID u = spawnDrone(srv, base, Frame.FIVE, null, null);
+			service((net.blockflight.entity.DroneEntity) player.level().getEntity(u), player);
+			return u;
 		});
-		int placed = world.getServer().computeOnServer(srv ->
-			srv.overworld().getEntity(id) instanceof net.blockflight.entity.KamikazeDroneEntity k ? k.getPayloadPower() : -1);
-		assertTrue(placed == 500, "the placed drone should take the item's power, got " + placed);
+		String mounted = world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d
+			? d.warhead() + " " + d.creativeWarhead() : "none");
+		assertTrue(mounted.equals(Warhead.creative(WarheadType.AP, 500) + " true"), "right-click should mount the creative warhead, got " + mounted);
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
 		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id), "should fly the creative kamikaze");
-		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().isKamikaze()), "the creative drone is a kamikaze (payload switch, Detonate)");
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().isKamikaze()), "a creative warhead makes a kamikaze (payload switch, Detonate)");
 		double grams = ctx.computeOnClient(mc -> FpvSession.get().drone().payloadGrams());
 		assertTrue(grams == 1200, "the pilot's client should fly a 1200 g payload, got " + grams);
 		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
@@ -1195,19 +1200,31 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runOnServer(srv -> srv.overworld().getEntity(id).discard());
 
 		// Other items in hand are left alone.
-		world.getServer().runCommand("item replace entity @a weapon.mainhand with blockflight:kamikaze_drone[blockflight:payload=4]");
+		world.getServer().runCommand("item replace entity @a weapon.mainhand with blockflight:he_warhead[blockflight:tnt=4]");
 		ctx.waitTicks(3);
-		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new net.blockflight.network.ModPayloads.SetBlastPowerC2S(false, 30)));
+		ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+			new net.blockflight.network.ModPayloads.SetCreativeWarheadC2S(false, 0, 30)));
 		ctx.waitTicks(5);
-		assertTrue(heldPower(world) == 4, "a regular kamikaze's payload must not be changed by the slider, got " + heldPower(world));
+		int tnt = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).getMainHandItem()
+			.getOrDefault(net.blockflight.registry.ModComponents.TNT, -1));
+		assertTrue(heldPower(world) == -1 && tnt == 4, "an HE warhead must not be changed by the screen, got power " + heldPower(world) + ", TNT " + tnt);
 		world.getServer().runCommand("clear @a");
 		world.getServer().runCommand("give @a blockflight:radio");
 	}
 
-	/** The payload component on the item in the player's main hand, on the server (-1 if none). */
+	/** The creative power on the warhead in the player's main hand, on the server (-1 if none). */
 	private static int heldPower(TestSingleplayerContext world) {
-		return world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).getMainHandItem()
-			.getOrDefault(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, -1));
+		return world.getServer().computeOnServer(srv -> {
+			Warhead w = srv.getPlayerList().getPlayers().get(0).getMainHandItem().get(net.blockflight.registry.ModComponents.WARHEAD);
+			return w != null ? w.creativePower() : -1;
+		});
+	}
+
+	private static WarheadType heldType(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(srv -> {
+			Warhead w = srv.getPlayerList().getPlayers().get(0).getMainHandItem().get(net.blockflight.registry.ModComponents.WARHEAD);
+			return w != null ? w.type() : null;
+		});
 	}
 
 	private static void waitForHeldPower(ClientGameTestContext ctx, TestSingleplayerContext world, int power) {
@@ -1375,7 +1392,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		String what = kamikaze ? "kamikaze" : "drone";
 		if (kamikaze) {
 			net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
-			world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, KamikazePayload.forTnt(4)));
+			world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, 3));
 			ctx.waitTicks(5);
 			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
 			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
@@ -1402,7 +1419,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			//? if >=26.1 {
 			var p = net.minecraft.world.entity.EntityTypes.PILLAGER.spawn(srv.overworld(), at, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
 			//?} else {
-			/*var p = net.minecraft.world.entity.EntityType.PILLAGER.spawn(srv.overworld(), at, net.minecraft.world.entity.EntitySpawnReason.SPAWN_EGG);
+			/*var p = net.minecraft.world.entity.EntityType.PILLAGER.spawn(srv.overworld(), at, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
 			*///?}
 			return p == null ? "none" : p.getMainHandItem() + " " + p.getMainHandItem().getEnchantments() + (p.isLeftHanded() ? " left-handed" : "")
 				+ (p.isPatrolLeader() ? " leader" : "");
@@ -1441,8 +1458,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	private void shootKamikaze(ClientGameTestContext ctx, TestSingleplayerContext world, boolean armed) {
 		String what = armed ? "armed kamikaze" : "safe kamikaze";
 		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
-		int power = armed ? KamikazePayload.DEFAULT_POWER : KamikazePayload.forTnt(4);
-		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, power));
+		int tnt = armed ? 3 : 2;
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, tnt));
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
@@ -1486,7 +1503,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		int stoneAfter = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
 		int drops = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
 			net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
-			e -> e.getItem().is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)).size());
+			e -> e.getItem().getItem() instanceof net.blockflight.item.DroneItem).size());
 		System.out.println("[blockflight-test] shot " + what + ": stone " + stoneBefore + " -> " + stoneAfter + ", dropped items " + drops);
 		if (armed) {
 			assertTrue(stoneAfter < stoneBefore, "an armed payload must go off when shot down");
@@ -1494,11 +1511,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		} else {
 			assertTrue(stoneAfter == stoneBefore, "a safe payload must not go off");
 			assertTrue(drops == 1, "a safe kamikaze should drop as an item, got " + drops);
-			int dropped = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
+			Warhead dropped = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
 				net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
-				e -> e.getItem().is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)).get(0).getItem()
-				.getOrDefault(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, -1));
-			assertTrue(dropped == power, "the dropped kamikaze should keep its payload " + power + ", got " + dropped);
+				e -> e.getItem().getItem() instanceof net.blockflight.item.DroneItem).get(0).getItem()
+				.get(net.blockflight.registry.ModComponents.WARHEAD));
+			assertTrue(Warhead.of(WarheadType.HE, tnt).equals(dropped), "the dropped drone should keep its " + tnt + "-TNT warhead, got " + dropped);
 		}
 		ctx.waitTicks(3);
 		ctx.takeScreenshot(armed ? "27-armed-kamikaze-shot" : "26-safe-kamikaze-shot");
@@ -1508,7 +1525,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	private static boolean serverPayloadArmed(TestSingleplayerContext world, java.util.UUID id) {
 		return world.getServer().computeOnServer(srv ->
-			srv.overworld().getEntity(id) instanceof net.blockflight.entity.KamikazeDroneEntity k && k.isPayloadArmed());
+			srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity k && k.isPayloadArmed());
 	}
 
 	private static int countStoneAround(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos center) {
@@ -1519,10 +1536,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		return n;
 	}
 
-	/** What a crafting grid with a drone and {@code tnt} TNT makes: its payload power, or a negative number if not a kamikaze. */
-	private static int craftedPayload(net.minecraft.server.MinecraftServer srv, int tnt) {
+	/** What a crafting grid with a casing and {@code tnt} TNT makes: the warhead's TNT, or a negative number if not that warhead. */
+	private static int craftedWarhead(net.minecraft.server.MinecraftServer srv, String casing, WarheadType type, int tnt) {
 		java.util.List<net.minecraft.world.item.ItemStack> grid = new java.util.ArrayList<>();
-		grid.add(new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.DRONE));
+		grid.add(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+			net.minecraft.resources.Identifier.parse(casing))));
 		for (int i = 0; i < tnt; i++) {
 			grid.add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TNT));
 		}
@@ -1540,22 +1558,38 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		//?} else {
 		/*net.minecraft.world.item.ItemStack out = recipe.get().value().assemble(input, level.registryAccess());
 		*///?}
-		if (!out.is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)) {
+		if (!out.is(net.blockflight.registry.ModItems.warhead(type))) {
 			return -2;
 		}
-		return out.getOrDefault(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, -3);
+		return out.getOrDefault(net.blockflight.registry.ModComponents.TNT, -3);
 	}
 
-	private static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base, int power) {
+	/** A 5" with a pack and an HE warhead of {@code tnt} TNT, linked to the player's radio. */
+	private static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base, int tnt) {
+		return spawnDrone(srv, base, Frame.FIVE, Warhead.of(WarheadType.HE, tnt), null);
+	}
+
+	/** A drone with a full pack 2.5 blocks east of {@code base}, facing east, linked to the player's radio. */
+	private static java.util.UUID spawnDrone(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base, Frame frame,
+		@org.jspecify.annotations.Nullable Warhead warhead, java.util.@org.jspecify.annotations.Nullable List<Warhead> dropper) {
+		return spawnDrone(srv, new net.minecraft.world.phys.Vec3(base.getX() + 2.5, base.getY() + 1.0, base.getZ() + 0.5), frame, true, warhead, dropper);
+	}
+
+	private static java.util.UUID spawnDrone(net.minecraft.server.MinecraftServer srv, net.minecraft.world.phys.Vec3 at, Frame frame, boolean battery,
+		@org.jspecify.annotations.Nullable Warhead warhead, java.util.@org.jspecify.annotations.Nullable List<Warhead> dropper) {
 		var player = srv.getPlayerList().getPlayers().get(0);
 		var level = player.level();
-		var drone = net.blockflight.registry.ModEntities.KAMIKAZE_DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-		drone.setPayloadPower(power);
-		drone.setPos(base.getX() + 2.5, base.getY() + 1.0, base.getZ() + 0.5);
+		var drone = net.blockflight.registry.ModEntities.DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+		drone.setFrame(frame);
+		if (battery) drone.installBattery(1F);
+		if (warhead != null) drone.setWarhead(warhead);
+		if (dropper != null) drone.setDropper(dropper);
+		drone.setPos(at.x, at.y, at.z);
 		drone.setInitialYaw(-90);
 		drone.setOwner(player.getUUID());
 		level.addFreshEntity(drone);
-		net.blockflight.item.RadioItem.link(net.blockflight.item.RadioItem.activeRadio(player), drone);
+		var radio = net.blockflight.item.RadioItem.activeRadio(player);
+		if (radio != null) net.blockflight.item.RadioItem.link(radio, drone);
 		return drone.getUUID();
 	}
 
@@ -1614,27 +1648,33 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				var stack = player.getInventory().getItem(i);
 				if (stack.has(net.blockflight.registry.ModComponents.LINKED_DRONE)
 					&& player.level().getEntity(stack.get(net.blockflight.registry.ModComponents.LINKED_DRONE)) instanceof net.blockflight.entity.DroneEntity d) {
-					// Survival wear: this drone has half a pack and a broken front-right prop.
+					// A new drone has no pack: put in a half-charged one (right-click with it), and break a prop.
+					var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+					var held = player.getItemInHand(hand);
+					var lipo = new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.LIPO_BATTERY);
+					lipo.set(net.blockflight.registry.ModComponents.BATTERY_CHARGE, 0.5F);
+					player.setItemInHand(hand, lipo);
+					service(d, player);
+					player.setItemInHand(hand, held);
+					if (!d.hasBattery()) return Double.NaN;
 					d.setWear(0.5F, new float[] {1, 0.2F, 1, 1}, 0);
 					return d.getY();
 				}
 			}
 			return Double.NaN;
 		});
-		double hitboxBefore = ctx.computeOnClient(mc -> ProfileStore.active().hitboxSize);
-		ctx.runOnClient(mc -> ProfileStore.active().hitboxSize = 0.5);
+		assertTrue(!Double.isNaN(placedY), "right-clicking the placed drone with a LiPo should put it in");
 		ctx.waitTicks(5);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
 		ctx.waitTicks(20);
 		double[] rest = ctx.computeOnClient(mc -> new double[] {
-			FpvSession.get().state().pos.y - ProfileStore.active().hitboxHeight() / 2, FpvSession.get().state().onGround ? 1 : 0
+			FpvSession.get().state().pos.y - FpvSession.get().flightProfile().hitboxHeight() / 2, FpvSession.get().state().onGround ? 1 : 0
 		});
 		System.out.println("[blockflight-test] survival: placed at y " + placedY + ", box bottom after goggles " + rest[0]);
 		ctx.takeScreenshot("13b-survival-goggles-on-ground");
 		assertTrue(rest[0] > placedY - 0.02 && rest[0] < placedY + 0.1, "the drone must stay on the ground, not sink into it");
 		assertTrue(rest[1] == 1, "the drone should be resting on the ground");
-		ctx.runOnClient(mc -> ProfileStore.active().hitboxSize = hitboxBefore);
 		java.util.UUID flying = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
 		java.util.UUID linked = world.getServer().computeOnServer(srv -> {
 			var player = srv.getPlayerList().getPlayers().get(0);
@@ -1761,6 +1801,391 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 		}
 		return false;
+	}
+
+	// ------------------------------------------------------------------ 0.6.0
+
+	/** 0.6.0: the creative tab, parts and frames, NO BATTERY, the three warhead types, the dropper, and old drones. */
+	private void zeroSix(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		creativeTab();
+		assembly(world);
+		framesAndWarheads(ctx, world);
+		noBattery(ctx, world);
+		warheadTypes(world);
+		dropper(ctx, world);
+		legacy(world);
+	}
+
+	private void creativeTab() {
+		java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
+		net.blockflight.registry.ModItems.creativeTabItems(items::add);
+		// 4 drones, 4 LiPos, props, dropper, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers.
+		assertTrue(items.size() == 4 + 4 + 2 + 24 + 1 + 4, "the Blockflight tab should list 39 items, got " + items.size());
+		assertTrue(items.stream().noneMatch(i -> i.is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)
+			|| i.is(net.blockflight.registry.ModItems.CREATIVE_KAMIKAZE_DRONE)), "the old kamikaze items are hidden");
+		assertTrue(net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(net.blockflight.registry.ModTabs.MAIN_KEY),
+			"the Blockflight tab is registered");
+	}
+
+	/** Right-clicking a drone with parts: the right LiPo, warheads within the weight limit, the dropper, taking parts off. */
+	private void assembly(TestSingleplayerContext world) {
+		String result = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = player.level();
+			var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+			var held = player.getItemInHand(hand).copy();
+			StringBuilder fail = new StringBuilder();
+			java.util.function.BiConsumer<Boolean, String> check = (ok, what) -> {
+				if (!ok) fail.append(what).append("; ");
+			};
+			java.util.function.BiConsumer<net.blockflight.entity.DroneEntity, net.minecraft.world.item.ItemStack> use = (d, stack) -> {
+				player.setItemInHand(hand, stack);
+				service(d, player);
+			};
+			var d7 = (net.blockflight.entity.DroneEntity) level.getEntity(spawnDrone(srv, player.position().add(3, 0, 0), Frame.SEVEN, false, null, null));
+			check.accept(!d7.hasBattery() && d7.getBbWidth() > 0.6F, "a new 7\" has no pack and a 7\" box");
+			use.accept(d7, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.LIPO_BATTERY));
+			check.accept(!d7.hasBattery(), "a 5\" LiPo must not fit a 7\"");
+			use.accept(d7, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.LIPO_BATTERY_7IN));
+			check.accept(d7.hasBattery(), "a 7\" LiPo fits");
+			use.accept(d7, net.blockflight.item.WarheadItem.stack(Warhead.of(WarheadType.HE, 6)));
+			check.accept(!d7.hasPayload(), "1.8 kg is too heavy for a 7\"");
+			use.accept(d7, net.blockflight.item.WarheadItem.stack(Warhead.of(WarheadType.HE, 5)));
+			check.accept(d7.isKamikaze() && d7.payloadGrams() == 1500, "a 1.5 kg warhead mounts on a 7\"");
+			use.accept(d7, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.PAYLOAD_DROPPER));
+			check.accept(d7.isKamikaze() && !d7.hasDropper(), "no dropper while a warhead is mounted");
+			use.accept(d7, net.minecraft.world.item.ItemStack.EMPTY);
+			check.accept(!d7.hasPayload() && d7.hasBattery(), "an empty hand takes the warhead off first");
+			use.accept(d7, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.PAYLOAD_DROPPER));
+			check.accept(d7.hasDropper() && d7.bombCount() == 0, "a dropper fits");
+			for (int i = 0; i < 6; i++) {
+				use.accept(d7, net.blockflight.item.WarheadItem.stack(Warhead.of(WarheadType.values()[i % 3], 1)));
+			}
+			check.accept(d7.bombCount() == 5 && d7.payloadGrams() == 100 + 5 * 300, "the dropper takes 5 warheads, not 6: " + d7.bombCount());
+			check.accept(d7.bombType(0) == WarheadType.HE && d7.bombType(1) == WarheadType.THERMAL, "loaded in order");
+			use.accept(d7, net.minecraft.world.item.ItemStack.EMPTY);
+			check.accept(d7.bombCount() == 4, "an empty hand unloads one warhead");
+			var d5 = (net.blockflight.entity.DroneEntity) level.getEntity(spawnDrone(srv, player.position().add(3, 0, 2), Frame.FIVE, true, null, null));
+			use.accept(d5, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.PAYLOAD_DROPPER));
+			for (int i = 0; i < 4; i++) {
+				use.accept(d5, net.blockflight.item.WarheadItem.stack(Warhead.of(WarheadType.HE, 1)));
+			}
+			check.accept(d5.bombCount() == 3, "a 5\" carries 900 g: 3 one-TNT warheads, got " + d5.bombCount());
+			var d3 = (net.blockflight.entity.DroneEntity) level.getEntity(spawnDrone(srv, player.position().add(3, 0, -2), Frame.THREE, true, null, null));
+			use.accept(d3, net.blockflight.item.WarheadItem.stack(Warhead.of(WarheadType.HE, 1)));
+			use.accept(d3, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.PAYLOAD_DROPPER));
+			check.accept(!d3.hasPayload(), "a 3\" carries nothing");
+			// Sneak + empty hand: the whole drone, parts and all.
+			player.getInventory().clearContent();
+			player.setShiftKeyDown(true);
+			use.accept(d7, net.minecraft.world.item.ItemStack.EMPTY);
+			player.setShiftKeyDown(false);
+			net.minecraft.world.item.ItemStack picked = net.minecraft.world.item.ItemStack.EMPTY;
+			for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+				if (player.getInventory().getItem(i).is(net.blockflight.registry.ModItems.DRONE_7IN)) picked = player.getInventory().getItem(i);
+			}
+			var load = picked.get(net.blockflight.registry.ModComponents.DROPPER);
+			check.accept(d7.isRemoved() && load != null && load.size() == 4 && picked.has(net.blockflight.registry.ModComponents.BATTERY_CHARGE),
+				"picked up, the 7\" keeps its pack and loaded dropper");
+			d5.discard();
+			d3.discard();
+			player.getInventory().clearContent();
+			player.setItemInHand(hand, held);
+			return fail.toString();
+		});
+		System.out.println("[blockflight-test] assembly: " + (result.isEmpty() ? "ok" : result));
+		assertTrue(result.isEmpty(), "assembly: " + result);
+		world.getServer().runCommand("give @a blockflight:radio");
+	}
+
+	/** Each frame size, and each warhead type and a loaded dropper, side by side. */
+	private void framesAndWarheads(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		java.util.List<java.util.UUID> ids = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			net.minecraft.world.phys.Vec3 p = player.position();
+			java.util.List<java.util.UUID> out = new java.util.ArrayList<>();
+			out.add(spawnDrone(srv, p.add(4, 0, -3), Frame.THREE, true, null, null));
+			out.add(spawnDrone(srv, p.add(4, 0, -1.5), Frame.FIVE, true, Warhead.of(WarheadType.HE, 3), null));
+			out.add(spawnDrone(srv, p.add(4, 0, 0), Frame.SEVEN, true, Warhead.of(WarheadType.THERMAL, 4), null));
+			out.add(spawnDrone(srv, p.add(4, 0, 1.8), Frame.TEN, true, Warhead.of(WarheadType.AP, 6), null));
+			out.add(spawnDrone(srv, p.add(6, 0, 0), Frame.TEN, true, null,
+				java.util.List.of(Warhead.of(WarheadType.HE, 1), Warhead.of(WarheadType.THERMAL, 1), Warhead.of(WarheadType.AP, 1))));
+			return out;
+		});
+		//? if >=26.1 {
+		ctx.getInput().lookAt(-90, 35);
+		//?} else {
+		/*ctx.runOnClient(mc -> {
+			mc.player.setYRot(-90);
+			mc.player.setXRot(35);
+		});
+		*///?}
+		ctx.waitTicks(10);
+		ctx.takeScreenshot("28-frames-and-warheads");
+		world.getServer().runOnServer(srv -> ids.forEach(id -> srv.overworld().getEntity(id).discard()));
+		ctx.waitTicks(2);
+	}
+
+	/** A drone without a LiPo won't arm, in creative too. */
+	private void noBattery(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		java.util.UUID id = world.getServer().computeOnServer(srv ->
+			spawnDrone(srv, srv.getPlayerList().getPlayers().get(0).position().add(2.5, 0, 0), Frame.SEVEN, false, null, null));
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id), "should fly the 7\" without a pack");
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().warning()) == FpvSession.Warning.NO_BATTERY, "the OSD says NO BATTERY");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(3);
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().state().armed), "no pack, no arming");
+		ctx.takeScreenshot("29-no-battery");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		exitGoggles(ctx);
+		world.getServer().runOnServer(srv -> srv.overworld().getEntity(id).discard());
+	}
+
+	/**
+	 * The three warhead types, each set off by the server with zombies around (no AI, 200 health; the damage they take
+	 * is read right after the blast). HE hurts the zombie in the open far more than the one behind a wall; a thermobaric
+	 * charge hurts far more in a room than in the open, also behind a pillar; an AP jet goes through 3 stone and hits
+	 * the zombie behind, but not through obsidian.
+	 */
+	private void warheadTypes(TestSingleplayerContext world) {
+		// 45 blocks west at ground level, clear of the other tests (the mobs fly 48+ blocks east) and of craters.
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> {
+			net.minecraft.core.BlockPos p = srv.getPlayerList().getPlayers().get(0).blockPosition();
+			return new net.minecraft.core.BlockPos(p.getX() - 45, srv.overworld().getMinY() + 4, p.getZ());
+		});
+		// HE: zombies 4 blocks east (in the open) and 4 west (behind a 3-high stone wall), no block damage.
+		net.minecraft.core.BlockPos he = base.offset(0, 0, 0);
+		float[] heHurt = blast(world, he, false, level -> setBox(level, he.offset(-2, 0, -2), he.offset(-2, 2, 2), net.minecraft.world.level.block.Blocks.STONE),
+			Warhead.of(WarheadType.HE, 3), new net.minecraft.world.phys.Vec3(0.5, 1.0, 0.5), new net.minecraft.world.phys.Vec3(0, -1, 0),
+			new net.minecraft.world.phys.Vec3(4.5, 0, 0.5), new net.minecraft.world.phys.Vec3(-3.5, 0, 0.5));
+		System.out.println("[blockflight-test] HE: in the open " + heHurt[0] + ", behind the wall " + heHurt[1]);
+		assertTrue(heHurt[0] > 8 && heHurt[0] > 2 * heHurt[1], "HE should hurt the zombie in the open far more than the one behind cover");
+
+		// Thermobaric: a 9x3x9 stone room with a 1x2 window and a 2-wide pillar, the charge by the west wall; the same
+		// in the open. The zombies stand 6+ blocks away, past the weak side blast (power 3 reaches 6), so only the
+		// fireball reaches them.
+		net.minecraft.core.BlockPos room = base.offset(0, 0, 20);
+		net.minecraft.world.phys.Vec3 at = new net.minecraft.world.phys.Vec3(-3.5, 2.0, 0.5);
+		net.minecraft.world.phys.Vec3 far = new net.minecraft.world.phys.Vec3(3.5, 1, 0.5);
+		net.minecraft.world.phys.Vec3 hidden = new net.minecraft.world.phys.Vec3(2.5, 1, -2.5);
+		float[] inside = blast(world, room, false, level -> {
+			setBox(level, room.offset(-5, 0, -5), room.offset(5, 4, 5), net.minecraft.world.level.block.Blocks.STONE);
+			setBox(level, room.offset(-4, 1, -4), room.offset(4, 3, 4), net.minecraft.world.level.block.Blocks.AIR);
+			setBox(level, room.offset(5, 1, 0), room.offset(5, 2, 0), net.minecraft.world.level.block.Blocks.AIR); // window
+			setBox(level, room.offset(0, 1, -2), room.offset(0, 3, -1), net.minecraft.world.level.block.Blocks.STONE); // pillar
+		}, Warhead.of(WarheadType.THERMAL, 3), at, new net.minecraft.world.phys.Vec3(1, 0, 0), far, hidden);
+		net.minecraft.core.BlockPos open = base.offset(0, 0, -20);
+		float[] outside = blast(world, open, false, level -> {
+		}, Warhead.of(WarheadType.THERMAL, 3), at, new net.minecraft.world.phys.Vec3(1, 0, 0), far);
+		System.out.println("[blockflight-test] thermobaric: in the room " + inside[0] + ", behind the pillar " + inside[1] + ", in the open " + outside[0]);
+		assertTrue(inside[0] > 2 * outside[0], "a thermobaric charge should hurt far more in a room than in the open");
+		assertTrue(inside[1] > outside[0], "it reaches around the pillar");
+
+		// AP: a 3-thick stone wall, the zombie 2 blocks behind it; then 1 obsidian.
+		net.minecraft.core.BlockPos ap = base.offset(0, 0, 40);
+		float[] apHurt = blast(world, ap, true, level -> setBox(level, ap.offset(2, 0, -2), ap.offset(4, 3, 2), net.minecraft.world.level.block.Blocks.STONE),
+			Warhead.of(WarheadType.AP, 3), new net.minecraft.world.phys.Vec3(1.85, 1.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0),
+			new net.minecraft.world.phys.Vec3(6.5, 0, 0.5));
+		int holes = world.getServer().computeOnServer(srv -> {
+			int n = 0;
+			for (int x = 2; x <= 4; x++) {
+				if (srv.overworld().getBlockState(ap.offset(x, 1, 0)).isAir()) n++;
+			}
+			return n;
+		});
+		net.minecraft.core.BlockPos obs = base.offset(0, 0, 52);
+		float[] obsHurt = blast(world, obs, true, level -> setBox(level, obs.offset(2, 0, -2), obs.offset(2, 3, 2), net.minecraft.world.level.block.Blocks.OBSIDIAN),
+			Warhead.of(WarheadType.AP, 3), new net.minecraft.world.phys.Vec3(1.85, 1.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0),
+			new net.minecraft.world.phys.Vec3(6.5, 0, 0.5));
+		boolean obsidianStands = world.getServer().computeOnServer(srv ->
+			srv.overworld().getBlockState(obs.offset(2, 1, 0)).is(net.minecraft.world.level.block.Blocks.OBSIDIAN));
+		System.out.println("[blockflight-test] AP: behind 3 stone " + apHurt[0] + " (hole " + holes + "/3), behind obsidian " + obsHurt[0]);
+		assertTrue(apHurt[0] > 25, "the AP jet should hit the zombie behind 3 stone (5 x power 6, less its armor)");
+		assertTrue(holes == 3, "and punch a hole through the wall");
+		assertTrue(obsHurt[0] < 1 && obsidianStands, "obsidian stops the jet");
+	}
+
+	/**
+	 * Clears a 25x8x25 area at {@code origin} (stone floor under it), builds in it, puts no-AI zombies at the given
+	 * offsets, sets off the warhead at {@code at} (offset) along {@code axis}, and returns the damage each zombie took.
+	 */
+	private static float[] blast(TestSingleplayerContext world, net.minecraft.core.BlockPos origin, boolean breakBlocks,
+		java.util.function.Consumer<net.minecraft.server.level.ServerLevel> build, Warhead warhead, net.minecraft.world.phys.Vec3 at,
+		net.minecraft.world.phys.Vec3 axis, net.minecraft.world.phys.Vec3... zombies) {
+		return world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			setBox(level, origin.offset(-12, -1, -12), origin.offset(12, -1, 12), net.minecraft.world.level.block.Blocks.STONE);
+			setBox(level, origin.offset(-12, 0, -12), origin.offset(12, 7, 12), net.minecraft.world.level.block.Blocks.AIR);
+			build.accept(level);
+			java.util.List<net.minecraft.world.entity.LivingEntity> z = new java.util.ArrayList<>();
+			for (net.minecraft.world.phys.Vec3 o : zombies) {
+				//? if >=26.1 {
+				var zombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+				//?} else {
+				/*var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+				*///?}
+				zombie.setNoAi(true);
+				zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
+				zombie.setHealth(200);
+				zombie.setPos(origin.getX() + o.x, origin.getY() + o.y, origin.getZ() + o.z);
+				level.addFreshEntity(zombie);
+				z.add(zombie);
+			}
+			var cfg = net.blockflight.config.ServerConfig.get();
+			boolean saved = cfg.kamikazeBreaksBlocks;
+			cfg.kamikazeBreaksBlocks = breakBlocks;
+			var source = net.blockflight.registry.ModEntities.DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			net.minecraft.world.phys.Vec3 point = new net.minecraft.world.phys.Vec3(origin.getX() + at.x, origin.getY() + at.y, origin.getZ() + at.z);
+			source.setPos(point.x, point.y, point.z);
+			net.blockflight.server.WarheadEffects.detonate(level, warhead, source, null, point, axis);
+			cfg.kamikazeBreaksBlocks = saved;
+			float[] hurt = new float[z.size()];
+			for (int i = 0; i < z.size(); i++) {
+				hurt[i] = 200 - z.get(i).getHealth();
+				z.get(i).discard();
+			}
+			srv.getCommands().performPrefixedCommand(srv.createCommandSourceStack(), "kill @e[type=item]");
+			return hurt;
+		});
+	}
+
+	private static void setBox(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos a, net.minecraft.core.BlockPos b,
+		net.minecraft.world.level.block.Block block) {
+		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(a, b)) {
+			level.setBlock(p, block.defaultBlockState(), 2);
+		}
+	}
+
+	/**
+	 * Payload dropper on a 10": the down camera with the impact marker, Drop releases one live warhead that goes off where
+	 * it lands, the drone gets lighter at once; nothing drops while the payload is safe.
+	 */
+	private void dropper(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		// At a set height: the player may be standing at the bottom of an earlier crater, on bedrock.
+		net.minecraft.core.BlockPos area = world.getServer().computeOnServer(srv -> {
+			net.minecraft.core.BlockPos p = srv.getPlayerList().getPlayers().get(0).blockPosition();
+			return new net.minecraft.core.BlockPos(p.getX(), srv.overworld().getMinY() + 4, p.getZ() + 14);
+		});
+		world.getServer().runCommand(fill(area.offset(-4, 0, -4), area.offset(4, 15, 4), "minecraft:air"));
+		world.getServer().runCommand(fill(area.offset(-4, -3, -4), area.offset(4, -1, 4), "minecraft:stone"));
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnDrone(srv,
+			new net.minecraft.world.phys.Vec3(area.getX() + 0.5, area.getY(), area.getZ() + 0.5), Frame.TEN, true, null,
+			// The first one out is a 2-TNT HE (power 4, breaks stone like TNT); from 12 blocks up its blast (8) and
+			// fragments (10) don't reach the drone.
+			java.util.List.of(Warhead.of(WarheadType.HE, 2), Warhead.of(WarheadType.HE, 1), Warhead.of(WarheadType.THERMAL, 1))));
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id), "should fly the 10\" with the dropper");
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().hasDropper() && FpvSession.get().drone().bombCount() == 3), "3 warheads loaded");
+		double massBefore = ctx.computeOnClient(mc -> FpvSession.get().flightProfile().massGrams);
+		assertTrue(massBefore == 2000 + 100 + 1200, "a 10\" with a dropper and 4 TNT of warheads weighs 3300 g, got " + massBefore);
+		net.minecraft.world.phys.Vec3 hover = new net.minecraft.world.phys.Vec3(area.getX() + 0.5, area.getY() + 12, area.getZ() + 0.5);
+		Runnable pin = () -> ctx.runOnClient(mc -> {
+			if (FpvSession.get().active()) FpvSession.get().state().resetAt(hover.x, hover.y, hover.z, 0);
+		});
+		for (int i = 0; i < 10; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		// Safe: Drop does nothing.
+		ctx.getInput().pressKey(Bindings.key(Action.DROP));
+		for (int i = 0; i < 5; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		assertTrue(serverBombs(world, id) == 3, "nothing drops while the payload is safe");
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_DOWN));
+		ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
+		for (int i = 0; i < 20 && !serverPayloadArmed(world, id); i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		assertTrue(serverPayloadArmed(world, id), "the server should learn that the payload is armed");
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().cameraDown()), "Z points the camera down");
+		double[] marker = ctx.computeOnClient(mc -> net.blockflight.client.render.OsdData.fromSession(FpvSession.get()).dropPoint);
+		assertTrue(marker != null && Math.abs(marker[1] - area.getY()) < 0.3 && Math.abs(marker[0] - hover.x) < 0.5,
+			"the impact marker should sit on the ground under the drone, got " + java.util.Arrays.toString(marker));
+		pin.run();
+		ctx.waitTicks(2);
+		ctx.takeScreenshot("30-dropper-down-camera");
+		int groundBefore = world.getServer().computeOnServer(srv -> countSolid(srv, area.offset(-2, -3, -2), area.offset(2, -1, 2)));
+		ctx.getInput().pressKey(Bindings.key(Action.DROP));
+		for (int i = 0; i < 20 && serverBombs(world, id) != 2; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		assertTrue(serverBombs(world, id) == 2, "Drop releases one warhead");
+		for (int i = 0; i < 10; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		double massAfter = ctx.computeOnClient(mc -> FpvSession.get().flightProfile().massGrams);
+		assertTrue(massAfter == 2700, "the pilot's client flies 600 g lighter at once, got " + massAfter);
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id)) != null, "the drone is still there");
+		for (int i = 0; i < 80 && world.getServer().computeOnServer(srv -> countBombs(srv, area) > 0); i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		int groundAfter = world.getServer().computeOnServer(srv -> countSolid(srv, area.offset(-2, -3, -2), area.offset(2, -1, 2)));
+		System.out.println("[blockflight-test] dropper: ground " + groundBefore + " -> " + groundAfter);
+		assertTrue(world.getServer().computeOnServer(srv -> countBombs(srv, area)) == 0, "the dropped warhead should have gone off");
+		assertTrue(groundAfter < groundBefore, "it goes off where it lands");
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_DOWN));
+		ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
+		ctx.waitTicks(2);
+		exitGoggles(ctx);
+		world.getServer().runOnServer(srv -> srv.overworld().getEntity(id).discard());
+	}
+
+	private static int serverBombs(TestSingleplayerContext world, java.util.UUID id) {
+		return world.getServer().computeOnServer(srv ->
+			srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d ? d.bombCount() : -1);
+	}
+
+	private static int countBombs(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos area) {
+		return srv.overworld().getEntitiesOfClass(net.blockflight.entity.DroppedWarheadEntity.class,
+			new net.minecraft.world.phys.AABB(area).inflate(16)).size();
+	}
+
+	private static int countSolid(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos a, net.minecraft.core.BlockPos b) {
+		int n = 0;
+		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(a, b)) {
+			if (!srv.overworld().getBlockState(p).isAir()) n++;
+		}
+		return n;
+	}
+
+	/** A Kamikaze Drone saved by an older version, and the old items: they become a 5" with a pack and an HE warhead. */
+	private void legacy(TestSingleplayerContext world) {
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
+		world.getServer().runCommand(String.format("summon blockflight:kamikaze_drone %d %d %d {payload_power:8}", base.getX() + 3, base.getY() + 1, base.getZ() - 4));
+		String old = world.getServer().computeOnServer(srv -> {
+			var found = srv.overworld().getEntitiesOfClass(net.blockflight.entity.KamikazeDroneEntity.class,
+				new net.minecraft.world.phys.AABB(base).inflate(8));
+			if (found.size() != 1) return "found " + found.size();
+			var d = found.get(0);
+			String s = d.frame() + " " + d.hasBattery() + " " + d.warhead();
+			d.discard();
+			return s;
+		});
+		assertTrue(old.equals("FIVE true " + Warhead.of(WarheadType.HE, 4)), "an old kamikaze entity loads as a 5\" with a 4-TNT HE warhead, got " + old);
+		String item = world.getServer().computeOnServer(srv -> {
+			var stack = new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.KAMIKAZE_DRONE);
+			stack.set(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, 4);
+			var d = net.blockflight.registry.ModEntities.DRONE.create(srv.overworld(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			d.copyFromStack(stack);
+			var creative = new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.CREATIVE_KAMIKAZE_DRONE);
+			creative.set(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, 77);
+			return d.frame() + " " + d.hasBattery() + " " + d.warhead() + " / " + net.blockflight.item.DroneItem.warhead(creative);
+		});
+		assertTrue(item.equals("FIVE true " + Warhead.of(WarheadType.HE, 2) + " / " + Warhead.creative(WarheadType.HE, 77)),
+			"old kamikaze items place as a 5\" with an HE warhead, got " + item);
 	}
 
 	private static void assertTrue(boolean cond, String msg) {
@@ -1909,6 +2334,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				net.minecraft.world.entity.EntitySpawnReason.COMMAND);
 			d.setPos(player.getX() + 2, player.getY(), player.getZ());
 			level.addFreshEntity(d);
+			d.installBattery(1F);
 			d.setWear(0.3F, new float[] {1, 0.2F, 1, 1}, 0);
 			var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
 			player.setItemInHand(hand, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.SPARE_PROPS, 3));

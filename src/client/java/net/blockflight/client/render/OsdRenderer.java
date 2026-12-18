@@ -9,7 +9,9 @@ import net.blockflight.Blockflight;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.OsdStore;
 import net.blockflight.client.record.Recorder;
+import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.LostVideo;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.osd.OsdConfig;
@@ -71,16 +73,19 @@ public final class OsdRenderer implements HudElement {
 	*///?}
 		FpvSession session = FpvSession.get();
 		VideoReceiver watch = VideoReceiver.get();
+		if (LostVideo.showing() || session.linkLost()) {
+			// No video at all: the goggles show only snow, whatever the static settings, and no OSD (the video
+			// carried it). The goggles' own recording indicator stays.
+			drawStatic(g, g.guiWidth(), g.guiHeight(), 1, true);
+			drawRecIndicator(g);
+			return;
+		}
 		if (!session.active() && watch.watching()) {
 			drawWatched(g, watch);
 			return;
 		}
 		if (!session.active()) {
-			if (Recorder.get().isRecording()) {
-				Font font = Minecraft.getInstance().font;
-				String rec = recText();
-				Gfx.text(g, font, rec, g.guiWidth() - font.width(rec) - 4, 4, 0xFFFF4040, true);
-			}
+			drawRecIndicator(g);
 			return;
 		}
 		OsdConfig cfg = OsdStore.get();
@@ -90,14 +95,19 @@ public final class OsdRenderer implements HudElement {
 		boolean fpv = ClientConfig.get().cameraView == ClientConfig.CameraView.FPV;
 
 		if (fpv && cfg.staticStrength > 0) {
-			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength);
+			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength, false);
 		}
 		if (!cfg.enabled) {
 			return;
 		}
 		if (fpv) {
 			drawCrosshair(g, cfg, w / 2, h / 2);
-			drawHorizon(g, cfg, data, w, h);
+			if (!data.cameraDown) {
+				drawHorizon(g, cfg, data, w, h);
+			}
+			if (data.dropPoint != null) {
+				drawDropMarker(g, cfg, data, w, h);
+			}
 		}
 		for (OsdElement e : OsdElement.values()) {
 			if (cfg.placement(e).enabled) {
@@ -117,7 +127,7 @@ public final class OsdRenderer implements HudElement {
 		int h = g.guiHeight();
 		OsdData data = OsdData.fromWatched(watch);
 		if (cfg.staticStrength > 0) {
-			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength);
+			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength, false);
 		}
 		if (!cfg.enabled) {
 			return;
@@ -196,7 +206,7 @@ public final class OsdRenderer implements HudElement {
 				show = Recorder.get().isRecording() || editor;
 			}
 			case PAYLOAD -> {
-				text = d.payloadArmed ? "PAYLOAD ARMED" : d.payloadNeedsCycle ? "PAYLOAD SWITCH" : "PAYLOAD SAFE";
+				text = d.payloadName + (d.payloadArmed ? " ARMED" : d.payloadNeedsCycle ? " SWITCH" : " SAFE");
 				boolean alert = d.payloadArmed || d.payloadNeedsCycle;
 				color = alert ? warn : color;
 				show = (d.kamikaze || editor) && (!d.payloadArmed || blinkOn || editor);
@@ -244,6 +254,58 @@ public final class OsdRenderer implements HudElement {
 			drawText(g, font, cfg, text, box.x0, box.y0, s, color, dimmed);
 		}
 		return box;
+	}
+
+	/** The goggles' recording indicator alone, top right (when there's no OSD to carry it). */
+	//? if >=26.1 {
+	private static void drawRecIndicator(GuiGraphicsExtractor g) {
+	//?} else {
+	/*private static void drawRecIndicator(GuiGraphics g) {
+	*///?}
+		if (Recorder.get().isRecording()) {
+			Font font = Minecraft.getInstance().font;
+			String rec = recText();
+			Gfx.text(g, font, rec, g.guiWidth() - font.width(rec) - 4, 4, 0xFFFF4040, true);
+		}
+	}
+
+	/**
+	 * The payload dropper's aim point: where a warhead released now would land, projected through the FPV camera, with
+	 * the seconds it would fall.
+	 */
+	//? if >=26.1 {
+	private static void drawDropMarker(GuiGraphicsExtractor g, OsdConfig cfg, OsdData d, int w, int h) {
+	//?} else {
+	/*private static void drawDropMarker(GuiGraphics g, OsdConfig cfg, OsdData d, int w, int h) {
+	*///?}
+		double[] p = d.dropPoint;
+		net.minecraft.world.phys.Vec3 cam = FpvCamera.lastPosition;
+		org.joml.Vector3d local = FpvCamera.lastRotation.transformInverse(new org.joml.Vector3d(p[0] - cam.x, p[1] - cam.y, p[2] - cam.z));
+		if (local.z > -0.05) {
+			return; // behind the camera
+		}
+		double f = (h / 2.0) / Math.tan(Math.toRadians(d.verticalFov) / 2);
+		int x = (int) Math.round(w / 2.0 + local.x / -local.z * f);
+		int y = (int) Math.round(h / 2.0 - local.y / -local.z * f);
+		if (x < -20 || x > w + 20 || y < -20 || y > h + 20) {
+			return;
+		}
+		int c = cfg.argb(cfg.warningColor);
+		int s = Math.max(1, (int) Math.round(cfg.scale));
+		int r = 6 * s;
+		// A square with a gap in each side, and a center dot.
+		g.fill(x - r, y - r, x - r / 3, y - r + s, c);
+		g.fill(x + r / 3, y - r, x + r + s, y - r + s, c);
+		g.fill(x - r, y + r, x - r / 3, y + r + s, c);
+		g.fill(x + r / 3, y + r, x + r + s, y + r + s, c);
+		g.fill(x - r, y - r, x - r + s, y - r / 3, c);
+		g.fill(x - r, y + r / 3, x - r + s, y + r + s, c);
+		g.fill(x + r, y - r, x + r + s, y - r / 3, c);
+		g.fill(x + r, y + r / 3, x + r + s, y + r + s, c);
+		g.fill(x, y, x + s, y + s, c);
+		Font font = Minecraft.getInstance().font;
+		String t = String.format("%.1fs", p[3] / 20.0);
+		drawText(g, font, cfg, t, x - (int) (font.width(t) * cfg.scale / 2), y + r + 3 * s, cfg.scale, cfg.warningColor, false);
 	}
 
 	private static String recText() {
@@ -484,10 +546,13 @@ public final class OsdRenderer implements HudElement {
 	 * check quadratic and tanked the frame rate far out or behind terrain.)
 	 */
 	//? if >=26.1 {
-	private void drawStatic(GuiGraphicsExtractor g, int w, int h, double loss) {
+	private void drawStatic(GuiGraphicsExtractor g, int w, int h, double loss, boolean opaque) {
 	//?} else {
-	/*private void drawStatic(GuiGraphics g, int w, int h, double loss) {
+	/*private void drawStatic(GuiGraphics g, int w, int h, double loss, boolean opaque) {
 	*///?}
+		if (opaque) {
+			g.fill(0, 0, w, h, 0xFF181818); // nothing of the picture shows through
+		}
 		if (loss < 0.03) return;
 		double n = Math.min(1, loss);
 		if (n > 0.55) {

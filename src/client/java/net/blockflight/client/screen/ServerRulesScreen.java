@@ -102,11 +102,12 @@ public class ServerRulesScreen extends SettingsScreen {
 				+ "Higher: tighter (200% = no spread).");
 		number(s, "Drone light level", () -> r.droneLightLevel, v -> r.droneLightLevel = (int) Math.round(v), 0, ServerConfig.MAX_LIGHT_LEVEL,
 			1, r.droneLightLevel == 0 ? "off" : String.valueOf(r.droneLightLevel), "%.0f", "0 = drone lights off.");
-		s.add(new Setting.Header("Kamikaze"));
+		s.add(new Setting.Header("Warheads"));
 		number(s, "Strongest blast", () -> r.kamikazeMaxExplosionPower, v -> r.kamikazeMaxExplosionPower = (float) v, 0,
 			ServerConfig.MAX_EXPLOSION_POWER, 1, String.format("%.0f", r.kamikazeMaxExplosionPower), "%.0f",
-			"0 = no blasts. TNT is 4. Big blasts can lag the server.");
-		toggle(s, "Blasts break blocks", () -> r.kamikazeBreaksBlocks, v -> r.kamikazeBreaksBlocks = v);
+			"Caps every warhead (2 per TNT; creative up to 500). 0 = no blasts. TNT is 4. Big blasts can lag the server.");
+		toggle(s, "Warheads change blocks", () -> r.kamikazeBreaksBlocks, v -> r.kamikazeBreaksBlocks = v,
+			"HE blasts break blocks, AP jets punch holes, thermobaric fireballs light fires.");
 		s.add(new Setting.Header("Jammers"));
 		number(s, "Jammer block radius", () -> r.jammerRadius, v -> r.jammerRadius = (int) Math.round(v), 0, ServerConfig.MAX_JAMMER_RANGE, 1,
 			r.jammerRadius == 0 ? "off" : r.jammerRadius + " blocks", "%.0f blocks", "0 = jammer blocks off. Full jamming inside half of it.");

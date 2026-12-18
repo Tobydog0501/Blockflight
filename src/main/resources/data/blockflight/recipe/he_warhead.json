@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "minecraft:iron_ingot",
+    "minecraft:tnt"
+  ],
+  "result": {
+    "id": "blockflight:he_warhead",
+    "components": {
+      "blockflight:tnt": 1
+    }
+  }
+}

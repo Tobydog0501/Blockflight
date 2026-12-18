@@ -60,6 +60,7 @@ public class BlockflightFabricClient implements ClientModInitializer {
 		EntityRendererRegistry.register(ModEntities.DRONE, DroneRenderer::new);
 		EntityRendererRegistry.register(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
 		EntityRendererRegistry.register(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
+		EntityRendererRegistry.register(ModEntities.DROPPED_WARHEAD, net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
 
 		HudElementRegistry.addLast(Blockflight.id("osd"), new OsdRenderer());
 		for (Identifier id : HIDDEN_IN_FPV) {

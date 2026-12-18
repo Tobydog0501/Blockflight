@@ -23,6 +23,7 @@ stonecutter.parameters {
 			replace("projectile.hurtingprojectile.LargeFireball", "projectile.LargeFireball")
 			replace("projectile.hurtingprojectile.SmallFireball", "projectile.SmallFireball")
 			replace("projectile.hurtingprojectile.windcharge.BreezeWindCharge", "projectile.windcharge.BreezeWindCharge")
+			replace("projectile.throwableitemprojectile.ThrowableItemProjectile", "projectile.ThrowableItemProjectile")
 			replace("net.minecraft.util.Util", "net.minecraft.Util")
 			// Renamed methods.
 			replace(".getMinY()", ".getMinBuildHeight()")
@@ -48,6 +49,7 @@ stonecutter.parameters {
 			replace("SoundEvents.ARMOR_EQUIP_GENERIC.value()", "SoundEvents.ARMOR_EQUIP_GENERIC")
 			replace("SoundEvents.ARMOR_EQUIP_IRON.value()", "SoundEvents.ARMOR_EQUIP_IRON")
 			replace("SoundEvents.ARMOR_EQUIP_LEATHER.value()", "SoundEvents.ARMOR_EQUIP_LEATHER")
+			replace("SoundEvents.ARMOR_EQUIP_CHAIN.value()", "SoundEvents.ARMOR_EQUIP_CHAIN")
 		}
 	}
 }

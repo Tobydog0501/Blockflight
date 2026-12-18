@@ -1,0 +1,145 @@
+# Developing Blockflight
+
+One codebase builds every supported Minecraft version and mod loader with [Stonecutter](https://stonecutter.kikugie.dev/).
+The code in `src/` is written for the newest version (26.3, Fabric). The few lines that differ on older versions sit in
+`//? if` blocks:
+
+```java
+//? if >=26.1 {
+player.sendOverlayMessage(message);
+//?} else {
+/*player.displayClientMessage(message, true);
+*///?}
+```
+
+For each version, Stonecutter writes a copy of `src/` with the right blocks commented in and out to
+`versions/<mc>/build/generated/stonecutter/`, and compiles that.
+
+- **Versions:** the list lives in `settings.gradle.kts`: `1.21.11` and `26.3` (Fabric), `1.21.1-neoforge`,
+  `1.21.11-neoforge` and `26.3-neoforge`, and `1.20.1-forge`.
+- **Shared settings:** the mod version and dependency versions live in `stonecutter.properties.toml`.
+- **Build scripts:** `build.gradle.kts` builds the Fabric versions (Loom), `build.neoforge.gradle.kts` the NeoForge ones
+  (ModDevGradle), and `build.forge.gradle.kts` the Forge one (ModDevGradle's legacyforge plugin: SRG reobfuscation,
+  mixin refmaps, MixinExtras bundled with jarJar). `stonecutter.gradle.kts` holds what applies to all of them: the
+  renames between Minecraft versions (e.g. `Identifier` → `ResourceLocation`) and the `fabric`/`neoforge`/`forge`
+  constants.
+- **Mod loaders:** loader differences use `//? if fabric {` / `//? if neoforge {` / `//? if forge {` blocks, and are kept to a few places
+  (Fabric API code that only one Minecraft version needs is guarded with both, e.g. `//? if fabric && >=26.1 {`):
+  - the entry points: `fabric/BlockflightFabric`, `client/fabric/BlockflightFabricClient`, `neoforge/BlockflightNeoForge`,
+    `client/neoforge/BlockflightNeoForgeClient`, `forge/BlockflightForge` and `client/forge/BlockflightForgeClient`. These register content, keys, renderers and the HUD, and hook
+    the loader's events up to the shared code (`Blockflight`, `BlockflightClient`, `PilotSessions`);
+  - `platform/Platform` (config folder, installed mods);
+  - `network/Net` and `client/net/ClientNet` (sending and receiving the mod's packets; on Forge they all travel in one
+    `SimpleChannel` envelope).
+- **Before 1.20.5:** 1.20.1 has no data components and no `StreamCodec`/`CustomPacketPayload`. Item data goes through
+  `registry/ItemData` (NBT under the component ids on 1.20.1), and `legacy/` holds small stand-ins for the packet
+  classes, which `stonecutter.gradle.kts` points the imports at.
+- **Resources:** recipes are written in the 1.21.2+ format; the NeoForge build rewrites their ingredients to the
+  1.21.1 format, and the Forge build to 1.20.1 (also `"item"`/`"nbt"` results, plural data folders, a `pack.mcmeta`).
+
+Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the foojay toolchain resolver.
+
+```sh
+./gradlew build buildAndCollect          # every version: compiles, runs the unit tests, and copies the jars
+                                         # to build/libs/<mod version>/
+./gradlew :26.3:build                    # one version (its jar goes to versions/26.3/build/libs/)
+./gradlew :26.3:test                     # physics/rates/calibration/video unit tests only
+./gradlew :26.3:runClient                # dev client (also :26.3:runServer, :1.21.11:runClient, ...)
+./gradlew :1.21.1-neoforge:runClient     # NeoForge dev client (run/neoforge/; also :1.21.1-neoforge:runServer)
+./gradlew :26.3-neoforge:runClient       # other NeoForge versions run in run/neoforge-<mc>/ (servers in
+                                         # run/neoforge-server-<mc>/)
+./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
+# Automated in-game smoke test:
+SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
+xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
+# Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
+SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
+```
+
+`-Preplaymod` also puts Replay Mod in `runClient`. The mod itself only talks to Replay Mod by reflection
+(`client/compat/ReplayModCompat`) and two optional `@Pseudo` mixins that hide its HUD in the goggles
+(`ReplayOverlayMixin`, `RecordingIndicatorMixin`), so the jar has no dependency on it.
+
+CI doesn't run the in-game test, because it's too slow and flaky on free GitHub runners. Run it for each Fabric
+version before tagging a release. The NeoForge and Forge versions have no automated in-game test: try them in
+`:<mc>-neoforge:runClient` / `:1.20.1-forge:runClient` (fly, OSD, DVR, warheads, dropper, jammer, the Mods list's *Config* button).
+
+**Working on an older version.** Your IDE sees `src/` as the active version (26.3 by default). To edit or debug
+1.21.11 code with working completion, run the Gradle task *stonecutter › Set active project to 1.21.11*. It
+rewrites the `//?` blocks in `src/` so the 1.21.11 code is live. Switch back with *Set active project to 26.3*
+before you commit. Builds don't depend on the active version, because each version is always generated from `src/`.
+
+**Adding a Minecraft version:**
+
+1. Add it to `versions(...)` in `settings.gradle.kts` (for NeoForge: to the `listOf(...)` the NeoForge versions are
+   made from).
+2. Add a `["<mc>"]` table with its Fabric API version (or `["<mc>-neoforge"]` with its NeoForge version) to
+   `stonecutter.properties.toml`.
+3. Run `./gradlew :<mc>:build`, then fix what breaks with `//? if` blocks. Prefer small version-specific classes,
+   like `record/FrameGrabber` or the joystick backends.
+4. CI picks up the new version automatically (it reads the list from `settings.gradle.kts`).
+
+**CI and releases** (`.github/workflows/build.yml`):
+
+- **Every push and pull request:** builds and unit-tests every version, each in its own parallel job (a NeoForge setup
+  alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
+- **Releasing:**
+  1. Set `mod.version` in `stonecutter.properties.toml` and push.
+  2. Tag the commit: `git tag v0.6.0 && git push origin v0.6.0`.
+  3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
+- **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
+
+The game test covers:
+
+- quick deploy, arm, climb, roll, the camera views and reset;
+- every settings screen;
+- DVR: a clean and an OSD recording (built-in MOV), checked and with a frame saved as a JPEG;
+- freecam: a client-only rig, collide vs ghost, refused when the server disallows it;
+- a drag in the OSD layout editor;
+- kamikaze warheads: entity even with Freecam selected, payload switch, Detonate, the lost-video static and the
+  goggles coming off a second later, the impact fuse breaking a stone wall, an armed one left behind going off when
+  it lands, crafting every warhead size, a 7" with 1.5 kg;
+- the Creative Warhead: type button, the blast power slider and its limits, fixed 1.2 kg, the server cap;
+- 0.6.0 parts: the creative tab, fitting LiPos (wrong size refused), warheads within the weight limit, dropper
+  loading, sneak pick-up, NO BATTERY, every frame size side by side;
+- the warhead types against no-AI zombies: HE open vs behind a wall, thermobaric in a room (also behind a pillar)
+  vs in the open, AP through 3 stone but not obsidian;
+- the dropper: down camera and impact marker, Drop only while armed, lighter at once, the bomb going off on landing;
+- old Kamikaze Drone entities and items loading as a 5" with an HE warhead;
+- the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
+- a resting drone falling once the block under it is broken;
+- a dedicated-server round trip;
+- with `-Preplaymod` (instead of all of the above): a recorded flight not taking over the replay, Freecam in a
+  replay (also while it's paused), the radio's play/pause in Hold and Toggle mode, the speed pot, and Replay
+  Mod's HUD hidden while flying (check the `replay-*` screenshots).
+
+It writes screenshots to `versions/<mc>/build/run/clientGameTest/screenshots/`.
+
+Notes for porting:
+
+- Minecraft 26.x uses **SDL3** for windowing and input; 1.21.x uses GLFW. `JoystickManager` reads controllers through
+  `SdlJoystickBackend` or `GlfwJoystickBackend`. The SDL backend starts SDL's joystick subsystem itself, because
+  Minecraft only initializes video.
+- Key constants are `InputConstants.KEY_*` (SDL scancodes on 26.x, GLFW key codes on 1.21.x).
+- Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
+  - `CameraMixin` overrides the camera quaternion;
+  - the HUD goes through Fabric's `HudElementRegistry` (NeoForge: its GUI layer events);
+  - the drone uses a standard entity renderer.
+
+## Layout
+
+- `src/main/java/net/blockflight/physics`: flight model and frame sizes (pure Java + JOML, unit tested).
+- `src/main/java/net/blockflight/payload`: warheads, loadout rules, thermobaric/AP/drop maths (pure Java, unit tested);
+  `server/WarheadEffects` applies them in the world.
+- `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).
+- `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
+- `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
+- `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions.
+- `src/main/java/net/blockflight/{fabric,neoforge,platform}` and `src/client/java/net/blockflight/client/{fabric,neoforge,net}`:
+  the mod-loader entry points and the small loader layer.
+- `src/client/java/net/blockflight/client`: radio input, session/arming, camera, OSD, screens, mixins, DVR
+  (`record/`; `FrameGrabber` holds all of its GPU calls).
+- `src/gametest`: the automated client game test.
+- `versions/<mc>/`: Stonecutter's per-version build output (generated, not committed).
+- `tools/gen_textures.py`: regenerates the pixel-art textures; `tools/gen_data.py` the item models and the frame,
+  LiPo, dropper and warhead recipes.

@@ -24,10 +24,17 @@ public enum Action {
 	TOGGLE_OSD("osd", InputConstants.UNKNOWN.getValue()),
 	/** DVR: by default a press starts recording and the next one stops it. */
 	RECORD("record", InputConstants.KEY_J, SwitchMode.TOGGLE, SwitchMode.TOGGLE),
-	/** Kamikaze drones: makes the payload live (impact fuse and Detonate). Independent of motor arming. */
+	/**
+	 * Drones with a warhead or a dropper: makes the payload live (impact fuse, Detonate, Drop). Independent of motor
+	 * arming.
+	 */
 	ARM_PAYLOAD("arm_payload", InputConstants.KEY_Y, SwitchMode.HOLD, SwitchMode.TOGGLE),
 	/** Kamikaze drones: sets off an armed payload. */
 	DETONATE("detonate", InputConstants.KEY_U),
+	/** Payload dropper: releases the next warhead (the payload must be armed). */
+	DROP("drop", InputConstants.KEY_G),
+	/** Points the FPV camera straight down, top of the picture toward the heading: to aim the dropper. */
+	CAMERA_DOWN("camera_down", InputConstants.KEY_Z, SwitchMode.HOLD, SwitchMode.TOGGLE),
 	/** GPS Rescue: the quad flies itself home and lands while this is on. */
 	GPS_RESCUE("gps_rescue", InputConstants.UNKNOWN.getValue(), SwitchMode.HOLD, SwitchMode.TOGGLE),
 	/** Watch the video of the pilot on your channel (goggles on, not flying), or stop watching. */

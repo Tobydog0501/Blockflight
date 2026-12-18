@@ -8,15 +8,23 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import net.blockflight.Blockflight;
 import net.blockflight.config.ServerConfig;
+import net.blockflight.item.BatteryItem;
+import net.blockflight.item.DroneItem;
+import net.blockflight.item.WarheadItem;
+import net.blockflight.payload.Loadout;
+import net.blockflight.payload.Warhead;
+import net.blockflight.payload.WarheadType;
 import net.blockflight.physics.DronePhysics;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
 import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
+import net.blockflight.physics.Frame;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
 import net.blockflight.server.PilotSessions;
+import net.blockflight.server.WarheadEffects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 //? if <1.21.2 {
@@ -36,7 +44,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
 //? if >=1.21.2 {
 import net.minecraft.world.entity.InterpolationHandler;
 //?}
@@ -62,15 +72,24 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
+import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A quadcopter in the world.
+ * A quadcopter in the world, built from parts: a frame ({@link Frame}: 3", 5", 7" or 10", which fixes its hardware),
+ * a LiPo of that size (or none: then it can't arm), props, and on the bigger frames either a warhead (a kamikaze) or
+ * a payload dropper with up to five warheads.
  *
  * <p>While someone pilots it, the pilot's client runs the physics and is authoritative over the motion; the server
  * relays it to everyone else. While nobody pilots it, the server simulates it as an unpowered body (it falls,
  * tumbles and settles, and falls again if what it settled on goes away).
+ *
+ * <p>A payload is made live by the pilot's "Arm payload" switch; the client tells the server (ArmPayloadC2S). A
+ * kamikaze goes off when the pilot's client reports a nose-first hit or Detonate. If an armed drone is shot down (or
+ * blown up, or hit), a kamikaze's warhead goes off where it is and a dropper's warheads fall live. Leaving the goggles
+ * doesn't make the payload safe: a kamikaze left armed falls and goes off as soon as it touches a block. A new flight
+ * starts safe.
  */
 public class DroneEntity extends Entity {
 	/**
@@ -98,6 +117,21 @@ public class DroneEntity extends Entity {
 	private static final EntityDataAccessor<String> DATA_PILOT_NAME = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.STRING);
 	private static final EntityDataAccessor<Float> DATA_VOLTAGE = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Float> DATA_JAM = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+	// Parts: what the pilot's client flies with and the renderer draws.
+	private static final EntityDataAccessor<Integer> DATA_FRAME = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Boolean> DATA_BATTERY = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
+	/** {@link #PAYLOAD_NONE}, {@link #PAYLOAD_WARHEAD} or {@link #PAYLOAD_DROPPER}. */
+	private static final EntityDataAccessor<Integer> DATA_PAYLOAD = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+	/** The kamikaze warhead's type (ordinal), plus {@link #CREATIVE_FLAG} for a creative one. */
+	private static final EntityDataAccessor<Integer> DATA_WARHEAD = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+	/** The dropper's warheads, 2 bits each (type ordinal + 1, 0 = empty), first to drop in the lowest bits. */
+	private static final EntityDataAccessor<Integer> DATA_BOMBS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+	/** Everything carried on top of the frame (grams). */
+	private static final EntityDataAccessor<Float> DATA_PAYLOAD_GRAMS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+	public static final int PAYLOAD_NONE = 0;
+	public static final int PAYLOAD_WARHEAD = 1;
+	public static final int PAYLOAD_DROPPER = 2;
+	private static final int CREATIVE_FLAG = 16;
 	/** Video channels R1..R8 (Raceband). */
 	public static final int VIDEO_CHANNELS = 8;
 	public static final int[] CHANNEL_MHZ = {5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917};
@@ -118,9 +152,23 @@ public class DroneEntity extends Entity {
 	private @Nullable UUID owner;
 	private @Nullable UUID pilot;
 
-	// Wear, kept with the drone (and its item): the pack's charge and the props' health. Server side.
+	// Parts, kept with the drone (and its item). Server side; the client sees them through the synced data.
+	private Frame frame = Frame.FIVE;
+	private boolean hasBattery;
+	/** The pack's charge, if it has one. */
 	private float batteryCharge = 1F;
 	private final float[] propHealth = {1F, 1F, 1F, 1F};
+	private @Nullable Warhead warhead;
+	/** The dropper's warheads, first to drop first; null = no dropper. */
+	private @Nullable List<Warhead> dropper;
+
+	/**
+	 * Server side: the payload is armed. Set by the pilot, and kept when they leave. Not saved (a reloaded world has it
+	 * safe); every new flight starts safe.
+	 */
+	private boolean payloadArmed;
+	/** Who armed the payload, credited with the blast after they left the goggles. */
+	private @Nullable UUID armedBy;
 
 	// Server-side unpowered simulation.
 	private final DroneState sim = new DroneState();
@@ -161,6 +209,28 @@ public class DroneEntity extends Entity {
 		builder.define(DATA_PILOT_NAME, "");
 		builder.define(DATA_VOLTAGE, 0F);
 		builder.define(DATA_JAM, 0F);
+		builder.define(DATA_FRAME, Frame.FIVE.ordinal());
+		builder.define(DATA_BATTERY, false);
+		builder.define(DATA_PAYLOAD, PAYLOAD_NONE);
+		builder.define(DATA_WARHEAD, 0);
+		builder.define(DATA_BOMBS, 0);
+		builder.define(DATA_PAYLOAD_GRAMS, 0F);
+	}
+
+	@Override
+	public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
+		super.onSyncedDataUpdated(accessor);
+		if (DATA_FRAME.equals(accessor)) {
+			refreshDimensions();
+		}
+	}
+
+	/** The box it's hit and shot in grows with the frame. */
+	@Override
+	public EntityDimensions getDimensions(Pose pose) {
+		// Called by the Entity constructor on some versions, before the synced data exists.
+		Frame f = getEntityData() == null ? Frame.FIVE : frame();
+		return EntityDimensions.scalable(f.entityWidth, f.entityHeight);
 	}
 
 	//? if >=26.1 {
@@ -294,7 +364,7 @@ public class DroneEntity extends Entity {
 			return;
 		}
 		if (fallProfile == null) {
-			fallProfile = new DroneProfile().withPayload(payloadGrams());
+			fallProfile = frame().hardware().withPayload(payloadGrams());
 		}
 		if (simInitialized && resting) {
 			if (supported(level, fallProfile)) {
@@ -345,11 +415,15 @@ public class DroneEntity extends Entity {
 	}
 
 	/**
-	 * Called while nobody flies the drone, after each physics step in which it touched a block. Returns true if the
-	 * drone is gone because of it (a kamikaze's armed payload went off).
+	 * Called while nobody flies the drone, after each physics step in which it touched a block. A kamikaze left behind
+	 * with its payload armed goes off at the first touch. Returns true if the drone is gone because of it.
 	 */
 	protected boolean onUnpilotedContact(ServerLevel level, Vector3dc center) {
-		return false;
+		if (!payloadArmed || warhead == null) {
+			return false;
+		}
+		detonate(level, culprit(level, null), center.x(), center.y(), center.z());
+		return true;
 	}
 
 	/** Server side, nobody flying it: whether it has settled (and isn't simulated until something changes). */
@@ -395,6 +469,10 @@ public class DroneEntity extends Entity {
 			getEntityData().set(DATA_ARMED, false);
 			getEntityData().set(DATA_PILOT_NAME, "");
 			simInitialized = false;
+		} else {
+			// A new flight starts safe (same as on the client). Leaving keeps an armed payload armed.
+			payloadArmed = false;
+			armedBy = null;
 		}
 	}
 
@@ -451,7 +529,35 @@ public class DroneEntity extends Entity {
 		return channel >= 0 && channel < VIDEO_CHANNELS ? "R" + (channel + 1) : "-";
 	}
 
-	// ------------------------------------------------------------------ wear
+	// ------------------------------------------------------------------ parts and wear
+
+	/** The frame size (both sides). */
+	public Frame frame() {
+		return Frame.byOrdinal(getEntityData().get(DATA_FRAME));
+	}
+
+	public void setFrame(Frame frame) {
+		this.frame = frame;
+		getEntityData().set(DATA_FRAME, frame.ordinal());
+		refreshDimensions();
+		payloadChanged();
+	}
+
+	/** Whether a LiPo is in it (both sides). Without one it can't arm. */
+	public boolean hasBattery() {
+		return getEntityData().get(DATA_BATTERY);
+	}
+
+	private void setHasBattery(boolean has) {
+		hasBattery = has;
+		getEntityData().set(DATA_BATTERY, has);
+	}
+
+	/** Puts a pack in (server side), e.g. a ready-to-fly quick-deploy drone. */
+	public void installBattery(float charge) {
+		batteryCharge = clamp01(charge, 1F);
+		setHasBattery(true);
+	}
 
 	/** Battery charge, 0..1. */
 	public float batteryCharge() {
@@ -510,6 +616,167 @@ public class DroneEntity extends Entity {
 		Quaternionf q = new Quaternionf(getEntityData().get(DATA_ROTATION));
 		rot.set(q);
 		rotO.set(q);
+	}
+
+	// ------------------------------------------------------------------ payload
+
+	/** {@link #PAYLOAD_NONE}, {@link #PAYLOAD_WARHEAD} or {@link #PAYLOAD_DROPPER} (both sides). */
+	public int payloadKind() {
+		return getEntityData().get(DATA_PAYLOAD);
+	}
+
+	/** Carries a warhead (both sides): a kamikaze. */
+	public boolean isKamikaze() {
+		return payloadKind() == PAYLOAD_WARHEAD;
+	}
+
+	/** Carries a payload dropper (both sides), loaded or not. */
+	public boolean hasDropper() {
+		return payloadKind() == PAYLOAD_DROPPER;
+	}
+
+	/** Carries a warhead or a dropper (both sides). */
+	public boolean hasPayload() {
+		return payloadKind() != PAYLOAD_NONE;
+	}
+
+	/** The kamikaze warhead's type (both sides). */
+	public WarheadType warheadType() {
+		return WarheadType.byOrdinal(getEntityData().get(DATA_WARHEAD) & (CREATIVE_FLAG - 1));
+	}
+
+	/** Whether the kamikaze warhead is a creative one (both sides). */
+	public boolean creativeWarhead() {
+		return (getEntityData().get(DATA_WARHEAD) & CREATIVE_FLAG) != 0;
+	}
+
+	/** How many warheads are in the dropper (both sides). */
+	public int bombCount() {
+		int bits = getEntityData().get(DATA_BOMBS);
+		int n = 0;
+		while (n < Loadout.MAX_BOMBS && ((bits >> (2 * n)) & 3) != 0) n++;
+		return n;
+	}
+
+	/** The type of the dropper's i-th warhead (both sides), 0 = the next to drop. */
+	public WarheadType bombType(int i) {
+		return WarheadType.byOrdinal(((getEntityData().get(DATA_BOMBS) >> (2 * i)) & 3) - 1);
+	}
+
+	/** Extra mass (grams) this drone carries on top of its frame: a warhead, or the dropper and its load (both sides). */
+	public double payloadGrams() {
+		return getEntityData().get(DATA_PAYLOAD_GRAMS);
+	}
+
+	/** The mounted warhead (server side). */
+	public @Nullable Warhead warhead() {
+		return warhead;
+	}
+
+	/** The dropper's load (server side): a copy, or null without a dropper. */
+	public @Nullable List<Warhead> dropperLoad() {
+		return dropper != null ? List.copyOf(dropper) : null;
+	}
+
+	/** Server side: mounts a warhead (or takes it off, with null). Doesn't check the rules; see {@link Loadout}. */
+	public void setWarhead(@Nullable Warhead w) {
+		warhead = w;
+		if (w != null) dropper = null;
+		syncPayload();
+	}
+
+	/** Server side: fits a dropper with this load (or takes it off, with null). */
+	public void setDropper(@Nullable List<Warhead> load) {
+		dropper = load != null ? new ArrayList<>(load) : null;
+		if (dropper != null) warhead = null;
+		syncPayload();
+	}
+
+	/** Copies the server's parts into the synced data. */
+	private void syncPayload() {
+		int kind = warhead != null ? PAYLOAD_WARHEAD : dropper != null ? PAYLOAD_DROPPER : PAYLOAD_NONE;
+		getEntityData().set(DATA_PAYLOAD, kind);
+		getEntityData().set(DATA_WARHEAD, warhead == null ? 0 : warhead.type().ordinal() | (warhead.isCreative() ? CREATIVE_FLAG : 0));
+		int bits = 0;
+		if (dropper != null) {
+			for (int i = 0; i < dropper.size() && i < Loadout.MAX_BOMBS; i++) {
+				bits |= (dropper.get(i).type().ordinal() + 1) << (2 * i);
+			}
+		}
+		getEntityData().set(DATA_BOMBS, bits);
+		getEntityData().set(DATA_PAYLOAD_GRAMS, (float) Loadout.payloadGrams(warhead, dropper));
+		if (kind == PAYLOAD_NONE) {
+			payloadArmed = false;
+			armedBy = null;
+		}
+		payloadChanged();
+	}
+
+	/** Call when {@link #payloadGrams()} or the frame changes, so the unpiloted fall uses the new mass. */
+	protected void payloadChanged() {
+		fallProfile = null;
+	}
+
+	public boolean isPayloadArmed() {
+		return payloadArmed;
+	}
+
+	public void setPayloadArmed(boolean armed) {
+		payloadArmed = armed && getPilot() != null && hasPayload();
+		armedBy = payloadArmed ? getPilot() : null;
+	}
+
+	/** Where the kamikaze's nose points: the FPV camera's axis (the drone tilted by its camera uptilt). */
+	public Vec3 noseAxis() {
+		Quaternionfc q = getEntityData().get(DATA_ROTATION);
+		Quaterniond cam = new Quaterniond(q.x(), q.y(), q.z(), q.w()).rotateX(Math.toRadians(cameraAngle()));
+		Vector3d f = cam.transform(new Vector3d(0, 0, -1));
+		return new Vec3(f.x, f.y, f.z);
+	}
+
+	/**
+	 * Who a blast counts for: a player who set it off, else the pilot, else whoever armed it (if they're online), else
+	 * whatever set it off (e.g. the mob that shot it down).
+	 */
+	private @Nullable Entity culprit(ServerLevel level, @Nullable Entity hitBy) {
+		if (hitBy instanceof Player) {
+			return hitBy;
+		}
+		UUID id = getPilot() != null ? getPilot() : armedBy;
+		Player player = id != null ? level.getServer().getPlayerList().getPlayer(id) : null;
+		return player != null ? player : hitBy;
+	}
+
+	/**
+	 * Sets off the kamikaze warhead at the given point (it does what its type does, as strong as it is, up to the
+	 * server's cap), along the nose. Kills are credited to {@code culprit} (normally the pilot).
+	 */
+	public void detonate(ServerLevel level, @Nullable Entity culprit, double x, double y, double z) {
+		Warhead w = warhead;
+		Vec3 axis = noseAxis();
+		// Gone first, or the blast would "destroy" this drone and drop it as an item.
+		discard();
+		if (w != null) {
+			WarheadEffects.detonate(level, w, this, culprit, new Vec3(x, y, z), axis);
+		}
+	}
+
+	/**
+	 * Releases the dropper's next warhead (server side): it falls live from under the drone, with the drone's
+	 * velocity. Returns false if there was none.
+	 */
+	public boolean dropBomb(ServerLevel level, @Nullable Entity culprit) {
+		if (dropper == null || dropper.isEmpty()) {
+			return false;
+		}
+		Warhead w = dropper.remove(0);
+		DroppedWarheadEntity bomb = DroppedWarheadEntity.create(level, w, this, culprit);
+		if (bomb != null) {
+			level.addFreshEntity(bomb);
+		}
+		syncPayload();
+		level.playSound(null, getX(), getY(), getZ(), SoundEvents.DISPENSER_LAUNCH, SoundSource.NEUTRAL, 0.6F, 1.6F);
+		return true;
 	}
 
 	// ------------------------------------------------------------------ drone light
@@ -603,9 +870,11 @@ public class DroneEntity extends Entity {
 	/*public InteractionResult interact(Player player, InteractionHand hand) {
 	*///?}
 		ItemStack held = player.getItemInHand(hand);
-		if (held.is(ModItems.LIPO_BATTERY) || held.is(ModItems.SPARE_PROPS)) {
+		boolean part = held.getItem() instanceof BatteryItem || held.is(ModItems.SPARE_PROPS) || held.is(ModItems.PAYLOAD_DROPPER)
+			|| WarheadItem.of(held) != null;
+		if (part) {
 			if (!level().isClientSide()) {
-				serviceWith(player, held);
+				fitPart(player, held);
 			}
 			return InteractionResult.SUCCESS;
 		}
@@ -621,100 +890,225 @@ public class DroneEntity extends Entity {
 			}
 			return InteractionResult.SUCCESS;
 		}
-		if (held.isEmpty() && player.isShiftKeyDown() && !isPiloted()) {
+		if (held.isEmpty() && !isPiloted()) {
+			if (!player.isShiftKeyDown() && !hasBattery() && !hasPayload()) {
+				return InteractionResult.PASS; // nothing to take off
+			}
 			if (!level().isClientSide()) {
-				if (!canBeFlownBy(player)) {
+				if (!canService(player)) {
 					Blockflight.overlay(player, Component.translatable("message.blockflight.not_your_drone"));
 					return InteractionResult.FAIL;
 				}
-				pickUp(player);
+				if (player.isShiftKeyDown()) {
+					pickUp(player);
+				} else {
+					takeOffPart(player);
+				}
 			}
 			return InteractionResult.SUCCESS;
 		}
 		return InteractionResult.PASS;
 	}
 
-	/** Swaps the pack for a LiPo Battery, or fits Spare Props. Not while someone flies it. */
-	private void serviceWith(Player player, ItemStack held) {
+	/** Who may change its parts: whoever may fly it, or anyone where flying others' drones is allowed. */
+	private boolean canService(Player player) {
+		return canBeFlownBy(player) || ServerConfig.get().allowFlyingOthersDrones;
+	}
+
+	/**
+	 * Right-clicked with a part (server side): a LiPo goes in (or is swapped), Spare Props replace the props, a warhead
+	 * is mounted (or loaded into the dropper), a dropper is fitted. Not while someone flies it.
+	 */
+	private void fitPart(Player player, ItemStack held) {
 		if (isPiloted()) {
 			Blockflight.overlay(player, Component.translatable("message.blockflight.drone_busy"));
 			return;
 		}
+		if (!canService(player)) {
+			Blockflight.overlay(player, Component.translatable("message.blockflight.not_your_drone"));
+			return;
+		}
+		Frame f = frame();
 		if (held.is(ModItems.SPARE_PROPS)) {
 			if (!propsDamaged()) {
 				Blockflight.overlay(player, Component.translatable("message.blockflight.props_fine"));
 				return;
 			}
 			java.util.Arrays.fill(propHealth, 1F);
-			//? if >=1.20.5 {
-			held.consume(1, player);
-			//?} else {
-			/*if (!player.getAbilities().instabuild) held.shrink(1);
-			*///?}
+			consume(held, player);
 			Blockflight.overlay(player, Component.translatable("message.blockflight.props_replaced"));
 			level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.NEUTRAL, 0.7F, 1.6F);
 			return;
 		}
-		// Battery swap: the drone gets the held pack, the player gets the drone's pack back.
-		float incoming = ItemData.getOrDefault(held, ModComponents.BATTERY_CHARGE, 1F);
-		float outgoing = batteryCharge;
-		batteryCharge = incoming;
-		if (outgoing >= 1F) {
-			ItemData.remove(held, ModComponents.BATTERY_CHARGE);
-		} else {
-			ItemData.set(held, ModComponents.BATTERY_CHARGE, outgoing);
+		if (held.getItem() instanceof BatteryItem battery) {
+			if (battery.frame() != f) {
+				Blockflight.overlay(player, Component.translatable("message.blockflight.wrong_battery", f.label, f.packName()));
+				return;
+			}
+			float incoming = BatteryItem.charge(held);
+			if (!hasBattery()) {
+				installBattery(incoming);
+				consume(held, player);
+				Blockflight.overlay(player, Component.translatable("message.blockflight.battery_installed", Math.round(incoming * 100)));
+			} else {
+				// Swap: the drone gets the held pack, the player gets the drone's pack back.
+				float outgoing = batteryCharge;
+				batteryCharge = incoming;
+				if (outgoing >= 1F) {
+					ItemData.remove(held, ModComponents.BATTERY_CHARGE);
+				} else {
+					ItemData.set(held, ModComponents.BATTERY_CHARGE, outgoing);
+				}
+				Blockflight.overlay(player, Component.translatable("message.blockflight.battery_swapped",
+					Math.round(incoming * 100), Math.round(outgoing * 100)));
+			}
+			level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.NEUTRAL, 0.6F, 1.5F);
+			return;
 		}
-		Blockflight.overlay(player, Component.translatable("message.blockflight.battery_swapped",
-			Math.round(incoming * 100), Math.round(outgoing * 100)));
-		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.NEUTRAL, 0.6F, 1.5F);
+		if (held.is(ModItems.PAYLOAD_DROPPER)) {
+			if (dropper != null) {
+				Blockflight.overlay(player, Component.translatable("message.blockflight.payload.dropper_fitted_already"));
+				return;
+			}
+			Loadout.Problem problem = Loadout.canFitDropper(f, warhead != null);
+			if (problem != null) {
+				refuse(player, problem, f);
+				return;
+			}
+			setDropper(List.of());
+			consume(held, player);
+			Blockflight.overlay(player, Component.translatable("message.blockflight.payload.dropper_fitted"));
+			RadioItem.payloadChanged(player, this);
+			level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.NEUTRAL, 0.6F, 1.2F);
+			return;
+		}
+		Warhead w = WarheadItem.of(held);
+		if (w == null) {
+			return;
+		}
+		if (dropper != null) {
+			Loadout.Problem problem = Loadout.canLoad(f, dropper, w);
+			if (problem != null) {
+				refuse(player, problem, f);
+				return;
+			}
+			List<Warhead> load = new ArrayList<>(dropper);
+			load.add(w);
+			setDropper(load);
+			consume(held, player);
+			Blockflight.overlay(player, Component.translatable("message.blockflight.payload.loaded", WarheadItem.describe(w), load.size(), Loadout.MAX_BOMBS));
+		} else {
+			Loadout.Problem problem = Loadout.canMount(f, false, w);
+			if (problem != null) {
+				refuse(player, problem, f);
+				return;
+			}
+			Warhead old = warhead;
+			setWarhead(w);
+			consume(held, player);
+			if (old != null) {
+				give(player, WarheadItem.stack(old));
+			}
+			Blockflight.overlay(player, Component.translatable("message.blockflight.payload.mounted", WarheadItem.describe(w)));
+			RadioItem.payloadChanged(player, this);
+		}
+		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_CHAIN.value(), SoundSource.NEUTRAL, 0.7F, 0.8F);
 	}
 
-	/** Extra mass (grams) this drone carries on top of the profile it is flown with. */
-	public double payloadGrams() {
-		return 0;
+	private void refuse(Player player, Loadout.Problem problem, Frame f) {
+		Blockflight.overlay(player, Component.translatable(problem.key, f.label, Math.round(f.maxPayloadGrams), Loadout.MAX_BOMBS));
 	}
 
-	/** Call when {@link #payloadGrams()} changes, so the unpiloted fall uses the new mass. */
-	protected void payloadChanged() {
-		fallProfile = null;
+	/**
+	 * Right-clicked with an empty hand (server side): takes one part off, the dropper's last warhead first, then the
+	 * dropper or the warhead, then the pack.
+	 */
+	private void takeOffPart(Player player) {
+		ItemStack part;
+		if (dropper != null && !dropper.isEmpty()) {
+			List<Warhead> load = new ArrayList<>(dropper);
+			part = WarheadItem.stack(load.remove(load.size() - 1));
+			setDropper(load);
+		} else if (dropper != null) {
+			part = new ItemStack(ModItems.PAYLOAD_DROPPER);
+			setDropper(null);
+			RadioItem.payloadChanged(player, this);
+		} else if (warhead != null) {
+			part = WarheadItem.stack(warhead);
+			setWarhead(null);
+			RadioItem.payloadChanged(player, this);
+		} else if (hasBattery()) {
+			part = new ItemStack(ModItems.battery(frame()));
+			if (batteryCharge < 1F) {
+				ItemData.set(part, ModComponents.BATTERY_CHARGE, batteryCharge);
+			}
+			setHasBattery(false);
+			batteryCharge = 1F;
+		} else {
+			return;
+		}
+		Blockflight.overlay(player, Component.translatable("message.blockflight.part_removed", part.getHoverName()));
+		give(player, part);
+		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 0.9F);
 	}
 
-	/** The item this drone is placed from, picked up as and dropped as. */
-	protected Item droneItem() {
-		return ModItems.DRONE;
+	private static void consume(ItemStack held, Player player) {
+		//? if >=1.20.5 {
+		held.consume(1, player);
+		//?} else {
+		/*if (!player.getAbilities().instabuild) held.shrink(1);
+		*///?}
 	}
 
-	/** This drone as an item stack, carrying whatever the item stores (e.g. a kamikaze's payload). */
+	private void give(Player player, ItemStack stack) {
+		if (!player.getInventory().add(stack) && level() instanceof ServerLevel serverLevel) {
+			//? if >=1.21.2 {
+			spawnAtLocation(serverLevel, stack);
+			//?} else {
+			/*spawnAtLocation(stack);
+			*///?}
+		}
+	}
+
+	/** This drone as an item stack, with all its parts. */
 	protected ItemStack droneStack() {
-		ItemStack stack = new ItemStack(droneItem());
-		if (batteryCharge < 1F) {
+		ItemStack stack = new ItemStack(ModItems.drone(frame()));
+		if (hasBattery()) {
 			ItemData.set(stack, ModComponents.BATTERY_CHARGE, batteryCharge);
 		}
 		if (propsDamaged()) {
 			ItemData.set(stack, ModComponents.PROP_HEALTH, List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]));
 		}
+		if (warhead != null) {
+			ItemData.set(stack, ModComponents.WARHEAD, warhead);
+		}
+		if (dropper != null) {
+			ItemData.set(stack, ModComponents.DROPPER, List.copyOf(dropper));
+		}
 		return stack;
 	}
 
-	/** Takes on what the item it was placed from stores (its battery and props; a kamikaze's payload). */
+	/** Takes on the parts of the item it was placed from: frame, pack, props, payload. */
 	public void copyFromStack(ItemStack stack) {
-		batteryCharge = clamp01(ItemData.getOrDefault(stack, ModComponents.BATTERY_CHARGE, 1F), 1F);
+		if (stack.getItem() instanceof DroneItem d) {
+			setFrame(d.frame());
+		}
+		Float charge = DroneItem.batteryCharge(stack);
+		batteryCharge = clamp01(charge != null ? charge : 1F, 1F);
+		setHasBattery(charge != null);
 		List<Float> props = ItemData.getOrDefault(stack, ModComponents.PROP_HEALTH, List.of());
 		for (int i = 0; i < 4; i++) {
 			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
 		}
+		warhead = DroneItem.warhead(stack);
+		List<Warhead> load = ItemData.get(stack, ModComponents.DROPPER);
+		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
+		syncPayload();
 	}
 
 	private void pickUp(Player player) {
 		if (!player.getAbilities().instabuild || !player.getInventory().contains(droneStack())) {
-			ItemStack stack = droneStack();
-			if (!player.getInventory().add(stack) && level() instanceof ServerLevel serverLevel) {
-				//? if >=1.21.2 {
-				spawnAtLocation(serverLevel, stack);
-				//?} else {
-				/*spawnAtLocation(stack);
-				*///?}
-			}
+			give(player, droneStack());
 		}
 		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 1.2F);
 		discard();
@@ -790,6 +1184,20 @@ public class DroneEntity extends Entity {
 	 * @return the message for the pilot, if someone was flying it
 	 */
 	protected String destroy(ServerLevel level, DamageSource source, boolean shot) {
+		if (payloadArmed && warhead != null) {
+			// Armed: the hit sets the warhead off, credited to whoever hit it if that's a player, else the pilot (so a
+			// mob shooting the drone down doesn't steal the pilot's kills).
+			detonate(level, culprit(level, source.getEntity()), getX(), getY() + CENTER_OFFSET, getZ());
+			return shot ? "message.blockflight.shot_down_detonated" : "message.blockflight.drone_destroyed_detonated";
+		}
+		boolean released = false;
+		if (payloadArmed && dropper != null && !dropper.isEmpty()) {
+			// Armed: the dropper's warheads fall live.
+			Entity culprit = culprit(level, source.getEntity());
+			while (dropBomb(level, culprit)) {
+				released = true;
+			}
+		}
 		if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
 			//? if >=1.21.2 {
 			spawnAtLocation(level, droneStack());
@@ -799,6 +1207,9 @@ public class DroneEntity extends Entity {
 		}
 		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.8F, 1.4F);
 		discard();
+		if (released) {
+			return shot ? "message.blockflight.shot_down_released" : "message.blockflight.drone_destroyed_released";
+		}
 		return shot ? "message.blockflight.shot_down" : "message.blockflight.drone_destroyed";
 	}
 
@@ -832,20 +1243,32 @@ public class DroneEntity extends Entity {
 		output.storeNullable("owner", UUIDUtil.CODEC, owner);
 		Quaternionfc q = getEntityData().get(DATA_ROTATION);
 		output.store("rotation", ExtraCodecs.QUATERNIONF, new Quaternionf(q));
-		output.putFloat("battery", batteryCharge);
+		output.putString("frame", frame.id);
+		if (hasBattery) {
+			output.putFloat("battery", batteryCharge);
+		}
 		output.store("props", Codec.FLOAT.listOf(), List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]));
+		output.storeNullable("warhead", ModComponents.WARHEAD_CODEC, warhead);
+		output.storeNullable("dropper", ModComponents.WARHEAD_CODEC.listOf(), dropper);
 	}
 
 	@Override
 	protected void readAdditionalSaveData(ValueInput input) {
 		owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
 		input.read("rotation", ExtraCodecs.QUATERNIONF).ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
-		// Drones saved before 0.4.0 have a full pack and new props.
+		// Drones saved before 0.6.0 have no frame (a 5") and always a pack; before 0.4.0, a full one.
+		String frameId = input.getStringOr("frame", "");
+		setFrame(Frame.byId(frameId));
 		batteryCharge = clamp01(input.getFloatOr("battery", 1F), 1F);
+		setHasBattery(frameId.isEmpty() || input.read("battery", Codec.FLOAT).isPresent());
 		List<Float> props = input.read("props", Codec.FLOAT.listOf()).orElse(List.of());
 		for (int i = 0; i < 4; i++) {
 			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
 		}
+		warhead = input.read("warhead", ModComponents.WARHEAD_CODEC).orElse(null);
+		List<Warhead> load = input.read("dropper", ModComponents.WARHEAD_CODEC.listOf()).orElse(null);
+		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
+		syncPayload();
 	}
 	//?} else {
 	/*// Same keys and formats as the newer versions' ValueOutput.
@@ -856,9 +1279,18 @@ public class DroneEntity extends Entity {
 		}
 		ExtraCodecs.QUATERNIONF.encodeStart(NbtOps.INSTANCE, new Quaternionf(getEntityData().get(DATA_ROTATION)))
 			.result().ifPresent(t -> tag.put("rotation", t));
-		tag.putFloat("battery", batteryCharge);
+		tag.putString("frame", frame.id);
+		if (hasBattery) {
+			tag.putFloat("battery", batteryCharge);
+		}
 		Codec.FLOAT.listOf().encodeStart(NbtOps.INSTANCE, List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]))
 			.result().ifPresent(t -> tag.put("props", t));
+		if (warhead != null) {
+			ModComponents.WARHEAD_CODEC.encodeStart(NbtOps.INSTANCE, warhead).result().ifPresent(t -> tag.put("warhead", t));
+		}
+		if (dropper != null) {
+			ModComponents.WARHEAD_CODEC.listOf().encodeStart(NbtOps.INSTANCE, dropper).result().ifPresent(t -> tag.put("dropper", t));
+		}
 	}
 
 	@Override
@@ -867,12 +1299,20 @@ public class DroneEntity extends Entity {
 		if (tag.contains("rotation")) {
 			ExtraCodecs.QUATERNIONF.parse(NbtOps.INSTANCE, tag.get("rotation")).result().ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
 		}
+		String frameId = tag.getString("frame");
+		setFrame(Frame.byId(frameId));
 		batteryCharge = clamp01(tag.contains("battery") ? tag.getFloat("battery") : 1F, 1F);
+		setHasBattery(frameId.isEmpty() || tag.contains("battery"));
 		List<Float> props = tag.contains("props")
 			? Codec.FLOAT.listOf().parse(NbtOps.INSTANCE, tag.get("props")).result().orElse(List.of()) : List.of();
 		for (int i = 0; i < 4; i++) {
 			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
 		}
+		warhead = tag.contains("warhead") ? ModComponents.WARHEAD_CODEC.parse(NbtOps.INSTANCE, tag.get("warhead")).result().orElse(null) : null;
+		List<Warhead> load = tag.contains("dropper")
+			? ModComponents.WARHEAD_CODEC.listOf().parse(NbtOps.INSTANCE, tag.get("dropper")).result().orElse(null) : null;
+		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
+		syncPayload();
 	}
 	*///?}
 

@@ -7,6 +7,9 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
+import net.blockflight.payload.Warhead;
+import net.blockflight.payload.WarheadType;
+
 class DronePhysicsTest {
 	private static DroneProfile calm() {
 		DroneProfile p = new DroneProfile();
@@ -174,9 +177,10 @@ class DronePhysicsTest {
 	@Test
 	void kamikazePayloadIsHeavier() {
 		DroneProfile base = calm();
-		DroneProfile loaded = base.withPayload(KamikazePayload.grams(KamikazePayload.DEFAULT_POWER));
-		assertTrue(Presets.freestyle5().withPayload(KamikazePayload.grams(KamikazePayload.DEFAULT_POWER)).massGrams > 1000,
-			"a kamikaze with the default payload on the default profile must weigh over 1 kg");
+		double grams = Warhead.of(WarheadType.HE, 3).grams();
+		DroneProfile loaded = base.withPayload(grams);
+		assertTrue(Presets.freestyle5().withPayload(grams).massGrams > 1000,
+			"a 5\" with a 3-TNT warhead must weigh over 1 kg");
 		assertEquals(650, base.massGrams, 1e-9, "the flown profile itself is unchanged");
 		assertEquals(28, base.angularResponseMs, 1e-9);
 		assertTrue(loaded.angularResponseMs > base.angularResponseMs, "extra inertia slows rotation");

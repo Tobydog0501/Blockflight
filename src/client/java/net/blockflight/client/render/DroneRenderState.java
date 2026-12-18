@@ -13,9 +13,15 @@ public class DroneRenderState {
 *///?}
 	public final Quaternionf rotation = new Quaternionf();
 	public float propAngle;
-	public boolean kamikaze;
-	/** A Creative Kamikaze Drone: drawn with a purple warhead. */
+	/** Model size for the frame (1 = 5"). */
+	public float frameScale = 1;
+	/** The warhead's type (ordinal: HE, thermal, AP), or -1 for none. */
+	public int warhead = -1;
+	/** A creative warhead: drawn purple. */
 	public boolean creative;
-	/** Size of the kamikaze warhead: 1 for the default payload, larger for heavier ones. */
+	/** Size of the warhead: 1 for 900 g (3 TNT), larger for heavier ones. */
 	public float payloadScale = 1;
+	public boolean dropper;
+	/** The dropper's bombs by slot: their types (ordinals), the next to drop first. */
+	public int[] bombs = new int[0];
 }

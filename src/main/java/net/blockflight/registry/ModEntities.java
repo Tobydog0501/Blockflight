@@ -3,6 +3,7 @@ package net.blockflight.registry;
 import net.blockflight.Blockflight;
 import net.blockflight.entity.CreativeKamikazeDroneEntity;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.DroppedWarheadEntity;
 import net.blockflight.entity.KamikazeDroneEntity;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -54,6 +55,22 @@ public final class ModEntities {
 			.build(CREATIVE_KAMIKAZE_DRONE_KEY)
 			//?} else {
 			/*.build(CREATIVE_KAMIKAZE_DRONE_KEY.location().toString())
+			*///?}
+	);
+
+	/** A warhead falling from a payload dropper. */
+	public static final ResourceKey<EntityType<?>> DROPPED_WARHEAD_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Blockflight.id("dropped_warhead"));
+	public static final EntityType<DroppedWarheadEntity> DROPPED_WARHEAD = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		DROPPED_WARHEAD_KEY,
+		EntityType.Builder.<DroppedWarheadEntity>of(DroppedWarheadEntity::new, MobCategory.MISC)
+			.sized(0.3F, 0.3F)
+			.clientTrackingRange(8)
+			.updateInterval(5)
+			//? if >=1.21.11 {
+			.build(DROPPED_WARHEAD_KEY)
+			//?} else {
+			/*.build(DROPPED_WARHEAD_KEY.location().toString())
 			*///?}
 	);
 

@@ -125,6 +125,9 @@ public final class VideoReceiver {
 			&& ClientConfig.get().videoChannel == channel;
 		if (!live) {
 			if (d.isRemoved() || d.level() != mc.level || ClientConfig.get().videoChannel != channel || ++lostTicks > LOST_TICKS) {
+				if (d.isRemoved() && d.level() == mc.level) {
+					LostVideo.start(); // the drone is gone (shot down, blown up): a second of snow, then goggles off
+				}
 				stop();
 				say(Component.translatable("message.blockflight.video_lost"));
 			}

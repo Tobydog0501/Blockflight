@@ -1,9 +1,11 @@
 package net.blockflight.item;
 
+import java.util.List;
 import java.util.function.Consumer;
 import net.blockflight.Blockflight;
 import net.blockflight.entity.DroneEntity;
-import net.blockflight.physics.KamikazePayload;
+import net.blockflight.payload.Warhead;
+import net.blockflight.physics.Frame;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
@@ -15,28 +17,65 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.EntityType;
-import java.util.function.Supplier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 //? if >=1.21.11 {
 import net.minecraft.world.item.component.TooltipDisplay;
-//?} else {
-/*import java.util.List;
-*///?}
+//?}
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
-/** Places a drone on the clicked block, owned by (and linked to the radio of) the placing player. */
+/**
+ * A drone of one frame size. Placed on the clicked block, owned by (and linked to the radio of) the placing player.
+ * It keeps its parts as item data: the pack ({@link ModComponents#BATTERY_CHARGE}, missing = no pack), the props, and
+ * a warhead or a dropper.
+ *
+ * <p>The legacy Kamikaze Drone and Creative Kamikaze Drone items (before 0.6.0) are drone items too: placed, they
+ * become a 5" drone with a pack and an HE warhead.
+ */
 public class DroneItem extends Item {
-	// Looked up on use: on Forge the items are registered before the entity types.
-	private final Supplier<EntityType<? extends DroneEntity>> type;
+	private final Frame frame;
+	private final boolean legacy;
 
-	public DroneItem(Properties properties, Supplier<EntityType<? extends DroneEntity>> type) {
+	public DroneItem(Properties properties, Frame frame) {
+		this(properties, frame, false);
+	}
+
+	public DroneItem(Properties properties, Frame frame, boolean legacy) {
 		super(properties);
-		this.type = type;
+		this.frame = frame;
+		this.legacy = legacy;
+	}
+
+	public Frame frame() {
+		return frame;
+	}
+
+	/** The pack's charge, or null if the drone has no pack. Legacy kamikaze items always had one. */
+	public static @Nullable Float batteryCharge(ItemStack stack) {
+		Float charge = ItemData.get(stack, ModComponents.BATTERY_CHARGE);
+		if (charge == null && stack.getItem() instanceof DroneItem d && d.legacy) {
+			return 1F;
+		}
+		return charge;
+	}
+
+	/** The warhead the item carries: its own, or a legacy kamikaze item's payload as an HE warhead. */
+	public static @Nullable Warhead warhead(ItemStack stack) {
+		Warhead w = ItemData.get(stack, ModComponents.WARHEAD);
+		if (w != null) return w;
+		if (stack.is(ModItems.KAMIKAZE_DRONE)) {
+			// 2 power per TNT; kamikazes from before 0.3.4 had no value and carried 3 TNT.
+			return Warhead.of(net.blockflight.payload.WarheadType.HE, ItemData.getOrDefault(stack, ModComponents.KAMIKAZE_PAYLOAD, 6) / 2);
+		}
+		if (stack.is(ModItems.CREATIVE_KAMIKAZE_DRONE)) {
+			return Warhead.creative(net.blockflight.payload.WarheadType.HE,
+				ItemData.getOrDefault(stack, ModComponents.KAMIKAZE_PAYLOAD, Warhead.CREATIVE_DEFAULT_POWER));
+		}
+		return null;
 	}
 
 	@Override
@@ -46,32 +85,46 @@ public class DroneItem extends Item {
 	/*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
 		Consumer<Component> builder = lines::add;
 	*///?}
-		if (type.get() == ModEntities.KAMIKAZE_DRONE) {
-			int power = ItemData.getOrDefault(stack, ModComponents.KAMIKAZE_PAYLOAD, KamikazePayload.DEFAULT_POWER);
-			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone.payload",
-				(int) KamikazePayload.grams(power), KamikazePayload.clamp(power)).withStyle(ChatFormatting.RED));
-			builder.accept(Component.translatable("tooltip.blockflight.kamikaze_drone").withStyle(ChatFormatting.GRAY));
+		if (legacy) {
+			builder.accept(Component.translatable("tooltip.blockflight.legacy_drone").withStyle(ChatFormatting.GOLD));
 		}
-		appendWear(stack, builder);
+		appendParts(stack, frame, builder);
 	}
 
-	/** "Battery 62% · Props 3/4" for a drone that has flown in survival (nothing for a fresh one). */
-	public static void appendWear(ItemStack stack, Consumer<Component> builder) {
-		Float charge = ItemData.get(stack, ModComponents.BATTERY_CHARGE);
-		java.util.List<Float> props = ItemData.get(stack, ModComponents.PROP_HEALTH);
-		if (charge == null && props == null) {
-			return;
+	/** The pack, props and payload of a drone item, one line each. */
+	public static void appendParts(ItemStack stack, Frame frame, Consumer<Component> builder) {
+		Float charge = batteryCharge(stack);
+		if (charge == null) {
+			builder.accept(Component.translatable("tooltip.blockflight.drone.no_battery", frame.packName()).withStyle(ChatFormatting.YELLOW));
+		} else {
+			int percent = Math.round(charge * 100);
+			builder.accept(Component.translatable("tooltip.blockflight.drone.battery", frame.packName(), percent)
+				.withStyle(percent > 20 ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
 		}
-		int percent = Math.round((charge != null ? charge : 1F) * 100);
-		int intact = 4;
+		List<Float> props = ItemData.get(stack, ModComponents.PROP_HEALTH);
 		if (props != null) {
-			intact = 0;
+			int intact = 0;
 			for (Float p : props) {
 				if (p != null && p >= 0.5F) intact++;
 			}
+			builder.accept(Component.translatable("tooltip.blockflight.drone.props", intact)
+				.withStyle(intact == 4 ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
 		}
-		builder.accept(Component.translatable("tooltip.blockflight.drone.wear", percent, intact)
-			.withStyle(percent > 20 && intact == 4 ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
+		Warhead warhead = warhead(stack);
+		List<Warhead> dropper = ItemData.get(stack, ModComponents.DROPPER);
+		if (warhead != null) {
+			builder.accept(Component.translatable("tooltip.blockflight.drone.warhead", WarheadItem.describe(warhead)).withStyle(ChatFormatting.RED));
+		} else if (dropper != null) {
+			builder.accept(Component.translatable("tooltip.blockflight.drone.dropper", dropper.size()).withStyle(ChatFormatting.RED));
+			for (Warhead w : dropper) {
+				builder.accept(Component.literal("  ").append(WarheadItem.describe(w)).withStyle(ChatFormatting.DARK_RED));
+			}
+		} else if (frame.carriesPayload()) {
+			builder.accept(Component.translatable("tooltip.blockflight.drone.payload_capacity", Math.round(frame.maxPayloadGrams))
+				.withStyle(ChatFormatting.DARK_GRAY));
+		} else {
+			builder.accept(Component.translatable("tooltip.blockflight.drone.no_payload").withStyle(ChatFormatting.DARK_GRAY));
+		}
 	}
 
 	@Override
@@ -86,10 +139,11 @@ public class DroneItem extends Item {
 		double z = context.getClickedFace().getAxis().isHorizontal() ? pos.getZ() + 0.5 : hit.z;
 		double y = context.getClickedFace() == net.minecraft.core.Direction.UP ? hit.y : pos.getY();
 
+		// Looked up on use: on Forge the items are registered before the entity types.
 		//? if >=1.21.11 {
-		DroneEntity drone = type.get().create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
+		DroneEntity drone = ModEntities.DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
 		//?} else {
-		/*DroneEntity drone = type.get().create(level);
+		/*DroneEntity drone = ModEntities.DRONE.create(level);
 		*///?}
 		if (drone == null) {
 			return InteractionResult.FAIL;

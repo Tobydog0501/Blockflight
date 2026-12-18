@@ -27,7 +27,13 @@ public final class FpvCamera {
 	public float xRot;
 
 	private float chaseYaw = Float.NaN;
+	/** The down camera's heading (radians about Y), kept while the nose points straight up or down. */
+	private double downYaw;
 	private final java.util.Random shake = new java.util.Random();
+
+	/** Where the FPV camera was last put and how it was turned (for the OSD's drop marker). */
+	public static Vec3 lastPosition = Vec3.ZERO;
+	public static final Quaterniond lastRotation = new Quaterniond();
 
 	public boolean compute(FpvSession session, float partialTicks) {
 		Minecraft mc = Minecraft.getInstance();
@@ -40,7 +46,17 @@ public final class FpvCamera {
 
 		switch (ClientConfig.get().cameraView) {
 			case FPV -> {
-				Quaterniond cam = new Quaterniond(droneRot).rotateX(Math.toRadians(profile.cameraAngle));
+				Quaterniond cam;
+				if (session.cameraDown()) {
+					// A stabilized belly camera: straight down, the top of the picture toward the heading.
+					Vector3d f = droneRot.transform(new Vector3d(0, 0, -1));
+					if (f.x * f.x + f.z * f.z > 0.0025) {
+						downYaw = Math.atan2(-f.x, -f.z);
+					}
+					cam = new Quaterniond().rotateY(downYaw).rotateX(-Math.PI / 2);
+				} else {
+					cam = new Quaterniond(droneRot).rotateX(Math.toRadians(profile.cameraAngle));
+				}
 				double vib = profile.cameraShake * session.state().motor;
 				if (vib > 0.001) {
 					double a = Math.toRadians(0.35) * vib;
@@ -49,6 +65,8 @@ public final class FpvCamera {
 				Vector3d mount = droneRot.transform(new Vector3d(MOUNT));
 				position = new Vec3(dronePos.x + mount.x, dronePos.y + mount.y, dronePos.z + mount.z);
 				rotation.set((float) cam.x, (float) cam.y, (float) cam.z, (float) cam.w);
+				lastPosition = position;
+				lastRotation.set(cam);
 				fullRotation = true;
 				detached = false;
 				chaseYaw = Float.NaN;

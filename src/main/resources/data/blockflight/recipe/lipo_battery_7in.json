@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "S": "minecraft:slime_ball",
+    "R": "minecraft:redstone",
+    "B": "minecraft:redstone_block"
+  },
+  "pattern": [
+    "CSC",
+    "CBC",
+    "CRC"
+  ],
+  "result": {
+    "id": "blockflight:lipo_battery_7in"
+  }
+}

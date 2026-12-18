@@ -2,16 +2,13 @@
   "type": "minecraft:crafting_shapeless",
   "category": "equipment",
   "ingredients": [
-    "blockflight:drone",
-    "minecraft:tnt",
-    "minecraft:tnt",
-    "minecraft:tnt",
+    "minecraft:blaze_powder",
     "minecraft:tnt"
   ],
   "result": {
-    "id": "blockflight:kamikaze_drone",
+    "id": "blockflight:thermal_warhead",
     "components": {
-      "blockflight:payload": 8
+      "blockflight:tnt": 1
     }
   }
 }

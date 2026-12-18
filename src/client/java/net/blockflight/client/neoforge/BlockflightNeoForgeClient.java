@@ -63,6 +63,7 @@ public class BlockflightNeoForgeClient {
 			event.registerEntityRenderer(ModEntities.DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
+			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
 		});
 
 		// The Mods list's Config button opens the Blockflight menu (the one on K).

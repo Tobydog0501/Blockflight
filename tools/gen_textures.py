@@ -128,9 +128,9 @@ write_png(os.path.join(ROOT, "textures", "item", "creative_kamikaze_drone.png"),
 write_png(os.path.join(ROOT, "textures", "item", "goggles.png"), from_art(GOGGLES, GOGGLES_PAL))
 write_png(os.path.join(ROOT, "textures", "item", "radio.png"), from_art(RADIO, RADIO_PAL))
 
-# ---------------------------------------------------------------- entity (64x64)
+# ---------------------------------------------------------------- entity (64x128)
 # Regions match the texOffs used in DroneModel.
-tex = [[T for _ in range(64)] for _ in range(64)]
+tex = [[T for _ in range(64)] for _ in range(128)]
 
 
 def rect(x, y, w, h, color, speckle=None):
@@ -154,11 +154,29 @@ rect(0, 48, 30, 15, hexc("e8463a"))                  # prop blade B
 rect(32, 28, 28, 14, hexc("c8352b"), hexc("a82a22"))  # kamikaze payload tube (TNT red)
 rect(32, 34, 28, 2, hexc("eeeeee"))                  # white band around the tube
 rect(32, 44, 6, 3, hexc("d6a531"))                   # brass impact fuse
+HE_RED, THERMAL_ORANGE, AP_COPPER = hexc("c8352b"), hexc("e07a1f"), hexc("b87333")
+
+
+def warheads(he, he_dark, thermal, thermal_dark, ap, ap_dark):
+    rect(32, 28, 28, 14, he, he_dark)                # HE tube
+    rect(32, 34, 28, 2, hexc("eeeeee"))              # white band around it
+    rect(0, 76, 24, 12, thermal, thermal_dark)       # thermobaric canister
+    rect(0, 80, 24, 2, hexc("ffd24a"))               # yellow band
+    rect(0, 64, 20, 10, ap, ap_dark)                 # AP shaped charge
+    rect(0, 68, 20, 1, hexc("3a3a3a"))               # its ring
+    for i, c in enumerate((he, thermal, ap)):        # dropper bombs, by type
+        rect(32 + i * 8, 90, 7, 4, c)
+        rect(32 + i * 8, 90, 7, 1, hexc("3a3a3a"))
+
+
+rect(24, 64, 12, 6, hexc("8c8c8c"), hexc("6e6e6e"))  # AP standoff probe (steel)
+rect(0, 90, 30, 14, hexc("3a3f45"), hexc("2c3036"))  # dropper rail
+warheads(HE_RED, hexc("a82a22"), THERMAL_ORANGE, hexc("c0651a"), AP_COPPER, hexc("9a5f2a"))
 write_png(os.path.join(ROOT, "textures", "entity", "drone.png"), tex)
 
-# The Creative Kamikaze Drone's sheet: the same, with a purple payload tube.
-rect(32, 28, 28, 14, hexc("8e3fd6"), hexc("7031b0"))
-rect(32, 34, 28, 2, hexc("eeeeee"))
+# A creative warhead's sheet: the same, with purple warheads.
+PURPLE, PURPLE_DARK = hexc("8e3fd6"), hexc("7031b0")
+warheads(PURPLE, PURPLE_DARK, PURPLE, PURPLE_DARK, PURPLE, PURPLE_DARK)
 write_png(os.path.join(ROOT, "textures", "entity", "creative_drone.png"), tex)
 
 # ---------------------------------------------------------------- mod icon (128x128, scaled drone)
@@ -288,3 +306,77 @@ write_png(os.path.join(ROOT, "textures", "block", "drone_jammer_top_on.png"), ja
 write_png(os.path.join(ROOT, "textures", "block", "drone_jammer_bottom.png"), jammer_bottom())
 
 print("textures written")
+
+# ---------------------------------------------------------------- 0.6.0 items (16x16)
+# Drones by frame size: the 5" art with the frame's prop color.
+for name, prop in (("drone_3in", "4ec24e"), ("drone_7in", "3a8fe8"), ("drone_10in", "f2c230")):
+    write_png(os.path.join(ROOT, "textures", "item", name + ".png"), from_art(DRONE, dict(DRONE_PAL, r=hexc(prop))))
+# LiPos by frame size: the same pack, its wrap in the frame's prop color.
+for name, wrap in (("lipo_battery_3in", "4ec24e"), ("lipo_battery_7in", "3a8fe8"), ("lipo_battery_10in", "f2c230")):
+    write_png(os.path.join(ROOT, "textures", "item", name + ".png"), from_art(LIPO, dict(LIPO_PAL, B=hexc(wrap))))
+
+WARHEAD = [
+    "................",
+    ".......ff.......",
+    "......fTTf......",
+    ".....TTTTTT.....",
+    ".....TTTTTT.....",
+    ".....WWWWWW.....",
+    ".....TTTTTT.....",
+    ".....TTDTTT.....",
+    ".....TTTTTT.....",
+    ".....TTTTTT.....",
+    ".....WWWWWW.....",
+    ".....TTTTTT.....",
+    "....kkkkkkkk....",
+    "....kk.kk.kk....",
+    "................",
+    "................",
+]
+AP_WARHEAD = [
+    ".......pp.......",
+    ".......pp.......",
+    ".......pp.......",
+    "......kkkk......",
+    ".....TTTTTT.....",
+    "....TTTTTTTT....",
+    "....WWWWWWWW....",
+    "....TTTTTTTT....",
+    "....TTTDTTTT....",
+    "....TTTTTTTT....",
+    "....TTTTTTTT....",
+    "....WWWWWWWW....",
+    "....kkkkkkkk....",
+    "....kk.kk.kk....",
+    "................",
+    "................",
+]
+WARHEAD_PAL = {".": T, "f": hexc("d6a531"), "W": hexc("eeeeee"), "k": hexc("2a2a2a"), "D": hexc("1a1a1a"),
+               "p": hexc("8c8c8c")}
+for name, art, body, band in (("he_warhead", WARHEAD, "c8352b", "eeeeee"),
+                              ("thermal_warhead", WARHEAD, "e07a1f", "ffd24a"),
+                              ("ap_warhead", AP_WARHEAD, "b87333", "3a3a3a"),
+                              ("creative_warhead", WARHEAD, "8e3fd6", "eeeeee")):
+    pal = dict(WARHEAD_PAL, T=hexc(body), W=hexc(band))
+    write_png(os.path.join(ROOT, "textures", "item", name + ".png"), from_art(art, pal))
+
+DROPPER = [
+    "................",
+    "................",
+    "................",
+    ".kkkkkkkkkkkkkk.",
+    ".kSSSSSSSSSSSSk.",
+    ".kkkkkkkkkkkkkk.",
+    "...h...h...h....",
+    "..hrh.hrh.hrh...",
+    "..rrr.rrr.rrr...",
+    "..rrr.rrr.rrr...",
+    "..rrr.rrr.rrr...",
+    "...r...r...r....",
+    "................",
+    "................",
+    "................",
+    "................",
+]
+DROPPER_PAL = {".": T, "k": hexc("2c3036"), "S": hexc("5a6068"), "h": hexc("9a9a9a"), "r": hexc("c8352b")}
+write_png(os.path.join(ROOT, "textures", "item", "payload_dropper.png"), from_art(DROPPER, DROPPER_PAL))

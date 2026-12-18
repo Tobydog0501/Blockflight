@@ -7,13 +7,13 @@ import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
+import net.blockflight.registry.ModTabs;
 import net.blockflight.server.PilotSessions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -34,9 +34,7 @@ public class BlockflightNeoForge {
 			else if (event.getRegistryKey().equals(Registries.ENTITY_TYPE)) ModEntities.init();
 			else if (event.getRegistryKey().equals(Registries.ITEM)) ModItems.init();
 			else if (event.getRegistryKey().equals(Registries.POINT_OF_INTEREST_TYPE)) ModBlocks.registerPoi();
-		});
-		modBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
-			if (event.getTabKey().equals(ModItems.CREATIVE_TAB)) ModItems.creativeTabItems(event::accept);
+			else if (event.getRegistryKey().equals(Registries.CREATIVE_MODE_TAB)) ModTabs.init();
 		});
 		modBus.addListener(RegisterPayloadHandlersEvent.class, event -> Net.register(event.registrar("1")));
 

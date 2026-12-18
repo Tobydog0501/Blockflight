@@ -7,6 +7,8 @@ import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.DroppedWarheadEntity;
+import net.blockflight.payload.DropPredictor;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
 import net.blockflight.rc.Channel;
@@ -19,10 +21,16 @@ import org.joml.Vector3d;
 public final class OsdData {
 	public String mode = "ACRO";
 	public boolean freecam;
-	/** Flying a kamikaze drone: show the payload state. */
+	/** Flying a drone with a warhead or a dropper: show the payload state. */
 	public boolean kamikaze;
+	/** What the payload is: "HE 900G", "DROP 3". */
+	public String payloadName = "HE 900G";
 	public boolean payloadArmed;
 	public boolean payloadNeedsCycle;
+	/** The down camera is on (no horizon: it means nothing looking down). */
+	public boolean cameraDown;
+	/** Where a warhead dropped now would land {x, y, z, ticks}, or null (no loaded dropper, or nothing below). */
+	public double @org.jspecify.annotations.Nullable [] dropPoint;
 	public String profile = "";
 	public boolean armed;
 	public String warning;
@@ -74,17 +82,25 @@ public final class OsdData {
 		DroneState s = session.state();
 		d.mode = session.modeName();
 		d.freecam = session.kind() == FpvSession.Kind.FREECAM;
-		d.kamikaze = session.isKamikaze();
+		d.kamikaze = session.hasPayload();
+		DroneEntity drone = session.drone();
+		if (d.kamikaze && drone != null) {
+			d.payloadName = drone.isKamikaze()
+				? drone.warheadType().osdName + " " + Math.round(drone.payloadGrams()) + "G"
+				: "DROP " + drone.bombCount();
+		}
 		d.payloadArmed = session.payloadArmed();
 		d.payloadNeedsCycle = session.payloadNeedsCycle();
-		d.profile = ProfileStore.active().name;
+		d.cameraDown = session.cameraDown();
+		DroneProfile profile = session.flightProfile();
+		// A drone entity flies its frame's hardware: show which.
+		d.profile = session.kind() == FpvSession.Kind.ENTITY && drone != null ? drone.frame().hardware().name : profile.name;
 		d.armed = s.armed;
 		FpvSession.Warning w = session.warning();
 		d.warning = w != null ? w.text : null;
 		d.turtle = session.input().turtle;
 		d.signal = session.signal().signal();
 		d.staticLevel = session.signal().staticLevel();
-		DroneProfile profile = ProfileStore.active();
 		d.batteryEnabled = profile.batteryEnabled;
 		d.voltage = s.batteryVoltage;
 		d.cells = profile.batteryCells;
@@ -111,6 +127,9 @@ public final class OsdData {
 		d.roll = Math.atan2(-right.y, Math.sqrt(right.x * right.x + right.z * right.z));
 		d.pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
 		d.verticalFov = FpvCamera.fpvVerticalFov();
+		if (session.hasDropper() && drone != null && drone.bombCount() > 0) {
+			d.dropPoint = predictDrop(s);
+		}
 		Vector3d wind = session.input().wind;
 		d.windSpeed = Math.sqrt(wind.x * wind.x + wind.z * wind.z);
 		d.windRelative = (Math.toDegrees(Math.atan2(wind.x, -wind.z)) - d.heading + 720) % 360;
@@ -126,6 +145,28 @@ public final class OsdData {
 			d.rightY = stick(cp, m.rightVertical, axes);
 		}
 		return d;
+	}
+
+	/** Where a warhead released now would hit the ground: it starts under the drone with the drone's velocity. */
+	private static double @org.jspecify.annotations.Nullable [] predictDrop(DroneState s) {
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc.level == null || mc.player == null) {
+			return null;
+		}
+		var level = mc.level;
+		var player = mc.player;
+		return DropPredictor.predict(s.pos.x, s.pos.y - DroppedWarheadEntity.DROP_OFFSET, s.pos.z, s.vel.x / 20, s.vel.y / 20, s.vel.z / 20,
+			(x0, y0, z0, x1, y1, z1) -> {
+				net.minecraft.world.phys.Vec3 a = new net.minecraft.world.phys.Vec3(x0, y0, z0);
+				net.minecraft.world.phys.Vec3 b = new net.minecraft.world.phys.Vec3(x1, y1, z1);
+				var hit = level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+					net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+				if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+					return null;
+				}
+				net.minecraft.world.phys.Vec3 at = hit.getLocation();
+				return new double[] {at.x, at.y, at.z};
+			});
 	}
 
 	private static double stick(ControllerProfile cp, Channel ch, float[] axes) {
@@ -174,6 +215,7 @@ public final class OsdData {
 		OsdData d = new OsdData();
 		d.profile = "5\" Freestyle";
 		d.kamikaze = true;
+		d.payloadName = "HE 900G";
 		d.armed = false;
 		d.warning = "THROTTLE";
 		d.linkQuality = 87;

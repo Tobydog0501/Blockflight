@@ -81,9 +81,11 @@ public final class SettingsScreens {
 	private static List<Setting> physicsSettings() {
 		DroneProfile p = ProfileStore.active();
 		List<Setting> s = new ArrayList<>();
-		s.add(new Setting.Header("Drone"));
-		s.add(new Setting.Number("Weight", () -> p.massGrams, v -> p.massGrams = v, 20, 2000, 1, "%.0f g", "All-up weight including battery."));
-		s.add(new Setting.Number("Thrust per motor", () -> p.motorThrustGrams, v -> p.motorThrustGrams = v, 10, 3000, 5, "%.0f g"));
+		// Drone entities fly their frame's hardware (3", 5", 7", 10"): these only change Freecam.
+		s.add(new Setting.Header("Drone (Freecam only)"));
+		s.add(new Setting.Number("Weight", () -> p.massGrams, v -> p.massGrams = v, 20, 3000, 1, "%.0f g",
+			"All-up weight including battery. Drone entities weigh what their frame does."));
+		s.add(new Setting.Number("Thrust per motor", () -> p.motorThrustGrams, v -> p.motorThrustGrams = v, 10, 5000, 5, "%.0f g"));
 		s.add(new Setting.Number("Motor response", () -> p.motorResponseMs, v -> p.motorResponseMs = v, 5, 200, 1, "%.0f ms"));
 		s.add(new Setting.Number("Rotation response", () -> p.angularResponseMs, v -> p.angularResponseMs = v, 5, 150, 1, "%.0f ms",
 			"How fast the quad reaches the rotation rate you command (lower = snappier)."));
@@ -92,14 +94,14 @@ public final class SettingsScreens {
 		s.add(new Setting.Number("Air friction", () -> p.airFriction, v -> p.airFriction = v, 0.02, 3, 0.01, "%.2f"));
 		s.add(new Setting.Number("Air grip", () -> p.airGrip, v -> p.airGrip = v, 0.5, 4, 0.05, "%.2f"));
 		s.add(new Setting.Number("Top drag", () -> p.topDrag, v -> p.topDrag = v, 0.5, 5, 0.05, "%.2f"));
-		s.add(new Setting.Header("Collisions"));
+		s.add(new Setting.Header("Collisions (Freecam only)"));
 		s.add(new Setting.Number("Hitbox size", () -> p.hitboxSize, v -> p.hitboxSize = v, 0.05, 0.6, 0.01, "%.2f m"));
 		s.add(new Setting.Number("Bounciness", () -> p.bounciness, v -> p.bounciness = v, 0, 0.9, 0.01, "%.2f"));
 		s.add(new Setting.Number("Crash threshold", () -> p.crashThreshold, v -> p.crashThreshold = v, 2, 60, 0.5, "%.1f m/s",
 			"Impacts faster than this disarm the quad."));
 		s.add(new Setting.Toggle("Invincible", () -> p.invincible, v -> p.invincible = v, "Never crash/disarm on impact."));
 		s.add(new Setting.Toggle("Waterproof", () -> p.waterproof, v -> p.waterproof = v));
-		s.add(new Setting.Header("World"));
+		s.add(new Setting.Header("World (Freecam only)"));
 		s.add(new Setting.Number("Gravity", () -> p.gravity, v -> p.gravity = v, 0, 30, 0.01, "%.2f m/s²"));
 		s.add(new Setting.Number("Prop wash", () -> p.propWash, v -> p.propWash = v, 0, 1, 0.01, "%.2f",
 			"Wobble when descending through your own prop wash."));
@@ -135,7 +137,7 @@ public final class SettingsScreens {
 		s.add(new Setting.Choice<>("Fly as", List.of(ClientConfig.DroneType.values()), () -> c.droneType, v -> c.droneType = v,
 			v -> v.displayName, false,
 			"Drone entity: a real drone in the world, which can crash, be shot and be seen by others. Freecam: a camera only, "
-				+ "nothing in the world (mobs can't see or shoot it). Kamikaze drones always fly as the entity."));
+				+ "nothing in the world (mobs can't see or shoot it). Drones with a warhead or a dropper always fly as the entity."));
 		s.add(new Setting.Toggle("Freecam: ghost through blocks", () -> c.freecamGhost, v -> c.freecamGhost = v,
 			"Freecam passes through terrain instead of colliding (and never crashes)."));
 		s.add(new Setting.Header("Pilot"));
@@ -193,9 +195,9 @@ public final class SettingsScreens {
 	private static List<Setting> batterySettings() {
 		DroneProfile p = ProfileStore.active();
 		List<Setting> s = new ArrayList<>();
-		s.add(new Setting.Header("Battery (LiPo)"));
+		s.add(new Setting.Header("Battery (Freecam only)"));
 		s.add(new Setting.Toggle("Battery", () -> p.batteryEnabled, v -> p.batteryEnabled = v,
-			"Off: the pack never drains or sags (the motors always have full power)."));
+			"Off: the pack never drains or sags (the motors always have full power). Drone entities fly the LiPo in them."));
 		s.add(new Setting.Number("Cells", () -> p.batteryCells, v -> p.batteryCells = (int) Math.round(v), 1, 8, 1, "%.0fS",
 			"Cells in series. 1S whoops, 4S cinewhoops, 6S for 5 inch and up."));
 		s.add(new Setting.Number("Capacity", () -> p.batteryCapacityMah, v -> p.batteryCapacityMah = v, 100, 6000, 50, "%.0f mAh"));
@@ -203,9 +205,10 @@ public final class SettingsScreens {
 			"Current at full throttle. More current drains the pack faster."));
 		s.add(new Setting.Number("Internal resistance", () -> p.batteryResistanceMilliohm, v -> p.batteryResistanceMilliohm = v, 0, 200, 1,
 			"%.0f mΩ", "Whole pack. Higher = more voltage sag when you punch out."));
-		s.add(new Setting.Number("Low battery warning", () -> p.lowBatteryPercent, v -> p.lowBatteryPercent = v, 0, 60, 5, "%.0f%%"));
 		s.add(new Setting.Button("Fit a pack to this drone's weight", () -> Battery.fitTo(p)));
-		s.add(new Setting.Header("Props"));
+		s.add(new Setting.Header("Warnings"));
+		s.add(new Setting.Number("Low battery warning", () -> p.lowBatteryPercent, v -> p.lowBatteryPercent = v, 0, 60, 5, "%.0f%%"));
+		s.add(new Setting.Header("Props (Freecam only)"));
 		s.add(new Setting.Toggle("Prop damage", () -> p.propDamage, v -> p.propDamage = v,
 			"Hard hits break props: less thrust, shaking, and a pull to the broken side."));
 		s.add(new Setting.Number("Prop toughness", () -> p.propToughness, v -> p.propToughness = v, 1, 40, 0.5, "%.1f m/s",

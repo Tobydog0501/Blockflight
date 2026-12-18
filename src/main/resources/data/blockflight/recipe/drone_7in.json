@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "P": "minecraft:phantom_membrane",
+    "I": "minecraft:iron_ingot",
+    "E": "minecraft:ender_eye",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "PIP",
+    "IEI",
+    "PRP"
+  ],
+  "result": {
+    "id": "blockflight:drone_7in"
+  }
+}

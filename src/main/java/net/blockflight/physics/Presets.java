@@ -8,7 +8,7 @@ public final class Presets {
 	}
 
 	public static List<DroneProfile> all() {
-		return List.of(freestyle5(), racer5(), cinewhoop3(), tinyWhoop(), longRange7());
+		return List.of(freestyle5(), racer5(), cinewhoop3(), tinyWhoop(), longRange7(), freestyle3(), heavyLift10());
 	}
 
 	public static DroneProfile freestyle5() {
@@ -96,7 +96,8 @@ public final class Presets {
 		DroneProfile p = new DroneProfile();
 		p.name = "7\" Long Range";
 		p.massGrams = 1050;
-		p.motorThrustGrams = 1800;
+		// 2807 1300KV on 6S with 7" props.
+		p.motorThrustGrams = 2000;
 		p.motorResponseMs = 55;
 		p.angularResponseMs = 45;
 		p.propPitchSpeed = 50;
@@ -113,6 +114,67 @@ public final class Presets {
 		p.batteryCapacityMah = 3000;
 		p.batteryMaxCurrentA = 90;
 		p.batteryResistanceMilliohm = 40;
+		return p;
+	}
+
+	/** A 3" freestyle/toothpick: 1404 3800KV motors on a 4S 650 mAh pack, about 250 g all up. */
+	public static DroneProfile freestyle3() {
+		DroneProfile p = new DroneProfile();
+		p.name = "3\" Freestyle";
+		p.massGrams = 250;
+		p.motorThrustGrams = 550;
+		p.motorResponseMs = 30;
+		p.angularResponseMs = 30;
+		p.propPitchSpeed = 32;
+		p.propEfficiencyFalloff = 0.6;
+		p.airFriction = 0.35;
+		p.airGrip = 1.4;
+		p.topDrag = 2.2;
+		p.hitboxSize = 0.16;
+		p.bounciness = 0.3;
+		p.crashThreshold = 10;
+		p.cameraAngle = 25;
+		p.propWash = 0.35;
+		p.rollRates = new AxisRates(1.0, 0.70, 0.1);
+		p.pitchRates = new AxisRates(1.0, 0.70, 0.1);
+		p.yawRates = new AxisRates(1.0, 0.65, 0.0);
+		p.batteryCells = 4;
+		p.batteryCapacityMah = 650;
+		p.batteryMaxCurrentA = 45;
+		p.batteryResistanceMilliohm = 50;
+		p.propToughness = 5;
+		return p;
+	}
+
+	/**
+	 * A 10" heavy lifter: 3115 900KV motors (about 4 kg of thrust each on 6S) and a 6S 6000 mAh pack, about 2 kg all
+	 * up. Slow to spool and turn, made to carry a payload.
+	 */
+	public static DroneProfile heavyLift10() {
+		DroneProfile p = new DroneProfile();
+		p.name = "10\" Heavy Lift";
+		p.massGrams = 2000;
+		p.motorThrustGrams = 4000;
+		p.motorResponseMs = 80;
+		p.angularResponseMs = 65;
+		p.propPitchSpeed = 38;
+		p.propEfficiencyFalloff = 0.5;
+		p.airFriction = 0.6;
+		p.airGrip = 1.3;
+		p.topDrag = 2.4;
+		p.hitboxSize = 0.45;
+		p.bounciness = 0.2;
+		p.crashThreshold = 9;
+		p.cameraAngle = 15;
+		p.propWash = 0.2;
+		p.rateType = RateType.ACTUAL;
+		p.rollRates = new AxisRates(120, 360, 0.5);
+		p.pitchRates = new AxisRates(120, 360, 0.5);
+		p.yawRates = new AxisRates(120, 300, 0.4);
+		p.batteryCapacityMah = 6000;
+		p.batteryMaxCurrentA = 200;
+		p.batteryResistanceMilliohm = 20;
+		p.propToughness = 5;
 		return p;
 	}
 

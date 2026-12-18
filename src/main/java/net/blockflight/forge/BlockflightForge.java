@@ -6,12 +6,12 @@ import net.blockflight.network.Net;
 import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
+import net.blockflight.registry.ModTabs;
 import net.blockflight.server.PilotSessions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -36,9 +36,7 @@ public class BlockflightForge {
 			else if (event.getRegistryKey().equals(Registries.ENTITY_TYPE)) ModEntities.init();
 			else if (event.getRegistryKey().equals(Registries.ITEM)) ModItems.init();
 			else if (event.getRegistryKey().equals(Registries.POINT_OF_INTEREST_TYPE)) ModBlocks.registerPoi();
-		});
-		modBus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-			if (event.getTabKey().equals(ModItems.CREATIVE_TAB)) ModItems.creativeTabItems(event::accept);
+			else if (event.getRegistryKey().equals(Registries.CREATIVE_MODE_TAB)) ModTabs.init();
 		});
 
 		IEventBus game = MinecraftForge.EVENT_BUS;

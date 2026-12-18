@@ -7,13 +7,15 @@ import java.util.UUID;
 import net.blockflight.Blockflight;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
-import net.blockflight.entity.KamikazeDroneEntity;
-import net.blockflight.item.CreativeKamikazeDroneItem;
+import net.blockflight.item.CreativeWarheadItem;
+import net.blockflight.payload.WarheadType;
+import net.blockflight.physics.Frame;
 import net.blockflight.item.RadioItem;
 import net.blockflight.network.Net;
 import net.blockflight.network.ModPayloads.ArmPayloadC2S;
 import net.blockflight.network.ModPayloads.BeepC2S;
 import net.blockflight.network.ModPayloads.DetonateC2S;
+import net.blockflight.network.ModPayloads.DropC2S;
 import net.blockflight.network.ModPayloads.DroneLightC2S;
 import net.blockflight.network.ModPayloads.DroneStateC2S;
 import net.blockflight.network.ModPayloads.DroneWearC2S;
@@ -29,7 +31,8 @@ import net.blockflight.network.ModPayloads.QuickDeployC2S;
 import net.blockflight.network.ModPayloads.ServerRulesS2C;
 import net.blockflight.network.ModPayloads.SessionEndS2C;
 import net.blockflight.network.ModPayloads.SessionStartS2C;
-import net.blockflight.network.ModPayloads.SetBlastPowerC2S;
+import net.blockflight.network.ModPayloads.SetCreativeWarheadC2S;
+import net.blockflight.network.ModPayloads.VideoLostS2C;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
@@ -81,8 +84,9 @@ public final class PilotSessions {
 		Net.receive(VideoC2S.TYPE, (p, player) -> video(player, p));
 		Net.receive(RulesRequestC2S.TYPE, (p, player) -> sendRulesJson(player));
 		Net.receive(SetRulesC2S.TYPE, (p, player) -> setRules(player, p.json()));
-		Net.receive(SetBlastPowerC2S.TYPE, (p, player) -> CreativeKamikazeDroneItem.setBlastPower(
-			player, p.offhand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, p.power()));
+		Net.receive(SetCreativeWarheadC2S.TYPE, (p, player) -> CreativeWarheadItem.set(
+			player, p.offhand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, WarheadType.byOrdinal(p.warheadType()), p.power()));
+		Net.receive(DropC2S.TYPE, (p, player) -> drop(player, p));
 	}
 
 	// Loader events (wired up in BlockflightFabric / BlockflightNeoForge).
@@ -269,8 +273,8 @@ public final class PilotSessions {
 		ServerLevel level = level(player);
 		DroneEntity drone = null;
 		for (DroneEntity d : DroneEntity.ownedBy(level, player.getUUID())) {
-			// Only regular drones: quick deploy never recalls a kamikaze drone.
-			if (d.getType() == ModEntities.DRONE && d.getPilot() == null) {
+			// Only a plain 5" with a pack: quick deploy never recalls a drone carrying a payload.
+			if (d.getType() == ModEntities.DRONE && d.frame() == Frame.FIVE && d.hasBattery() && !d.hasPayload() && d.getPilot() == null) {
 				drone = d;
 				break;
 			}
@@ -285,6 +289,7 @@ public final class PilotSessions {
 				return;
 			}
 			drone.setOwner(player.getUUID());
+			drone.installBattery(1F); // ready to fly
 			placeInFront(player, drone);
 			level.addFreshEntity(drone);
 		} else {
@@ -388,7 +393,7 @@ public final class PilotSessions {
 		if (session == null || session.droneId != p.droneId()) {
 			return;
 		}
-		if (!(level(player).getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone) || drone.isRemoved()) {
+		if (!(level(player).getEntity(session.droneUuid) instanceof DroneEntity drone) || drone.isRemoved() || !drone.isKamikaze()) {
 			return;
 		}
 		double x = drone.getX();
@@ -407,16 +412,33 @@ public final class PilotSessions {
 		// Explosion first, so the pilot's client gets it before the session ends.
 		drone.detonate(level(player), player, x, y, z);
 		RadioItem.unlinkAll(player, drone.getUUID());
+		videoLost(player);
 		end(player, "message.blockflight.detonated");
 	}
 
-	/** A kamikaze pilot armed the payload or made it safe. */
+	/** The pilot pressed Drop: the dropper's next warhead falls, if the payload is armed. */
+	private static void drop(ServerPlayer player, DropC2S p) {
+		DroneEntity drone = sessionDrone(player, p.droneId());
+		if (drone == null || !drone.hasDropper() || !drone.isPayloadArmed()) {
+			return;
+		}
+		drone.dropBomb(level(player), player);
+	}
+
+	/** Tells the pilot's goggles the video is gone for good (the drone was destroyed), if they understand it. */
+	private static void videoLost(ServerPlayer player) {
+		if (Net.canSend(player, VideoLostS2C.TYPE)) {
+			Net.send(player, new VideoLostS2C());
+		}
+	}
+
+	/** A pilot armed the payload (a warhead or a dropper) or made it safe. */
 	private static void armPayload(ServerPlayer player, ArmPayloadC2S p) {
 		Session session = SESSIONS.get(player.getUUID());
 		if (session == null || session.droneId != p.droneId()) {
 			return;
 		}
-		if (level(player).getEntity(session.droneUuid) instanceof KamikazeDroneEntity drone && !drone.isRemoved()) {
+		if (level(player).getEntity(session.droneUuid) instanceof DroneEntity drone && !drone.isRemoved() && drone.hasPayload()) {
 			drone.setPayloadArmed(p.armed());
 		}
 	}
@@ -451,6 +473,7 @@ public final class PilotSessions {
 			return;
 		}
 		RadioItem.unlinkAll(player, drone.getUUID());
+		videoLost(player);
 		end(player, reason);
 	}
 

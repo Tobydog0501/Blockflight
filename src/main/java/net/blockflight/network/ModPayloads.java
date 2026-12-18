@@ -53,19 +53,47 @@ public final class ModPayloads {
 		}
 	}
 
-	/** Set the blast power (1..500) of the Creative Kamikaze Drone in the main hand (or the off hand). */
-	public record SetBlastPowerC2S(boolean offhand, int power) implements CustomPacketPayload {
-		public static final Type<SetBlastPowerC2S> TYPE = new Type<>(Blockflight.id("set_blast_power"));
-		public static final StreamCodec<FriendlyByteBuf, SetBlastPowerC2S> CODEC = StreamCodec.of(
+	/** Creative Warhead: the player set its type and blast power in the screen (0.6.0; replaces set_blast_power). */
+	public record SetCreativeWarheadC2S(boolean offhand, int warheadType, int power) implements CustomPacketPayload {
+		public static final Type<SetCreativeWarheadC2S> TYPE = new Type<>(Blockflight.id("set_creative_warhead"));
+		public static final StreamCodec<FriendlyByteBuf, SetCreativeWarheadC2S> CODEC = StreamCodec.of(
 			(buf, p) -> {
 				buf.writeBoolean(p.offhand);
+				buf.writeVarInt(p.warheadType);
 				buf.writeVarInt(p.power);
 			},
-			buf -> new SetBlastPowerC2S(buf.readBoolean(), buf.readVarInt())
+			buf -> new SetCreativeWarheadC2S(buf.readBoolean(), buf.readVarInt(), buf.readVarInt())
 		);
 
 		@Override
-		public Type<SetBlastPowerC2S> type() {
+		public Type<SetCreativeWarheadC2S> type() {
+			return TYPE;
+		}
+	}
+
+	/** The pilot pressed Drop: release the dropper's next warhead (needs the payload armed). */
+	public record DropC2S(int droneId) implements CustomPacketPayload {
+		public static final Type<DropC2S> TYPE = new Type<>(Blockflight.id("drop"));
+		public static final StreamCodec<FriendlyByteBuf, DropC2S> CODEC =
+			StreamCodec.of((buf, p) -> buf.writeVarInt(p.droneId), buf -> new DropC2S(buf.readVarInt()));
+
+		@Override
+		public Type<DropC2S> type() {
+			return TYPE;
+		}
+	}
+
+	/**
+	 * The drone being flown was destroyed (shot down, blown up, its warhead went off): the goggles show only static
+	 * for a second before they come off. Sent just before {@link SessionEndS2C}.
+	 */
+	public record VideoLostS2C() implements CustomPacketPayload {
+		public static final Type<VideoLostS2C> TYPE = new Type<>(Blockflight.id("video_lost"));
+		public static final StreamCodec<FriendlyByteBuf, VideoLostS2C> CODEC = StreamCodec.of((buf, p) -> {
+		}, buf -> new VideoLostS2C());
+
+		@Override
+		public Type<VideoLostS2C> type() {
 			return TYPE;
 		}
 	}
@@ -371,7 +399,8 @@ public final class ModPayloads {
 		Net.toServer(DroneStateC2S.TYPE, DroneStateC2S.CODEC);
 		Net.toServer(DetonateC2S.TYPE, DetonateC2S.CODEC);
 		Net.toServer(ArmPayloadC2S.TYPE, ArmPayloadC2S.CODEC);
-		Net.toServer(SetBlastPowerC2S.TYPE, SetBlastPowerC2S.CODEC);
+		Net.toServer(SetCreativeWarheadC2S.TYPE, SetCreativeWarheadC2S.CODEC);
+		Net.toServer(DropC2S.TYPE, DropC2S.CODEC);
 		Net.toServer(DroneLightC2S.TYPE, DroneLightC2S.CODEC);
 		Net.toServer(DroneWearC2S.TYPE, DroneWearC2S.CODEC);
 		Net.toServer(VideoC2S.TYPE, VideoC2S.CODEC);
@@ -384,5 +413,6 @@ public final class ModPayloads {
 		Net.toClient(DroneWearS2C.TYPE, DroneWearS2C.CODEC);
 		Net.toClient(ServerRules2S2C.TYPE, ServerRules2S2C.CODEC);
 		Net.toClient(RulesS2C.TYPE, RulesS2C.CODEC);
+		Net.toClient(VideoLostS2C.TYPE, VideoLostS2C.CODEC);
 	}
 }

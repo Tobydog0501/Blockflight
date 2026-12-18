@@ -10,7 +10,6 @@ import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.input.JoystickManager;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.entity.DroneEntity;
-import net.blockflight.entity.KamikazeDroneEntity;
 import net.blockflight.entity.LevelCollider;
 import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads;
@@ -58,6 +57,7 @@ public final class FpvSession {
 		FAILSAFE("FAILSAFE"),
 		CRASH("CRASH"),
 		WATER("WATER"),
+		NO_BATTERY("NO BATTERY"),
 		THROTTLE("THROTTLE"),
 		ARM_SWITCH("ARM SWITCH"),
 		BATTERY_EMPTY("BATTERY EMPTY"),
@@ -130,7 +130,7 @@ public final class FpvSession {
 	private float lastHealth = -1;
 	private @Nullable Warning refused;
 
-	// Kamikaze payload. Armed by its own switch, independent of the motors.
+	// Payload (a warhead or a dropper). Armed by its own switch, independent of the motors.
 	private boolean payloadArmed;
 	/** What the server was last told about {@link #payloadArmed} (it starts every flight safe). */
 	private boolean payloadArmedSent;
@@ -173,9 +173,12 @@ public final class FpvSession {
 		return INSTANCE;
 	}
 
-	/** Looking through goggles: flying, or watching someone else's video. The vanilla HUD, hand and mouse look are off. */
+	/**
+	 * Looking through goggles: flying, watching someone else's video, or the second of static after a drone was
+	 * destroyed. The vanilla HUD, hand and mouse look are off.
+	 */
 	public static boolean lookingThroughGoggles() {
-		return INSTANCE.active() || VideoReceiver.get().watching();
+		return INSTANCE.active() || VideoReceiver.get().watching() || LostVideo.showing();
 	}
 
 	private FpvSession() {
@@ -224,15 +227,15 @@ public final class FpvSession {
 	}
 
 	/**
-	 * Freecam if chosen, or as a fallback when the server doesn't have the mod. Never for a kamikaze drone. Always in a
-	 * Replay Mod replay, which has no server.
+	 * Freecam if chosen, or as a fallback when the server doesn't have the mod. Never for a drone carrying a payload.
+	 * Always in a Replay Mod replay, which has no server.
 	 */
 	private boolean useFreecam() {
 		if (ReplayModCompat.inReplay()) {
 			return true;
 		}
-		if (serverHasMod() && radioLinkedToKamikaze()) {
-			return false; // kamikaze drones only exist as the real entity
+		if (serverHasMod() && radioLinkedToArmed()) {
+			return false; // warheads and droppers only exist on the real entity
 		}
 		if (ClientConfig.get().droneType == ClientConfig.DroneType.FREECAM) {
 			return true;
@@ -248,12 +251,12 @@ public final class FpvSession {
 		return false;
 	}
 
-	/** Whether the radio we'd fly with is linked to a kamikaze drone. */
-	private static boolean radioLinkedToKamikaze() {
+	/** Whether the radio we'd fly with is linked to a drone that carries a payload. */
+	private static boolean radioLinkedToArmed() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null) return false;
 		ItemStack radio = RadioItem.activeRadio(mc.player);
-		return radio != null && ItemData.has(radio, ModComponents.LINKED_KAMIKAZE);
+		return radio != null && ItemData.has(radio, ModComponents.LINKED_ARMED);
 	}
 
 	public void requestExit() {
@@ -351,6 +354,13 @@ public final class FpvSession {
 		tryBegin();
 	}
 
+	/** The server destroyed the drone we fly: static for a second (the session ends right after). */
+	public void onVideoLost() {
+		if (active || pendingDroneId >= 0) {
+			LostVideo.start();
+		}
+	}
+
 	public void onSessionEnd(ModPayloads.SessionEndS2C p) {
 		boolean wasFlying = active || pendingDroneId >= 0;
 		stop();
@@ -376,6 +386,7 @@ public final class FpvSession {
 		drone = d;
 		kind = k;
 		active = true;
+		LostVideo.clear();
 
 		Quaternionfc q = d.syncedRotation();
 		state.resetAt(d.getX(), d.getY() + DroneEntity.CENTER_OFFSET, d.getZ(), 0);
@@ -599,6 +610,7 @@ public final class FpvSession {
 		}
 		detonationSent = true;
 		detonationTicks = 0;
+		LostVideo.start(); // the camera went up with it
 		payloadArmed = false;
 		state.armed = false;
 		state.pos.set(x, y, z);
@@ -701,11 +713,18 @@ public final class FpvSession {
 		disarm(true);
 	}
 
-	/** The active profile, plus the payload's weight when flying a drone that carries one. */
-	private DroneProfile flightProfile() {
+	/**
+	 * What we fly with. A drone entity: its frame's hardware (weight, motors, size, pack) plus what it carries, with the
+	 * pilot's rates, throttle and camera from the active profile. Freecam: the whole active profile.
+	 */
+	public DroneProfile flightProfile() {
 		DroneProfile base = ProfileStore.active();
-		double payload = drone != null ? drone.payloadGrams() : 0;
-		return payload > 0 ? base.withPayload(payload) : base;
+		if (kind != Kind.ENTITY || drone == null) {
+			return base;
+		}
+		DroneProfile p = base.withHardware(drone.frame().hardware());
+		double payload = drone.payloadGrams();
+		return payload > 0 ? p.withPayload(payload) : p;
 	}
 
 	private boolean isGhost() {
@@ -784,8 +803,8 @@ public final class FpvSession {
 			return;
 		}
 		if (detonationSent) {
-			// Waiting for the server to end the session; give up if it never does.
-			if (++detonationTicks > PENDING_TIMEOUT_TICKS) {
+			// Waiting for the server to end the session; the goggles come off when the static is over anyway.
+			if (++detonationTicks > PENDING_TIMEOUT_TICKS || !LostVideo.showing()) {
 				requestExit();
 			}
 			return;
@@ -808,12 +827,16 @@ public final class FpvSession {
 
 		updateArming(radioOk);
 		updateRescue(radioOk);
-		if (isKamikaze()) {
+		if (hasPayload()) {
 			updatePayload();
 			// Jammed: the button's command never reaches the drone; only the impact fuse can set it off.
-			if (Bindings.fired(Action.DETONATE) && payloadArmed && !jammed) {
+			if (isKamikaze() && Bindings.fired(Action.DETONATE) && payloadArmed && !jammed) {
 				detonate(state.pos.x, state.pos.y, state.pos.z);
 				return;
+			}
+			if (hasDropper() && Bindings.fired(Action.DROP) && payloadArmed && !jammed && drone.bombCount() > 0
+				&& ClientNet.canSend(ModPayloads.DropC2S.TYPE)) {
+				ClientNet.send(new ModPayloads.DropC2S(drone.getId()));
 			}
 		}
 
@@ -839,7 +862,7 @@ public final class FpvSession {
 		}
 		sendWear(false);
 		sendVideo(cfg);
-		if (isKamikaze() && payloadArmed != payloadArmedSent && ClientNet.canSend(ModPayloads.ArmPayloadC2S.TYPE)) {
+		if (hasPayload() && payloadArmed != payloadArmedSent && ClientNet.canSend(ModPayloads.ArmPayloadC2S.TYPE)) {
 			// So the server can set the payload off if the drone gets shot down.
 			ClientNet.send(new ModPayloads.ArmPayloadC2S(drone.getId(), payloadArmed));
 			payloadArmedSent = payloadArmed;
@@ -918,7 +941,8 @@ public final class FpvSession {
 		if (failsafe) return Warning.FAILSAFE;
 		if (crashed) return Warning.CRASH;
 		if (wentInWater) return Warning.WATER;
-		if (ProfileStore.active().batteryEnabled && state.batteryEmpty) return Warning.BATTERY_EMPTY;
+		if (kind == Kind.ENTITY && !drone.hasBattery()) return Warning.NO_BATTERY;
+		if (flightProfile().batteryEnabled && state.batteryEmpty) return Warning.BATTERY_EMPTY;
 		if (needSwitchCycle) return Warning.ARM_SWITCH;
 		if (sticks.throttle > 0.05) return Warning.THROTTLE;
 		return null;
@@ -926,7 +950,7 @@ public final class FpvSession {
 
 	/** Battery and prop warnings, shown in flight too. */
 	private @Nullable Warning flightWarning() {
-		DroneProfile p = ProfileStore.active();
+		DroneProfile p = flightProfile();
 		if (p.batteryEnabled) {
 			if (state.batteryEmpty) return Warning.BATTERY_EMPTY;
 			if (state.batteryCharge < Battery.CRITICAL_CHARGE) return Warning.LAND_NOW;
@@ -1062,7 +1086,7 @@ public final class FpvSession {
 
 	/** Tells the server our video channel and camera, for people watching. */
 	private void sendVideo(ClientConfig cfg) {
-		DroneProfile p = ProfileStore.active();
+		DroneProfile p = flightProfile();
 		float angle = (float) p.cameraAngle;
 		float fov = (float) p.fov;
 		if (cfg.videoChannel == videoChannelSent && angle == videoAngleSent && fov == videoFovSent) {
@@ -1181,7 +1205,7 @@ public final class FpvSession {
 
 	/** Minutes left on the pack at the recent average current, or NaN before there's an average. */
 	public double minutesLeft() {
-		DroneProfile p = ProfileStore.active();
+		DroneProfile p = flightProfile();
 		if (!p.batteryEnabled || averageCurrent < 0.5) return Double.NaN;
 		return state.batteryCharge * p.batteryCapacityMah / 1000.0 / averageCurrent * 60.0;
 	}
@@ -1190,9 +1214,33 @@ public final class FpvSession {
 		return input.mode;
 	}
 
-	/** Flying a kamikaze drone (which has an explosive payload). */
+	/** Flying a kamikaze drone (a drone entity with a warhead). */
 	public boolean isKamikaze() {
-		return active() && drone instanceof KamikazeDroneEntity;
+		return active() && kind == Kind.ENTITY && drone.isKamikaze();
+	}
+
+	/** Flying a drone entity fitted with a payload dropper (loaded or not). */
+	public boolean hasDropper() {
+		return active() && kind == Kind.ENTITY && drone.hasDropper();
+	}
+
+	/** Flying a drone entity with a warhead or a dropper: the payload switch matters. */
+	public boolean hasPayload() {
+		return active() && kind == Kind.ENTITY && drone.hasPayload();
+	}
+
+	/** The down camera is on: the FPV view looks straight down (to aim the dropper). */
+	public boolean cameraDown() {
+		return active() && Bindings.isOn(Action.CAMERA_DOWN);
+	}
+
+	/**
+	 * The link is gone completely (radio lost, failsafe, jammed, or the signal faded to nothing): the goggles show only
+	 * static, whatever the static settings, until it comes back or the pilot takes them off.
+	 */
+	public boolean linkLost() {
+		boolean radioConfigured = JoystickManager.get().profile() != null;
+		return active() && ((rxLoss && radioConfigured) || failsafe || signal.signal() < 0.02);
 	}
 
 	public boolean payloadArmed() {

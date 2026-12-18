@@ -1,8 +1,9 @@
 package net.blockflight.client.screen;
 
-import net.blockflight.item.CreativeKamikazeDroneItem;
-import net.blockflight.network.ModPayloads.SetBlastPowerC2S;
-import net.blockflight.physics.KamikazePayload;
+import net.blockflight.item.CreativeWarheadItem;
+import net.blockflight.network.ModPayloads.SetCreativeWarheadC2S;
+import net.blockflight.payload.Warhead;
+import net.blockflight.payload.WarheadType;
 import net.blockflight.client.net.ClientNet;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,32 +19,45 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * Sets the blast power (1..500) of the Creative Kamikaze Drone in the player's hand, with a slider or by typing the
- * number. Opened by right-clicking the drone.
+ * Sets the type (HE, thermal, AP) and blast power (1..500) of the Creative Warhead in the player's hand, with a slider
+ * or by typing the number. Opened by right-clicking the warhead in the air.
  */
 public class BlastPowerScreen extends FpvBaseScreen {
-	private static final int MIN = KamikazePayload.MIN_POWER;
-	private static final int MAX = KamikazePayload.CREATIVE_MAX_POWER;
+	private static final int MIN = 1;
+	private static final int MAX = Warhead.CREATIVE_MAX_POWER;
 	private static final int TEXT_COLOR = EditBox.DEFAULT_TEXT_COLOR;
 	private static final int INVALID_COLOR = 0xFFFF5555;
 
 	private final InteractionHand hand;
+	private WarheadType type;
 	private int power;
+	private Button typeButton;
 	private PowerSlider slider;
 	private EditBox box;
 	private Button done;
 	/** Set while the slider writes the box, so the box doesn't write the slider back. */
 	private boolean syncing;
 
-	public BlastPowerScreen(InteractionHand hand, int power) {
-		super(Component.literal("Creative Kamikaze Drone"), null);
+	public BlastPowerScreen(InteractionHand hand, WarheadType type, int power) {
+		super(Component.literal("Creative Warhead"), null);
 		this.hand = hand;
-		this.power = KamikazePayload.clamp(power, MAX);
+		this.type = type;
+		this.power = Math.max(MIN, Math.min(MAX, power));
 	}
 
-	/** For the drone currently in that hand. */
+	/** For the Creative Warhead currently in that hand. */
 	public static BlastPowerScreen forHand(Player player, InteractionHand hand) {
-		return new BlastPowerScreen(hand, CreativeKamikazeDroneItem.blastPower(player.getItemInHand(hand)));
+		Warhead w = CreativeWarheadItem.warhead(player.getItemInHand(hand));
+		return new BlastPowerScreen(hand, w.type(), w.power());
+	}
+
+	/** The type Done sets. */
+	public WarheadType type() {
+		return type;
+	}
+
+	public Button typeButton() {
+		return typeButton;
 	}
 
 	/** The power Done sets: the slider's, or the last valid number typed. */
@@ -68,6 +82,7 @@ public class BlastPowerScreen extends FpvBaseScreen {
 	protected void init() {
 		int cx = width / 2;
 		int y = height / 2 - 20;
+		typeButton = addRenderableWidget(Button.builder(typeLabel(), b -> cycleType()).bounds(cx - 100, y - 26, 200, 20).build());
 		slider = addRenderableWidget(new PowerSlider(cx - 100, y, 150, 20, power));
 		box = addRenderableWidget(new EditBox(font, cx + 54, y, 46, 20, Component.literal("Blast power")));
 		box.setMaxLength(String.valueOf(MAX).length());
@@ -78,6 +93,16 @@ public class BlastPowerScreen extends FpvBaseScreen {
 			apply();
 			onClose();
 		}).bounds(cx + 2, y + 74, 98, 20).build());
+	}
+
+	/** The type button: HE, thermobaric, AP, HE... */
+	public void cycleType() {
+		type = WarheadType.values()[(type.ordinal() + 1) % WarheadType.values().length];
+		typeButton.setMessage(typeLabel());
+	}
+
+	private Component typeLabel() {
+		return Component.literal("Type: ").append(Component.translatable("warhead.blockflight." + type.id));
 	}
 
 	private void typed(String text) {
@@ -107,10 +132,10 @@ public class BlastPowerScreen extends FpvBaseScreen {
 		return Integer.parseInt(text);
 	}
 
-	/** Sends the chosen power to the server, which sets it on the item. */
+	/** Sends the chosen type and power to the server, which sets them on the item. */
 	public void apply() {
-		if (ClientNet.canSend(SetBlastPowerC2S.TYPE)) {
-			ClientNet.send(new SetBlastPowerC2S(hand == InteractionHand.OFF_HAND, power));
+		if (ClientNet.canSend(SetCreativeWarheadC2S.TYPE)) {
+			ClientNet.send(new SetCreativeWarheadC2S(hand == InteractionHand.OFF_HAND, type.ordinal(), power));
 		}
 	}
 
@@ -124,9 +149,13 @@ public class BlastPowerScreen extends FpvBaseScreen {
 	*///?}
 		int cx = width / 2;
 		int y = height / 2 - 20;
-		line(g, String.format("Payload: %.0f g (fixed)", KamikazePayload.CREATIVE_PAYLOAD_GRAMS), cx, y - 16, 0xFFFFFFFF);
+		line(g, String.format("Weighs %.0f g (fixed), fits any 5\", 7\" or 10\" drone", Warhead.CREATIVE_GRAMS), cx, y - 40, 0xFFFFFFFF);
 		line(g, "Creeper 3 · TNT 4 · charged creeper 6", cx, y + 28, 0xFFB0B0B0);
-		line(g, "Hurts mobs and players up to " + 2 * power + " blocks away", cx, y + 40, 0xFFB0B0B0);
+		line(g, switch (type) {
+			case HE -> "Fragments hit anyone in the open up to " + Math.min(64, (int) (2.5 * power)) + " blocks away";
+			case THERMAL -> "Fireball reaches " + (int) net.blockflight.payload.Thermobaric.radius(power) + " blocks, deadlier indoors";
+			case AP -> "Pierces up to " + (int) net.blockflight.payload.ApJet.depth(power) + " blocks of stone-like cover";
+		}, cx, y + 40, 0xFFB0B0B0);
 		if (power > 100) {
 			line(g, "Huge blasts can freeze the game for a long time", cx, y + 54, INVALID_COLOR);
 		} else if (power > 20) {
