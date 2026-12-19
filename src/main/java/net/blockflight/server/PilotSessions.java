@@ -103,6 +103,7 @@ public final class PilotSessions {
 
 	public static void onServerTick(MinecraftServer server) {
 		tick(server);
+		ThermobaricBlasts.tick(server);
 	}
 
 	/**
@@ -120,6 +121,7 @@ public final class PilotSessions {
 
 	public static void onServerStopped(MinecraftServer server) {
 		SESSIONS.clear();
+		ThermobaricBlasts.clear();
 	}
 
 	/** Whether anyone on the server is flying a drone right now (cheap; mobs check it before looking for drones). */

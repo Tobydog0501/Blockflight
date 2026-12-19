@@ -4,7 +4,8 @@ package net.blockflight.payload;
  * What a warhead does when it goes off (see the server's WarheadEffects):
  * <ul>
  *   <li>{@link #HE}: blast plus fragments, which hit whatever the blast point can see. Cover protects.</li>
- *   <li>{@link #THERMAL}: a thermobaric fill that flows around corners. Strongest in enclosed spaces.</li>
+ *   <li>{@link #THERMAL}: a thermobaric pressure wave that flows around corners and builds up between walls. Strongest in
+ *   enclosed spaces.</li>
  *   <li>{@link #AP}: a shaped-charge jet along the warhead's axis that punches through blocks.</li>
  * </ul>
  */

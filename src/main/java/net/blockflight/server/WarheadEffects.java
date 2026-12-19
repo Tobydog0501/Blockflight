@@ -8,7 +8,6 @@ import net.blockflight.payload.ApJet;
 import net.blockflight.payload.Thermobaric;
 import net.blockflight.payload.Warhead;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -16,9 +15,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -33,9 +30,10 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  * <li><b>HE</b>: a vanilla explosion, plus fragments: whoever the blast point can see (no cover between) within
  * 2.5 × power takes power × 2 × (1 − distance / radius) on top.</li>
- * <li><b>Thermal</b>: graded by how enclosed the blast point is (rays to nearby blocks, 0 = open ground, 1 = sealed);
- * the fireball reaches through open blocks, around corners and out of doors but not through walls, and hurts and burns
- * by walking distance. A weak blast, no block damage; it can light fires on the floor.</li>
+ * <li><b>Thermal</b>: a pressure wave ({@link ThermobaricBlasts}) that flows through open blocks, around corners and
+ * out of doors but not through walls, reflects off them and builds up where it's enclosed. It hurts by the pressure each
+ * victim feels, once per echo, and pushes them the way the air goes. Glass, doors and other blocks weaker than stone
+ * blow out; it can light fires on the floor.</li>
  * <li><b>AP</b>: a jet along the axis (the drone's nose, or a bomb's fall) through blocks (a 1-wide hole), hurting
  * everything on its line, through the wall. Small blasts at the entry and behind the wall.</li>
  * </ul>
@@ -45,7 +43,6 @@ public final class WarheadEffects {
 	private static final double MAX_FRAGMENT_RADIUS = 64;
 	/** The blast point is backed off this far from the hit along the axis, so it's in the air in front of the block. */
 	private static final double BACK_OFF = 0.15;
-	private static final int MAX_FIRES = 24;
 
 	private WarheadEffects() {
 	}
@@ -98,73 +95,7 @@ public final class WarheadEffects {
 	// ------------------------------------------------------------------ thermal
 
 	private static void thermobaric(ServerLevel level, Entity source, DamageSource damage, Vec3 c, float power, boolean breakBlocks) {
-		double radius = Thermobaric.radius(power);
-		BlockPos origin = BlockPos.containing(c);
-		LevelSpace space = new LevelSpace(level);
-		Thermobaric.Reach reach = Thermobaric.reach(space, origin.getX(), origin.getY(), origin.getZ(), radius);
-		double enclosure = Thermobaric.enclosure(space, reach);
-
-		List<Entity> victims = new ArrayList<>();
-		List<Double> distances = new ArrayList<>();
-		for (Entity e : targets(level, source, c, radius + 1)) {
-			AABB box = e.getBoundingBox();
-			// The nearest of the blocks at its feet, middle and head that the fireball reaches.
-			double d = Math.min(reach.distance(Mth.floor(e.getX()), Mth.floor(box.minY + 0.1), Mth.floor(e.getZ())),
-				Math.min(reach.distance(Mth.floor(e.getX()), Mth.floor((box.minY + box.maxY) / 2), Mth.floor(e.getZ())),
-					reach.distance(Mth.floor(e.getX()), Mth.floor(box.maxY - 0.1), Mth.floor(e.getZ()))));
-			if (d < radius) {
-				victims.add(e);
-				distances.add(d);
-			}
-		}
-		explode(level, source, damage, c, power * 0.5F, false);
-		int fireTicks = Thermobaric.fireTicks(enclosure);
-		for (int i = 0; i < victims.size(); i++) {
-			Entity e = victims.get(i);
-			hurt(level, e, damage, (float) Thermobaric.damage(power, enclosure, distances.get(i), radius));
-			e.setRemainingFireTicks(Math.max(e.getRemainingFireTicks(), fireTicks));
-		}
-		if (breakBlocks) {
-			lightFires(level, reach, radius, enclosure);
-		}
-	}
-
-	/** The world as the thermobaric fill sees it. */
-	private static final class LevelSpace implements Thermobaric.Space {
-		private final ServerLevel level;
-		private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-
-		LevelSpace(ServerLevel level) {
-			this.level = level;
-		}
-
-		@Override
-		public boolean open(int x, int y, int z) {
-			return WarheadEffects.open(level, cursor.set(x, y, z));
-		}
-
-		/** From the heightmap, which follows every block change at once (sky light can lag a tick behind). */
-		@Override
-		public boolean sky(int x, int y, int z) {
-			return y >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-		}
-	}
-
-	/** Fires on the floor where the fireball went, more of them the more enclosed it was. */
-	private static void lightFires(ServerLevel level, Thermobaric.Reach reach, double radius, double enclosure) {
-		double chance = 0.08 + 0.3 * enclosure;
-		List<BlockPos> spots = new ArrayList<>();
-		reach.forEach((x, y, z, d) -> {
-			if (d < radius * 0.7 && spots.size() < MAX_FIRES && level.getRandom().nextDouble() < chance) {
-				BlockPos pos = new BlockPos(x, y, z);
-				if (level.getBlockState(pos).isAir() && BaseFireBlock.canBePlacedAt(level, pos, Direction.NORTH)) {
-					spots.add(pos);
-				}
-			}
-		});
-		for (BlockPos pos : spots) {
-			level.setBlockAndUpdate(pos, BaseFireBlock.getState(level, pos));
-		}
+		ThermobaricBlasts.start(level, source, damage, c, power, breakBlocks);
 	}
 
 	// ------------------------------------------------------------------ AP
@@ -260,11 +191,11 @@ public final class WarheadEffects {
 	}
 
 	/** Living things and drones near a point (not the warhead's own carrier). */
-	private static List<Entity> targets(ServerLevel level, Entity source, Vec3 c, double radius) {
+	static List<Entity> targets(ServerLevel level, Entity source, Vec3 c, double radius) {
 		return level.getEntitiesOfClass(Entity.class, new AABB(c, c).inflate(radius), e -> isTarget(e, source));
 	}
 
-	private static boolean isTarget(Entity e, Entity source) {
+	static boolean isTarget(Entity e, Entity source) {
 		return e != source && e.isAlive() && (e instanceof LivingEntity || e instanceof DroneEntity);
 	}
 
@@ -273,8 +204,8 @@ public final class WarheadEffects {
 		return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, source)).getType() == HitResult.Type.MISS;
 	}
 
-	/** Whether a fireball (or jet) passes freely: nothing to collide with. */
-	private static boolean open(ServerLevel level, BlockPos pos) {
+	/** Whether a pressure wave (or jet) passes freely: nothing to collide with. */
+	static boolean open(ServerLevel level, BlockPos pos) {
 		return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
 	}
 
@@ -282,7 +213,7 @@ public final class WarheadEffects {
 	 * Extra warhead damage, on top of the vanilla blast it comes with: the hurt cooldown the blast just started would
 	 * swallow it, so it's cleared first.
 	 */
-	private static void hurt(ServerLevel level, Entity e, DamageSource damage, float amount) {
+	static void hurt(ServerLevel level, Entity e, DamageSource damage, float amount) {
 		if (amount <= 0 || !e.isAlive()) return;
 		//? if >=26.1 {
 		if (e instanceof LivingEntity living) living.damageCooldownTime = 0;

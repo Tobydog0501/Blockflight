@@ -69,7 +69,10 @@ public final class ServerConfig {
 	 * {@link #kamikazeMaxExplosionPower}, then dropped from the file.
 	 */
 	@Nullable Float kamikazeExplosionPower;
-	/** Warheads change blocks: HE blasts break them like TNT, thermobaric ones light fires, AP jets punch holes. */
+	/**
+	 * Warheads change blocks: HE blasts break them like TNT, thermobaric waves blow out glass, doors and other blocks
+	 * weaker than stone and light fires, AP jets punch holes.
+	 */
 	public boolean kamikazeBreaksBlocks = true;
 	/**
 	 * Brightness (1..15) of the light a pilot can switch on for their drone (vision "Drone light"), carried as an

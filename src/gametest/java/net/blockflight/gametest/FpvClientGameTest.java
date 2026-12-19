@@ -1811,7 +1811,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assembly(world);
 		framesAndWarheads(ctx, world);
 		noBattery(ctx, world);
-		warheadTypes(world);
+		warheadTypes(ctx, world);
 		dropper(ctx, world);
 		legacy(world);
 	}
@@ -1947,11 +1947,12 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * The three warhead types, each set off by the server with zombies around (no AI, 200 health; the damage they take
-	 * is read right after the blast). HE hurts the zombie in the open far more than the one behind a wall; a thermobaric
-	 * charge hurts far more in a room than in the open, also behind a pillar; an AP jet goes through 3 stone and hits
-	 * the zombie behind, but not through obsidian.
+	 * is read a second after the blast, once the thermobaric wave has landed). HE hurts the zombie in the open far more
+	 * than the one behind a wall; a thermobaric charge hurts far more in a room than in the open, also behind a pillar,
+	 * pushes a zombie in the open away and blows out a glass window but not stone; an AP jet goes through 3 stone and
+	 * hits the zombie behind, but not through obsidian.
 	 */
-	private void warheadTypes(TestSingleplayerContext world) {
+	private void warheadTypes(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		// 45 blocks west at ground level, clear of the other tests (the mobs fly 48+ blocks east) and of craters.
 		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> {
 			net.minecraft.core.BlockPos p = srv.getPlayerList().getPlayers().get(0).blockPosition();
@@ -1959,9 +1960,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 		// HE: zombies 4 blocks east (in the open) and 4 west (behind a 3-high stone wall), no block damage.
 		net.minecraft.core.BlockPos he = base.offset(0, 0, 0);
-		float[] heHurt = blast(world, he, false, level -> setBox(level, he.offset(-2, 0, -2), he.offset(-2, 2, 2), net.minecraft.world.level.block.Blocks.STONE),
+		float[] heHurt = blast(ctx, world, he, false, level -> setBox(level, he.offset(-2, 0, -2), he.offset(-2, 2, 2), net.minecraft.world.level.block.Blocks.STONE),
 			Warhead.of(WarheadType.HE, 3), new net.minecraft.world.phys.Vec3(0.5, 1.0, 0.5), new net.minecraft.world.phys.Vec3(0, -1, 0),
-			new net.minecraft.world.phys.Vec3(4.5, 0, 0.5), new net.minecraft.world.phys.Vec3(-3.5, 0, 0.5));
+			new net.minecraft.world.phys.Vec3(4.5, 0, 0.5), new net.minecraft.world.phys.Vec3(-3.5, 0, 0.5)).hurt();
 		System.out.println("[blockflight-test] HE: in the open " + heHurt[0] + ", behind the wall " + heHurt[1]);
 		assertTrue(heHurt[0] > 8 && heHurt[0] > 2 * heHurt[1], "HE should hurt the zombie in the open far more than the one behind cover");
 
@@ -1972,24 +1973,46 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		net.minecraft.world.phys.Vec3 at = new net.minecraft.world.phys.Vec3(-3.5, 2.0, 0.5);
 		net.minecraft.world.phys.Vec3 far = new net.minecraft.world.phys.Vec3(3.5, 1, 0.5);
 		net.minecraft.world.phys.Vec3 hidden = new net.minecraft.world.phys.Vec3(2.5, 1, -2.5);
-		float[] inside = blast(world, room, false, level -> {
+		float[] inside = blast(ctx, world, room, false, level -> {
 			setBox(level, room.offset(-5, 0, -5), room.offset(5, 4, 5), net.minecraft.world.level.block.Blocks.STONE);
 			setBox(level, room.offset(-4, 1, -4), room.offset(4, 3, 4), net.minecraft.world.level.block.Blocks.AIR);
 			setBox(level, room.offset(5, 1, 0), room.offset(5, 2, 0), net.minecraft.world.level.block.Blocks.AIR); // window
 			setBox(level, room.offset(0, 1, -2), room.offset(0, 3, -1), net.minecraft.world.level.block.Blocks.STONE); // pillar
-		}, Warhead.of(WarheadType.THERMAL, 3), at, new net.minecraft.world.phys.Vec3(1, 0, 0), far, hidden);
+		}, Warhead.of(WarheadType.THERMAL, 3), at, new net.minecraft.world.phys.Vec3(1, 0, 0), far, hidden).hurt();
 		net.minecraft.core.BlockPos open = base.offset(0, 0, -20);
-		float[] outside = blast(world, open, false, level -> {
-		}, Warhead.of(WarheadType.THERMAL, 3), at, new net.minecraft.world.phys.Vec3(1, 0, 0), far);
-		System.out.println("[blockflight-test] thermobaric: in the room " + inside[0] + ", behind the pillar " + inside[1] + ", in the open " + outside[0]);
-		assertTrue(inside[0] > 2 * outside[0], "a thermobaric charge should hurt far more in a room than in the open");
-		assertTrue(inside[1] > outside[0], "it reaches around the pillar");
+		Blasted outside = blast(ctx, world, open, false, level -> {
+		}, Warhead.of(WarheadType.THERMAL, 3), at, new net.minecraft.world.phys.Vec3(1, 0, 0), far, new net.minecraft.world.phys.Vec3(-1, 0, 0.5));
+		System.out.println("[blockflight-test] thermobaric: in the room " + inside[0] + ", behind the pillar " + inside[1] + ", in the open "
+			+ outside.hurt()[0] + "; pushed in the open " + outside.velocity()[1]);
+		assertTrue(inside[0] > 2 * outside.hurt()[0], "a thermobaric charge should hurt far more in a room than in the open");
+		assertTrue(inside[1] > outside.hurt()[0], "it reaches around the pillar");
+		// No-AI zombies don't move, so the push stays in their velocity.
+		assertTrue(outside.velocity()[1].x > 0.05, "the wave should push the zombie in the open away from the blast");
+
+		// A 5x3x5 stone room with a glass window, blocks allowed to change: the window blows out, the stone stands.
+		net.minecraft.core.BlockPos glass = base.offset(0, 0, -40);
+		blast(ctx, world, glass, true, level -> {
+			setBox(level, glass.offset(-3, 0, -3), glass.offset(3, 4, 3), net.minecraft.world.level.block.Blocks.STONE);
+			setBox(level, glass.offset(-2, 1, -2), glass.offset(2, 3, 2), net.minecraft.world.level.block.Blocks.AIR);
+			setBox(level, glass.offset(3, 1, 0), glass.offset(3, 2, 0), net.minecraft.world.level.block.Blocks.GLASS);
+		}, Warhead.of(WarheadType.THERMAL, 2), new net.minecraft.world.phys.Vec3(0.5, 2.0, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0));
+		boolean[] window = world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			boolean blown = level.getBlockState(glass.offset(3, 1, 0)).isAir() && level.getBlockState(glass.offset(3, 2, 0)).isAir();
+			boolean stands = level.getBlockState(glass.offset(3, 1, 1)).is(net.minecraft.world.level.block.Blocks.STONE)
+				&& level.getBlockState(glass.offset(-3, 2, 0)).is(net.minecraft.world.level.block.Blocks.STONE)
+				&& level.getBlockState(glass.offset(0, 4, 0)).is(net.minecraft.world.level.block.Blocks.STONE);
+			return new boolean[] {blown, stands};
+		});
+		System.out.println("[blockflight-test] thermobaric glass window: blown out " + window[0] + ", stone stands " + window[1]);
+		assertTrue(window[0], "the thermobaric wave should blow out the glass window");
+		assertTrue(window[1], "but not the stone walls");
 
 		// AP: a 3-thick stone wall, the zombie 2 blocks behind it; then 1 obsidian.
 		net.minecraft.core.BlockPos ap = base.offset(0, 0, 40);
-		float[] apHurt = blast(world, ap, true, level -> setBox(level, ap.offset(2, 0, -2), ap.offset(4, 3, 2), net.minecraft.world.level.block.Blocks.STONE),
+		float[] apHurt = blast(ctx, world, ap, true, level -> setBox(level, ap.offset(2, 0, -2), ap.offset(4, 3, 2), net.minecraft.world.level.block.Blocks.STONE),
 			Warhead.of(WarheadType.AP, 3), new net.minecraft.world.phys.Vec3(1.85, 1.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0),
-			new net.minecraft.world.phys.Vec3(6.5, 0, 0.5));
+			new net.minecraft.world.phys.Vec3(6.5, 0, 0.5)).hurt();
 		int holes = world.getServer().computeOnServer(srv -> {
 			int n = 0;
 			for (int x = 2; x <= 4; x++) {
@@ -1998,9 +2021,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			return n;
 		});
 		net.minecraft.core.BlockPos obs = base.offset(0, 0, 52);
-		float[] obsHurt = blast(world, obs, true, level -> setBox(level, obs.offset(2, 0, -2), obs.offset(2, 3, 2), net.minecraft.world.level.block.Blocks.OBSIDIAN),
+		float[] obsHurt = blast(ctx, world, obs, true, level -> setBox(level, obs.offset(2, 0, -2), obs.offset(2, 3, 2), net.minecraft.world.level.block.Blocks.OBSIDIAN),
 			Warhead.of(WarheadType.AP, 3), new net.minecraft.world.phys.Vec3(1.85, 1.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0),
-			new net.minecraft.world.phys.Vec3(6.5, 0, 0.5));
+			new net.minecraft.world.phys.Vec3(6.5, 0, 0.5)).hurt();
 		boolean obsidianStands = world.getServer().computeOnServer(srv ->
 			srv.overworld().getBlockState(obs.offset(2, 1, 0)).is(net.minecraft.world.level.block.Blocks.OBSIDIAN));
 		System.out.println("[blockflight-test] AP: behind 3 stone " + apHurt[0] + " (hole " + holes + "/3), behind obsidian " + obsHurt[0]);
@@ -2009,19 +2032,24 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(obsHurt[0] < 1 && obsidianStands, "obsidian stops the jet");
 	}
 
+	/** What a test blast did to each zombie: the damage it took and the velocity it was left with. */
+	private record Blasted(float[] hurt, net.minecraft.world.phys.Vec3[] velocity) {
+	}
+
 	/**
 	 * Clears a 25x8x25 area at {@code origin} (stone floor under it), builds in it, puts no-AI zombies at the given
-	 * offsets, sets off the warhead at {@code at} (offset) along {@code axis}, and returns the damage each zombie took.
+	 * offsets, sets off the warhead at {@code at} (offset) along {@code axis}, waits a second for the thermobaric wave
+	 * (worked out off the server thread, then one pulse per tick) and returns what each zombie got.
 	 */
-	private static float[] blast(TestSingleplayerContext world, net.minecraft.core.BlockPos origin, boolean breakBlocks,
+	private static Blasted blast(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos origin, boolean breakBlocks,
 		java.util.function.Consumer<net.minecraft.server.level.ServerLevel> build, Warhead warhead, net.minecraft.world.phys.Vec3 at,
 		net.minecraft.world.phys.Vec3 axis, net.minecraft.world.phys.Vec3... zombies) {
-		return world.getServer().computeOnServer(srv -> {
+		java.util.List<net.minecraft.world.entity.LivingEntity> z = world.getServer().computeOnServer(srv -> {
 			var level = srv.overworld();
 			setBox(level, origin.offset(-12, -1, -12), origin.offset(12, -1, 12), net.minecraft.world.level.block.Blocks.STONE);
 			setBox(level, origin.offset(-12, 0, -12), origin.offset(12, 7, 12), net.minecraft.world.level.block.Blocks.AIR);
 			build.accept(level);
-			java.util.List<net.minecraft.world.entity.LivingEntity> z = new java.util.ArrayList<>();
+			java.util.List<net.minecraft.world.entity.LivingEntity> spawned = new java.util.ArrayList<>();
 			for (net.minecraft.world.phys.Vec3 o : zombies) {
 				//? if >=26.1 {
 				var zombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
@@ -2033,7 +2061,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				zombie.setHealth(200);
 				zombie.setPos(origin.getX() + o.x, origin.getY() + o.y, origin.getZ() + o.z);
 				level.addFreshEntity(zombie);
-				z.add(zombie);
+				spawned.add(zombie);
 			}
 			var cfg = net.blockflight.config.ServerConfig.get();
 			boolean saved = cfg.kamikazeBreaksBlocks;
@@ -2043,13 +2071,19 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			source.setPos(point.x, point.y, point.z);
 			net.blockflight.server.WarheadEffects.detonate(level, warhead, source, null, point, axis);
 			cfg.kamikazeBreaksBlocks = saved;
+			return spawned;
+		});
+		ctx.waitTicks(20);
+		return world.getServer().computeOnServer(srv -> {
 			float[] hurt = new float[z.size()];
+			net.minecraft.world.phys.Vec3[] velocity = new net.minecraft.world.phys.Vec3[z.size()];
 			for (int i = 0; i < z.size(); i++) {
 				hurt[i] = 200 - z.get(i).getHealth();
+				velocity[i] = z.get(i).getDeltaMovement();
 				z.get(i).discard();
 			}
 			srv.getCommands().performPrefixedCommand(srv.createCommandSourceStack(), "kill @e[type=item]");
-			return hurt;
+			return new Blasted(hurt, velocity);
 		});
 	}
 

@@ -85,7 +85,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.6.2 && git push origin v0.6.2`.
+  2. Tag the commit: `git tag v0.6.3 && git push origin v0.6.3`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -103,7 +103,8 @@ The game test covers:
 - 0.6.0 parts: the creative tab, fitting LiPos (wrong size refused), warheads within the weight limit, dropper
   loading, sneak pick-up, NO BATTERY, every frame size side by side;
 - the warhead types against no-AI zombies: HE open vs behind a wall, thermobaric in a room (also behind a pillar)
-  vs in the open, AP through 3 stone but not obsidian;
+  vs in the open, its wave blowing out a glass window but not stone and throwing a zombie in the open away from it,
+  AP through 3 stone but not obsidian;
 - the dropper: down camera and impact marker, Drop only while armed, lighter at once, the bomb going off on landing;
 - 0.6.1 server frames: a changed 5" frame from the Server Rules packet reaches the server and the drone's flight
   profile (with the pilot's own camera), and the frame's screen opens from Server Rules;

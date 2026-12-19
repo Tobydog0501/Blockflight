@@ -50,6 +50,7 @@ stonecutter.parameters {
 			replace("SoundEvents.ARMOR_EQUIP_IRON.value()", "SoundEvents.ARMOR_EQUIP_IRON")
 			replace("SoundEvents.ARMOR_EQUIP_LEATHER.value()", "SoundEvents.ARMOR_EQUIP_LEATHER")
 			replace("SoundEvents.ARMOR_EQUIP_CHAIN.value()", "SoundEvents.ARMOR_EQUIP_CHAIN")
+			replace("SoundEvents.GENERIC_EXPLODE.value()", "SoundEvents.GENERIC_EXPLODE")
 		}
 	}
 }

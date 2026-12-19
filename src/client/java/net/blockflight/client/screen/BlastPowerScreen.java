@@ -153,7 +153,7 @@ public class BlastPowerScreen extends FpvBaseScreen {
 		line(g, "Creeper 3 · TNT 4 · charged creeper 6", cx, y + 28, 0xFFB0B0B0);
 		line(g, switch (type) {
 			case HE -> "Fragments hit anyone in the open up to " + Math.min(64, (int) (2.5 * power)) + " blocks away";
-			case THERMAL -> "Fireball reaches " + (int) net.blockflight.payload.Thermobaric.radius(power) + " blocks, deadlier indoors";
+			case THERMAL -> "Pressure wave reaches " + (int) net.blockflight.payload.Thermobaric.radius(power) + " blocks, deadlier indoors";
 			case AP -> "Pierces up to " + (int) net.blockflight.payload.ApJet.depth(power) + " blocks of stone-like cover";
 		}, cx, y + 40, 0xFFB0B0B0);
 		if (power > 100) {

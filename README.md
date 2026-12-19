@@ -90,7 +90,7 @@ real entity, even with Freecam selected.
 | Type | Casing | What it does |
 | --- | --- | --- |
 | HE | iron ingot | Blast plus fragments: much more damage to anyone the blast can see; cover protects. |
-| Thermobaric | blaze powder | Fills the space it goes off in: the more enclosed, the stronger. Devastating in a room, bunker or tunnel, even with the window or door you flew in through; weak in the open, beside a wall or in a trench. Reaches around pillars and corners, sets fire. |
+| Thermobaric | blaze powder | A pressure wave that reflects off walls and builds up where it's enclosed: devastating in a room, bunker or tunnel, even with the window or door you flew in through; weak in the open, beside a wall or in a trench. Reaches around pillars and corners, hits again with each echo, throws mobs the way it flows, blows out glass, doors and other blocks weaker than stone (if warheads may change blocks), sets fire. |
 | AP | copper ingot | A shaped-charge jet along the nose: punches through walls (not obsidian) and hits whoever is behind. |
 
 - **Arm payload** (**Y** / switch) makes it live. It's separate from motor arming, and every new flight starts safe.
