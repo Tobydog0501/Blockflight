@@ -76,6 +76,10 @@ public final class OsdData {
 	public double leftY;
 	public double rightX;
 	public double rightY;
+	/** Health of the four props (0..1), front left, front right, rear left, rear right. */
+	public final double[] props = {1, 1, 1, 1};
+	/** The props can be damaged in this flight (the Props element hides otherwise). */
+	public boolean propDamage;
 
 	public static OsdData fromSession(FpvSession session) {
 		OsdData d = new OsdData();
@@ -107,6 +111,8 @@ public final class OsdData {
 		d.mahDrawn = s.batteryDrawnMah;
 		d.current = s.batteryCurrent;
 		d.charge = s.batteryCharge;
+		d.propDamage = profile.propDamage;
+		System.arraycopy(s.propHealth, 0, d.props, 0, 4);
 		d.videoChannel = session.kind() == FpvSession.Kind.ENTITY ? ClientConfig.get().videoChannel : -1;
 		d.linkQuality = (int) Math.round(d.signal * 100);
 		d.distance = (int) session.signal().distance();
@@ -207,6 +213,10 @@ public final class OsdData {
 		d.pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
 		d.verticalFov = FpvCamera.verticalFov(drone.cameraFov());
 		d.videoChannel = drone.videoChannel();
+		d.propDamage = drone.frame().hardware().propDamage;
+		for (int i = 0; i < 4; i++) {
+			d.props[i] = drone.syncedPropHealth(i);
+		}
 		return d;
 	}
 
@@ -246,6 +256,9 @@ public final class OsdData {
 		d.windSpeed = 3.4;
 		d.windRelative = 60;
 		d.videoChannel = 2;
+		d.propDamage = true;
+		d.props[1] = 0.6;
+		d.props[3] = 0.2;
 		return d;
 	}
 }

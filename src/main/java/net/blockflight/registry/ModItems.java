@@ -13,6 +13,7 @@ import net.blockflight.item.WarheadItem;
 import net.blockflight.payload.Warhead;
 import net.blockflight.payload.WarheadType;
 import net.blockflight.physics.Frame;
+import net.blockflight.physics.Vtx;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -65,6 +66,9 @@ public final class ModItems {
 	/** Fits on a 5", 7" or 10" drone; holds up to 5 warheads, released with the Drop key. */
 	public static final Item PAYLOAD_DROPPER = register("payload_dropper", p -> new HintItem(p, "tooltip.blockflight.payload_dropper"),
 		new Item.Properties().stacksTo(1));
+	/** Video transmitter upgrades: right-click a drone to fit one that's better than the VTX its frame came with. */
+	public static final Item VTX_1W = register("vtx_1w", p -> new HintItem(p, "tooltip.blockflight.vtx_1w"), new Item.Properties().stacksTo(16));
+	public static final Item VTX_1G3 = register("vtx_1g3", p -> new HintItem(p, "tooltip.blockflight.vtx_1g3"), new Item.Properties().stacksTo(16));
 	/** Hold right-click to jam drones in front of you. 600 points = 100 s of jamming. */
 	public static final Item HANDHELD_JAMMER = register("handheld_jammer", HandheldJammerItem::new,
 		//? if >=1.21.11 {
@@ -140,6 +144,22 @@ public final class ModItems {
 		};
 	}
 
+	/** The VTX part item, or null for the ones that only come built into a frame. */
+	public static @org.jspecify.annotations.Nullable Item vtx(Vtx vtx) {
+		return switch (vtx) {
+			case W1 -> VTX_1W;
+			case GHZ1_3 -> VTX_1G3;
+			default -> null;
+		};
+	}
+
+	/** The VTX a part item is, or null if it isn't one. */
+	public static @org.jspecify.annotations.Nullable Vtx vtxOf(ItemStack stack) {
+		if (stack.is(VTX_1W)) return Vtx.W1;
+		if (stack.is(VTX_1G3)) return Vtx.GHZ1_3;
+		return null;
+	}
+
 	/** The mod's items, in its own creative tab ({@link ModTabs}). */
 	public static void creativeTabItems(Consumer<ItemStack> output) {
 		for (Frame f : Frame.values()) {
@@ -150,6 +170,8 @@ public final class ModItems {
 		}
 		output.accept(new ItemStack(SPARE_PROPS));
 		output.accept(new ItemStack(PAYLOAD_DROPPER));
+		output.accept(new ItemStack(VTX_1W));
+		output.accept(new ItemStack(VTX_1G3));
 		// Every warhead that can be crafted: each type with 1..8 TNT.
 		for (WarheadType type : WarheadType.values()) {
 			for (int tnt = Warhead.MIN_TNT; tnt <= Warhead.MAX_TNT; tnt++) {

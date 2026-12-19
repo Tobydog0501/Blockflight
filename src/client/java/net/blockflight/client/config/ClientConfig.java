@@ -38,6 +38,20 @@ public final class ClientConfig {
 		}
 	}
 
+	/** Where your ears are while looking through the goggles. */
+	public enum Hearing {
+		/** At the camera: the drone (or the chase camera behind it). */
+		DRONE("Drone"),
+		/** At your body: your own drone fades out as it flies away, like flying line of sight. */
+		PILOT("Pilot (your body)");
+
+		public final String displayName;
+
+		Hearing(String displayName) {
+			this.displayName = displayName;
+		}
+	}
+
 	private static ClientConfig instance = new ClientConfig();
 
 	public int version = 3;
@@ -50,6 +64,8 @@ public final class ClientConfig {
 	public CameraView cameraView = CameraView.FPV;
 	/** Full bright, a light on the drone, or neither. */
 	public Vision vision = Vision.NORMAL;
+	/** Hear the world from the drone or from your body while flying. */
+	public Hearing hearing = Hearing.DRONE;
 	/** What happens when the drone reaches the edge of the usable range. */
 	public enum RangeEdge {
 		FAILSAFE("Failsafe"), WALL("Stop at edge");
@@ -182,6 +198,7 @@ public final class ClientConfig {
 		if (c != null) {
 			if (c.cameraView == null) c.cameraView = CameraView.FPV;
 			if (c.vision == null) c.vision = Vision.NORMAL;
+			if (c.hearing == null) c.hearing = Hearing.DRONE;
 			if (c.droneType == null) c.droneType = DroneType.ENTITY;
 			if (c.rangeEdge == null) c.rangeEdge = RangeEdge.FAILSAFE;
 			c.signalLoss = Double.isFinite(c.signalLoss) ? Math.max(0, Math.min(1, c.signalLoss)) : 1.0;

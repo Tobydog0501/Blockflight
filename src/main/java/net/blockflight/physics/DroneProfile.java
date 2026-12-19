@@ -59,6 +59,11 @@ public final class DroneProfile {
 	public boolean propDamage = true;
 	/** Impact speed (m/s) a prop survives undamaged. */
 	public double propToughness = 6;
+	/**
+	 * Extra power a strong video transmitter draws from the pack while armed (watts, see {@link Vtx#extraWatts}). Set
+	 * per flight from the drone's VTX, never saved with the profile.
+	 */
+	public transient double vtxExtraWatts;
 
 	// --- World ---
 	public double gravity = 9.81;
@@ -227,6 +232,7 @@ public final class DroneProfile {
 		p.lowBatteryPercent = lowBatteryPercent;
 		p.propDamage = propDamage;
 		p.propToughness = propToughness;
+		p.vtxExtraWatts = vtxExtraWatts;
 		return p;
 	}
 }

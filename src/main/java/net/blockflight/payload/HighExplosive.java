@@ -16,6 +16,11 @@ import java.util.SplittableRandom;
  * <p><b>Fragments.</b> {@link #fragments The casing's fragments} fly out in every direction and stop at the first solid
  * block, which they break if it's as weak as glass ({@link #FRAGILE}): glass, panes, leaves. There are only so many of
  * them, so windows close by go and further away only a few panes.
+ *
+ * <p><b>People.</b> Like every explosive, the reach grows with the cube root of the charge, not the charge itself:
+ * {@link #lethalRadius} is how far an unarmoured player in the open dies (4.5 blocks at 3 TNT, 6.2 at 8). The blast
+ * falls with the cube of the distance and is cut by cover ({@link #blastDamage}, scaled by how much of the victim the
+ * blast point sees); the fragments, with the square, but only reach those in plain sight ({@link #fragmentDamage}).
  */
 public final class HighExplosive {
 	/** The pressure (power / d³) it takes to break a block: K × (blast resistance + R0)^TOUGHNESS. */
@@ -37,7 +42,48 @@ public final class HighExplosive {
 	/** How far fragments fly at most, whatever the power. */
 	public static final double MAX_FRAGMENT_RADIUS = 64;
 
+	/** Lethal radius (unarmoured, in the open) of a 3 TNT (power 6) charge, blocks. */
+	public static final double LETHAL_RADIUS_AT_6 = 4.5;
+	/** At the lethal radius in the open, the blast does this much and the fragments the rest of 20 (a player's health). */
+	static final double BLAST_AT_LETHAL = 14;
+	static final double FRAGMENTS_AT_LETHAL = 6;
+	/** The strongest push (blocks per tick). */
+	public static final double MAX_KNOCKBACK = 1.5;
+	/** The push at the lethal radius in the open (blocks per tick). */
+	static final double KNOCKBACK_AT_LETHAL = 0.6;
+
 	private HighExplosive() {
+	}
+
+	/** How far an unarmoured player in the open dies (blast plus fragments): grows with the cube root of the charge. */
+	public static double lethalRadius(double power) {
+		return LETHAL_RADIUS_AT_6 * Math.cbrt(Math.max(0, power) / 6);
+	}
+
+	/** How far the blast and fragments hurt anyone at all (about 1 point at the edge). */
+	public static double hurtRadius(double power) {
+		return Math.min(MAX_FRAGMENT_RADIUS, 2.5 * lethalRadius(power));
+	}
+
+	/** The blast's damage at {@code distance}, for a victim the blast point sees {@code exposure} (0..1) of. */
+	public static double blastDamage(double power, double distance, double exposure) {
+		if (power <= 0 || distance >= hurtRadius(power)) return 0;
+		double r = lethalRadius(power) / Math.max(MIN_DISTANCE, distance);
+		return BLAST_AT_LETHAL * r * r * r * Math.max(0, Math.min(1, exposure));
+	}
+
+	/** The fragments' damage at {@code distance}, for a victim in plain sight of the blast point. */
+	public static double fragmentDamage(double power, double distance) {
+		if (power <= 0 || distance >= hurtRadius(power)) return 0;
+		double r = lethalRadius(power) / Math.max(MIN_DISTANCE, distance);
+		return FRAGMENTS_AT_LETHAL * r * r;
+	}
+
+	/** How hard the blast throws a victim at {@code distance} (blocks per tick, away from the blast point). */
+	public static double knockback(double power, double distance, double exposure) {
+		if (power <= 0 || distance >= hurtRadius(power)) return 0;
+		double r = lethalRadius(power) / Math.max(MIN_DISTANCE, distance);
+		return Math.min(MAX_KNOCKBACK, KNOCKBACK_AT_LETHAL * r * r) * Math.max(0, Math.min(1, exposure));
 	}
 
 	/** How far fragments fly (and hurt): 2.5 × power, at most {@link #MAX_FRAGMENT_RADIUS}. */

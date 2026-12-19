@@ -24,6 +24,7 @@ import net.blockflight.physics.DroneState;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.FlightMode;
 import net.blockflight.physics.GpsRescue;
+import net.blockflight.physics.Vtx;
 import net.blockflight.physics.Wind;
 import net.blockflight.physics.ImpactFuse;
 import net.blockflight.rc.Channel;
@@ -150,8 +151,13 @@ public final class FpvSession {
 	private double interference;
 	/** Server rules from 0.4.0 servers (null: none received, e.g. vanilla server). */
 	private ModPayloads.@Nullable ServerRules2S2C rules2;
-	/** The battery and props carry over between flights (survival, server rule): no free refills on reset. */
+	/**
+	 * Survival wear (server rule): R doesn't refill the pack or fit new props. Every drone entity keeps its charge and
+	 * props between flights either way; in creative R gives a fresh pack and props.
+	 */
 	private boolean wearPersistent;
+	/** The server's wear for the drone we're about to fly, when it arrived before the entity did. */
+	private ModPayloads.@Nullable DroneWearS2C pendingWear;
 	/** Wear last sent to the server, and ticks since. */
 	private float wearChargeSent = -1;
 	private final float[] wearPropsSent = new float[4];
@@ -283,9 +289,13 @@ public final class FpvSession {
 		return rules2;
 	}
 
-	/** The server's battery charge and prop health for the drone we just started flying (survival wear). */
+	/** The server's battery charge and prop health for the drone we just started flying: they carry over. */
 	public void onWearStart(ModPayloads.DroneWearS2C p) {
-		if (active() && drone.getId() == p.droneId() && wearPersistent) {
+		if (!active() && pendingDroneId >= 0 && pendingDroneId == p.droneId()) {
+			pendingWear = p; // the entity isn't here yet: applied once we take over
+			return;
+		}
+		if (active() && kind == Kind.ENTITY && drone.getId() == p.droneId()) {
 			Battery.setCharge(state, p.charge());
 			for (int i = 0; i < 4 && i < p.props().length; i++) {
 				state.propHealth[i] = Math.max(0, Math.min(1, p.props()[i]));
@@ -420,7 +430,7 @@ public final class FpvSession {
 		jammed = false;
 		interference = 0;
 		videoChannelSent = -2;
-		// A fresh pack and new props, unless they carry over (then the server's values arrive in onWearStart).
+		// A fresh pack and new props until the server's values arrive (onWearStart): a drone entity keeps its wear.
 		wearPersistent = k == Kind.ENTITY && rules2 != null && rules2.persistentWear() && mc.player != null
 			&& !mc.player.isCreative() && !mc.player.isSpectator();
 		Battery.refill(state);
@@ -432,6 +442,11 @@ public final class FpvSession {
 		wearVoltageSent = 0;
 		wearTicks = 0;
 		prev.copyFrom(state);
+		ModPayloads.DroneWearS2C wear = pendingWear;
+		pendingWear = null;
+		if (wear != null) {
+			onWearStart(wear);
+		}
 		if (k == Kind.FREECAM && ClientConfig.get().vision == ClientConfig.Vision.DRONE_LIGHT) {
 			//? if >=26.1 {
 			mc.gui.hud.setOverlayMessage(Component.translatable("message.blockflight.light_needs_server"), false);
@@ -451,6 +466,7 @@ public final class FpvSession {
 		DroneEntity old = drone;
 		active = false;
 		pendingDroneId = -1;
+		pendingWear = null;
 		drone = null;
 		if (kind == Kind.FREECAM && old != null && mc.level != null && old.getId() < 0) {
 			mc.level.removeEntity(old.getId(), Entity.RemovalReason.DISCARDED);
@@ -724,7 +740,14 @@ public final class FpvSession {
 		}
 		DroneProfile p = base.withHardware(drone.frame().hardware());
 		double payload = drone.payloadGrams();
-		return payload > 0 ? p.withPayload(payload) : p;
+		p = payload > 0 ? p.withPayload(payload) : p;
+		p.vtxExtraWatts = drone.effectiveVtx().extraWatts;
+		return p;
+	}
+
+	/** The video transmitter we fly with: the drone's (the frame's own or a fitted one); a Freecam rig has a 400 mW. */
+	public Vtx vtx() {
+		return kind == Kind.ENTITY && drone != null ? drone.effectiveVtx() : Vtx.MW400;
 	}
 
 	private boolean isGhost() {
@@ -820,7 +843,7 @@ public final class FpvSession {
 		Vec3 dronePos = new Vec3(state.pos.x, state.pos.y, state.pos.z);
 		double jam = kind == Kind.ENTITY ? drone.jam() : 0;
 		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY ? cfg.videoChannel : -1);
-		signal.update(mc.level, eye, dronePos, serverRange, cfg.signalObstruction, cfg.signalLoss, failsafeAtEdge, jam, interference);
+		signal.update(mc.level, eye, dronePos, serverRange, cfg.signalObstruction, cfg.signalLoss, failsafeAtEdge, jam, interference, vtx());
 		jammed = signal.jammed();
 		failsafe = (failsafeAtEdge && signal.lost()) || jammed;
 		updateWind(mc, cfg);
@@ -1152,6 +1175,29 @@ public final class FpvSession {
 		}
 		Minecraft mc = Minecraft.getInstance();
 		return mc.player != null ? mc.player.getEyePosition(partialTicks) : Vec3.ZERO;
+	}
+
+	/** Where the pilot's head faces (unit vector): the player's look, or in a replay the way they faced at launch. */
+	public Vec3 pilotLook() {
+		if (replayPilotEye != null) {
+			return Vec3.directionFromRotation(replayPilotXRot, replayPilotYRot);
+		}
+		Minecraft mc = Minecraft.getInstance();
+		return mc.player != null ? Vec3.directionFromRotation(mc.player.getXRot(), mc.player.getYRot()) : new Vec3(0, 0, 1);
+	}
+
+	/** The top of the pilot's head (unit vector, square to {@link #pilotLook()}). */
+	public Vec3 pilotUp() {
+		if (replayPilotEye != null) {
+			return Vec3.directionFromRotation(replayPilotXRot - 90, replayPilotYRot);
+		}
+		Minecraft mc = Minecraft.getInstance();
+		return mc.player != null ? Vec3.directionFromRotation(mc.player.getXRot() - 90, mc.player.getYRot()) : new Vec3(0, 1, 0);
+	}
+
+	/** "Hear from: Pilot" applies now: looking through the goggles, the ears stay with the pilot's body. */
+	public static boolean hearFromPilot() {
+		return ClientConfig.get().hearing == ClientConfig.Hearing.PILOT && Minecraft.getInstance().player != null && lookingThroughGoggles();
 	}
 
 	public Quaterniond interpolatedRot(Quaterniond dest) {

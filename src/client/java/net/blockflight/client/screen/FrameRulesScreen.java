@@ -9,6 +9,7 @@ import net.blockflight.physics.DronePhysics;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.Frame;
 import net.blockflight.physics.FrameSpec;
+import net.blockflight.physics.Vtx;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
@@ -80,6 +81,12 @@ public class FrameRulesScreen extends SettingsScreen {
 			"Hard hits break props: less thrust, shaking, and a pull to the broken side.");
 		number(s, "Prop toughness", () -> p.propToughness, v -> p.propToughness = v, 1, 40, 0.5, "%.1f m/s",
 			"Hits slower than this don't hurt the props.");
+		s.add(new Setting.Header("Video"));
+		String vtxTip = "The video transmitter this frame comes with. A better one can still be fitted as a part. Stronger ones "
+			+ "lose less signal to walls and draw more from the pack.";
+		s.add(canEdit
+			? new Setting.Choice<>("Video transmitter", List.of(Vtx.values()), p::vtx, v -> p.vtx = v.id, v -> v.label, false, vtxTip)
+			: new Setting.Info("Video transmitter", p.vtx().label));
 		s.add(new Setting.Header("Payload"));
 		number(s, "Max payload", () -> p.maxPayloadGrams, v -> p.maxPayloadGrams = v, 0, 5000, 100, "%.0f g",
 			"Heaviest warhead or dropper load it can lift (a TNT is 300 g). 0 = no warheads or dropper. "

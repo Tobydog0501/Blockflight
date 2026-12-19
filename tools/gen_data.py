@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the 0.6.0 item models and recipes (drones, LiPos, warheads, dropper). Run from the repo root."""
+"""Generates the item models and recipes for drones, LiPos, warheads, the dropper and VTXs. Run from the repo root."""
 import json
 import os
 
@@ -16,7 +16,7 @@ def write(path, obj):
 
 # ---------------------------------------------------------------- item models
 ITEMS = ["drone_3in", "drone_7in", "drone_10in", "lipo_battery_3in", "lipo_battery_7in", "lipo_battery_10in",
-         "he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead", "payload_dropper"]
+         "he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead", "payload_dropper", "vtx_1w", "vtx_1g3"]
 for item in ITEMS:
     write(os.path.join(ASSETS, "items", item + ".json"),
           {"model": {"type": "minecraft:model", "model": "blockflight:item/" + item}})
@@ -59,8 +59,13 @@ for size, dust in (("3in", 1), ("7in", 2), ("10in", 3)):
 
 shaped("payload_dropper", ["IDI", " R "], {"I": IRON, "D": "minecraft:dropper", "R": REDSTONE}, "blockflight:payload_dropper")
 
-# Warheads: a casing plus 1..8 TNT.
-for kind, casing in (("he", IRON), ("thermal", "minecraft:blaze_powder"), ("ap", COPPER)):
+# Video transmitters (a lightning rod is the antenna).
+ROD, GOLD = "minecraft:lightning_rod", "minecraft:gold_ingot"
+shaped("vtx_1w", ["CLC", "RGR"], {"C": COPPER, "L": ROD, "R": REDSTONE, "G": GOLD}, "blockflight:vtx_1w")
+shaped("vtx_1g3", [" L ", "GBG", "GEG"], {"L": ROD, "G": GOLD, "B": BLOCK, "E": "minecraft:ender_pearl"}, "blockflight:vtx_1g3")
+
+# Warheads: a casing plus 1..8 TNT (casings since 0.6.5: HE copper, thermal redstone, AP iron).
+for kind, casing in (("he", COPPER), ("thermal", REDSTONE), ("ap", IRON)):
     for tnt in range(1, 9):
         name = kind + "_warhead" + ("" if tnt == 1 else "_%d_tnt" % tnt)
         shapeless(name, [casing] + ["minecraft:tnt"] * tnt, "blockflight:" + kind + "_warhead", {"blockflight:tnt": tnt})

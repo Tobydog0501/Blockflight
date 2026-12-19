@@ -80,4 +80,18 @@ class FrameSpecsTest {
 		assertEquals(1050, spec.massGrams, 1e-9);
 		assertEquals(0.45, spec.airFriction, 1e-9);
 	}
+
+	@Test
+	void aMissingOrUnknownVtxIsTheFramesOwn() {
+		Map<String, FrameSpec> specs = FrameSpecs.parse("{\"3in\": {\"vtx\": \"1g3\"}, \"5in\": {\"vtx\": \"9000w\"}, \"7in\": {}}");
+		assertEquals(Vtx.GHZ1_3, specs.get("3in").vtx());
+		assertEquals(Vtx.MW400, specs.get("5in").vtx());
+		assertEquals(Vtx.W1, specs.get("7in").vtx());
+		assertEquals(Vtx.W1, specs.get("10in").vtx());
+		FrameSpecs.set(specs);
+		assertEquals(Vtx.GHZ1_3, Frame.THREE.vtx());
+		assertEquals("1g3", specs.get("3in").copy().vtx, "copied with the rest");
+		FrameSpecs.reset();
+		assertEquals(Vtx.MW25, Frame.THREE.vtx());
+	}
 }

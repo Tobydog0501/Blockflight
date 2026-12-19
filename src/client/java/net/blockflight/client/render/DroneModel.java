@@ -34,6 +34,8 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 	private static final String[] TYPES = {"he", "thermal", "ap"};
 
 	private final ModelPart[] props = new ModelPart[4];
+	/** [prop][blade]: each prop's four blades, drawn shorter as they break. */
+	private final ModelPart[][] blades = new ModelPart[4][4];
 	/** The warhead parts by type: HE, thermal, AP. */
 	private final ModelPart[] warheads = new ModelPart[3];
 	private final ModelPart dropper;
@@ -60,6 +62,9 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 		}
 		for (int i = 0; i < 4; i++) {
 			props[i] = root.getChild(MOTORS[i]).getChild("prop");
+			for (int b = 0; b < 4; b++) {
+				blades[i][b] = props[i].getChild("blade" + b);
+			}
 		}
 	}
 
@@ -111,10 +116,13 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 			PartDefinition motor = root.addOrReplaceChild(MOTORS[i],
 				CubeListBuilder.create().texOffs(32, 0).addBox(-1.4F, 0F, -1.4F, 2.8F, 2F, 2.8F),
 				PartPose.offset(sx * ARM, 0.4F, sz * ARM));
-			motor.addOrReplaceChild("prop",
-				CubeListBuilder.create().texOffs(0, 44).addBox(-6.3F, 0F, -0.8F, 12.6F, 0.2F, 1.6F)
-					.texOffs(0, 48).addBox(-0.8F, 0.01F, -6.3F, 1.6F, 0.2F, 12.6F),
-				PartPose.offset(0, 2.1F, 0));
+			// Four blades out from the hub, each its own part so a broken one can be drawn short (scaled from the hub).
+			PartDefinition prop = motor.addOrReplaceChild("prop", CubeListBuilder.create(), PartPose.offset(0, 2.1F, 0));
+			for (int b = 0; b < 4; b++) {
+				prop.addOrReplaceChild("blade" + b,
+					CubeListBuilder.create().texOffs(0, b % 2 == 0 ? 44 : 48).addBox(0F, b % 2 * 0.01F, -0.8F, 6.3F, 0.2F, 1.6F),
+					PartPose.rotation(0, b * (float) (Math.PI / 2), 0));
+			}
 		}
 		return LayerDefinition.create(mesh, 64, 128);
 	}
@@ -165,6 +173,10 @@ public class DroneModel extends EntityModel<DroneRenderState> {
 			// Diagonal motors spin the same way (props-in / props-out layout).
 			float dir = (i == 0 || i == 3) ? 1 : -1;
 			props[i].yRot = dir * state.propAngle + i;
+			for (int b = 0; b < 4; b++) {
+				float length = net.blockflight.physics.DroneState.bladeLength(state.propHealth[i], i, b);
+				blades[i][b].xScale = length;
+			}
 		}
 	}
 }

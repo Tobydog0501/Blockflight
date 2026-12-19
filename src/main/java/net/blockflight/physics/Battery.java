@@ -44,10 +44,18 @@ public final class Battery {
 		return OCV[OCV.length - 1];
 	}
 
-	/** Current drawn (A) at a motor output (0..1) while armed. Power grows roughly with RPM cubed. */
+	/**
+	 * Current drawn (A) at a motor output (0..1) while armed. Power grows roughly with RPM cubed; the electronics add a
+	 * little, and a strong video transmitter ({@link DroneProfile#vtxExtraWatts}) its power over the pack voltage.
+	 */
 	public static double current(DroneProfile p, double motor) {
 		double m = Math.max(0, Math.min(1, motor));
-		return p.batteryMaxCurrentA * (0.1 * m + 0.9 * m * m * m) + ELECTRONICS_A;
+		return p.batteryMaxCurrentA * (0.1 * m + 0.9 * m * m * m) + ELECTRONICS_A + vtxCurrent(p);
+	}
+
+	/** What a strong video transmitter adds to the current (A), at the pack's nominal voltage. */
+	public static double vtxCurrent(DroneProfile p) {
+		return Math.max(0, p.vtxExtraWatts) / (Math.max(1, p.batteryCells) * REFERENCE_CELL_V);
 	}
 
 	/** Pack voltage at rest (no load). */

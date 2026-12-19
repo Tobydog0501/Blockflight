@@ -13,6 +13,8 @@ public class DroneRenderState {
 *///?}
 	public final Quaternionf rotation = new Quaternionf();
 	public float propAngle;
+	/** Health of the four props (0..1), front left, front right, rear left, rear right: broken blades are drawn short. */
+	public final float[] propHealth = {1, 1, 1, 1};
 	/** Model size for the frame (1 = 5"). */
 	public float frameScale = 1;
 	/** The warhead's type (ordinal: HE, thermal, AP), or -1 for none. */

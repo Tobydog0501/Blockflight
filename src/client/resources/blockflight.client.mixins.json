@@ -11,7 +11,8 @@
 		"LevelExtractorMixin",
 		"LightmapMixin",
 		"RecordingIndicatorMixin",
-		"ReplayOverlayMixin"
+		"ReplayOverlayMixin",
+		"SoundEngineMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

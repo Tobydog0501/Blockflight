@@ -6,6 +6,7 @@ import net.blockflight.Blockflight;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.payload.Warhead;
 import net.blockflight.physics.Frame;
+import net.blockflight.physics.Vtx;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
@@ -110,6 +111,10 @@ public class DroneItem extends Item {
 			builder.accept(Component.translatable("tooltip.blockflight.drone.props", intact)
 				.withStyle(intact == 4 ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
 		}
+		Vtx vtx = Vtx.byId(ItemData.get(stack, ModComponents.VTX), null);
+		builder.accept(vtx != null
+			? Component.translatable("tooltip.blockflight.drone.vtx", vtx.label).withStyle(ChatFormatting.AQUA)
+			: Component.translatable("tooltip.blockflight.drone.vtx_stock", frame.vtx().label).withStyle(ChatFormatting.GRAY));
 		Warhead warhead = warhead(stack);
 		List<Warhead> dropper = ItemData.get(stack, ModComponents.DROPPER);
 		if (warhead != null) {

@@ -85,7 +85,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.6.5 && git push origin v0.6.5`.
+  2. Tag the commit: `git tag v0.7.0 && git push origin v0.7.0`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -102,7 +102,7 @@ The game test covers:
 - the Creative Warhead: type button, the blast power slider and its limits, fixed 1.2 kg, the server cap;
 - 0.6.0 parts: the creative tab, fitting LiPos (wrong size refused), warheads within the weight limit, dropper
   loading, sneak pick-up, NO BATTERY, every frame size side by side;
-- the warhead types against no-AI zombies: HE open vs behind a wall, thermobaric in a room (also behind a pillar)
+- the warhead types against no-AI zombies: HE open vs behind a wall (and only scratching one 8 blocks out), thermobaric in a room (also behind a pillar)
   vs in the open, its wave blowing out a glass window but not stone and throwing a zombie in the open away from it,
   AP through 3 stone (crater, hole and scab; its spall cone hits a zombie in it, not one beside it) but not obsidian,
   an HE charge only cracking a stone wall while its fragments shatter glass, and power-500 HE/AP staying quick on
@@ -111,6 +111,10 @@ The game test covers:
 - 0.6.1 server frames: a changed 5" frame from the Server Rules packet reaches the server and the drone's flight
   profile (with the pilot's own camera), and the frame's screen opens from Server Rules;
 - old Kamikaze Drone entities and items loading as a 5" with an HE warhead;
+- 0.7.0: prop damage and the pack carrying over goggles off and on in creative (R still refills), the damage synced to
+  the drone entity (chase-view screenshot of the short blades and the OSD Props element), "Hear from: Pilot", and a
+  1.3 GHz VTX getting through a stone wall far better than the 5"'s stock 400 mW (fitted, on the item, taken off, a
+  1 W refused on a 7");
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;

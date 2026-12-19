@@ -8,7 +8,7 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 - **Your radio:** a calibration wizard (detects channels and stick mode) and Betaflight-style switch bindings. Every
   action also has a key; on/off actions can be *Hold* or *Toggle*.
 - **Drones built from parts:** 3", 5", 7" and 10" frames with researched hardware, a LiPo per frame size, replaceable
-  props, and HE, thermobaric or AP warheads or a payload dropper.
+  props (you can see the damage), stronger video transmitters, and HE, thermobaric or AP warheads or a payload dropper.
 - **Betaflight-style OSD** with a drag-and-drop editor, an analog video link with static and range, video channels
   you can watch, and full static when the drone is destroyed or the link is lost.
 - **DVR recording** to MP4 (ffmpeg, GPU encoder) or a built-in MOV.
@@ -58,8 +58,8 @@ The frame fixes the hardware, the same for everyone. Your profile still sets rat
 The physics, collision and battery settings in the **K** menu only apply to Freecam.
 
 Server owners can change each frame's hardware in **K → Server Rules → Frames**: weight, thrust, responsiveness,
-drag, hitbox, crash speed, invincible/waterproof, the LiPo (or no drain at all), prop damage and the payload limit.
-The table shows the defaults.
+drag, hitbox, crash speed, invincible/waterproof, the LiPo (or no drain at all), prop damage, the video transmitter
+and the payload limit. The table shows the defaults.
 
 | | 3" | 5" | 7" | 10" |
 |---|---|---|---|---|
@@ -68,6 +68,8 @@ The table shows the defaults.
 | Thrust per motor | 550 g | 1600 g | 2000 g | 4000 g |
 | LiPo | 4S 650 mAh | 6S 1300 mAh | 6S 3000 mAh | 6S 6000 mAh |
 | Max payload | none | 900 g (3 TNT) | 1.5 kg (5 TNT) | 2.4 kg (8 TNT) |
+| Video transmitter | 25 mW | 400 mW | 1 W | 1 W |
+| Motor sound | quiet, high whine | heard ~16 blocks | louder, lower (~24) | loudest, deep hum (~35) |
 
 Right-click a placed drone nobody is flying:
 
@@ -76,11 +78,27 @@ Right-click a placed drone nobody is flying:
 - with **Spare Props** to fit a new set;
 - with a **warhead** to mount it (5"/7"/10", within the weight limit): it's now a kamikaze drone;
 - with a **Payload Dropper** (100 g), then with warheads to load up to 5 within the weight limit;
-- with an **empty hand** to take one part off (a loaded warhead, then the dropper or warhead, then the LiPo).
+- with a **VTX** to upgrade its video transmitter (only to a better one than the frame came with, see below);
+- with an **empty hand** to take one part off (a loaded warhead, then the dropper or warhead, then a fitted VTX, then
+  the LiPo).
   **Sneak** with an empty hand to pick up the whole drone, parts and all.
 
-In survival a drone keeps its charge and prop damage between flights (`persistentWear`). Creative and Freecam start
-every flight fresh, and **R** refills.
+A drone keeps its charge and prop damage between flights. In survival (`persistentWear`) only a LiPo and Spare Props
+fix them; in creative **R** gives a fresh pack and new props. Freecam starts every flight fresh. Damaged props show
+on the model (blades snap shorter) and in the OSD's *Props* element (green / yellow / red per prop).
+
+### Video transmitters
+
+Every frame comes with a VTX; craft a better one and right-click it onto the drone. A stronger VTX loses less signal
+to the blocks between you and the drone and keeps a clean picture closer to the edge of range, but draws more from the
+pack while armed (a lot on a 3", hardly anything on a 10").
+
+| VTX | Signal lost to walls | Static starts at | Extra draw | Recipe |
+| --- | --- | --- | --- | --- |
+| 25 mW (3" stock) | 1.5× | 60 % of range | | |
+| 400 mW (5" stock) | 1× (up to 60 %) | 75 % | | |
+| 1 W 5.8 GHz (7"/10" stock) | 0.6× (up to 45 %) | 85 % | 7 W | lightning rod over copper, copper / redstone, gold ingot, redstone |
+| 1.3 GHz | 0.25× (up to 30 %): gets through buildings | 90 % | 13 W | lightning rod over gold, redstone block, gold / gold, ender pearl, gold |
 
 ## Warheads
 
@@ -89,7 +107,7 @@ real entity, even with Freecam selected.
 
 | Type | Casing | What it does |
 | --- | --- | --- |
-| HE | copper ingot | Blast plus fragments: much more damage to anyone the blast can see; cover protects. Gentle on blocks: a small crater (about half of TNT's at 3 TNT, twice as wide at 8 TNT as at 1), stone only cracks where it hits, and the fragments shatter glass and leaves they reach. |
+| HE | copper ingot | Blast plus fragments: kills an unarmored player in the open within about 4.5 blocks at 3 TNT (3 at 1 TNT, 6 at 8 TNT) and hurts out to about 2.5 times that; cover protects. Gentle on blocks: a small crater (about half of TNT's at 3 TNT, twice as wide at 8 TNT as at 1), stone only cracks where it hits, and the fragments shatter glass and leaves they reach. |
 | Thermobaric | redstone dust | A pressure wave that reflects off walls and builds up where it's enclosed: devastating in a room, bunker or tunnel, even with the window or door you flew in through; weak in the open, beside a wall or in a trench. Reaches around pillars and corners, hits again with each echo, throws mobs the way it flows, blows out glass, doors and other blocks weaker than stone (if warheads may change blocks), sets fire. |
 | AP | iron ingot | A shaped charge along the nose: a crater where it hits, a jet that holes the wall (3 TNT: 3 blocks of stone, not obsidian), a scab blown off the back, and a cone of spall that breaks weaker blocks and hits whoever is behind. The best at breaking blocks. |
 
@@ -132,6 +150,8 @@ arrow keys pitch and roll.
 - **GPS Rescue** on failsafe or from a switch: climbs, flies home and lands.
 - **Wind:** the same for every player, stronger up high and in storms, calm indoors.
 - **Vision:** *Full bright* (client-only) or a *Drone light* that lights the world around the drone.
+- **Hear from** (*K → Camera*): hear the world from the drone, or from your body so your drone fades out as it flies
+  away. Servers only send you sounds near your body, so far from it you won't hear the world around the drone.
 - **Jammers:** a redstone-powered Drone Jammer block and a Handheld Drone Jammer. Full jamming disarms the quad.
 - **Mobs** (skeletons, pillagers, witches, blazes, ghasts, breezes, shulkers, drowned, TaCZ gunners) shoot at drones
   they can see. Server rules `mobsShootDrones` and `mobAccuracyPercent`.
@@ -141,8 +161,8 @@ arrow keys pitch and roll.
 
 ## Configuration
 
-- `config/blockflight/client.json`: controller, profile, drone type, camera, vision, recording, wind, video channel,
-  failsafe and key modes.
+- `config/blockflight/client.json`: controller, profile, drone type, camera, vision, hearing, recording, wind, video
+  channel, failsafe and key modes.
 - `config/blockflight/osd.json`: OSD look and layout (shareable).
 - `config/blockflight/controllers/<guid>.json`: calibration and switch bindings per radio.
 - `config/blockflight/profiles/*.json`: drone profiles (presets: 3" Freestyle, 5" Freestyle, 5" Racer, 3" Cinewhoop,

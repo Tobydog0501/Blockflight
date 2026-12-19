@@ -1856,8 +1856,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	private void creativeTab() {
 		java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
 		net.blockflight.registry.ModItems.creativeTabItems(items::add);
-		// 4 drones, 4 LiPos, props, dropper, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers.
-		assertTrue(items.size() == 4 + 4 + 2 + 24 + 1 + 4, "the Blockflight tab should list 39 items, got " + items.size());
+		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers.
+		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4, "the Blockflight tab should list 41 items, got " + items.size());
 		assertTrue(items.stream().noneMatch(i -> i.is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)
 			|| i.is(net.blockflight.registry.ModItems.CREATIVE_KAMIKAZE_DRONE)), "the old kamikaze items are hidden");
 		assertTrue(net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(net.blockflight.registry.ModTabs.MAIN_KEY),
@@ -1999,9 +1999,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		net.minecraft.core.BlockPos he = base.offset(0, 0, 0);
 		float[] heHurt = blast(ctx, world, he, false, level -> setBox(level, he.offset(-2, 0, -2), he.offset(-2, 2, 2), net.minecraft.world.level.block.Blocks.STONE),
 			Warhead.of(WarheadType.HE, 3), new net.minecraft.world.phys.Vec3(0.5, 1.0, 0.5), new net.minecraft.world.phys.Vec3(0, -1, 0),
-			new net.minecraft.world.phys.Vec3(4.5, 0, 0.5), new net.minecraft.world.phys.Vec3(-3.5, 0, 0.5)).hurt();
-		System.out.println("[blockflight-test] HE: in the open " + heHurt[0] + ", behind the wall " + heHurt[1]);
+			new net.minecraft.world.phys.Vec3(4.5, 0, 0.5), new net.minecraft.world.phys.Vec3(-3.5, 0, 0.5),
+			new net.minecraft.world.phys.Vec3(0.5, 0, 8.5)).hurt();
+		System.out.println("[blockflight-test] HE: in the open " + heHurt[0] + ", behind the wall " + heHurt[1] + ", 8 blocks out " + heHurt[2]);
 		assertTrue(heHurt[0] > 8 && heHurt[0] > 2 * heHurt[1], "HE should hurt the zombie in the open far more than the one behind cover");
+		assertTrue(heHurt[2] > 0 && heHurt[2] < 10, "3 TNT only scratches someone 8 blocks out in the open: " + heHurt[2]);
 
 		// Thermobaric: a 9x3x9 stone room with a 1x2 window and a 2-wide pillar, the charge by the west wall; the same
 		// in the open. The zombies stand 6+ blocks away, past the weak side blast (power 3 reaches 6), so only the
@@ -2328,6 +2330,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		serverFrames(ctx, world);
 		battery(ctx);
 		props(ctx, world);
+		vtx(ctx, world);
 		wind(ctx, world);
 		gpsRescue(ctx);
 		jammer(ctx, world);
@@ -2484,13 +2487,43 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	/** A broken prop is flagged and R fixes it (creative); on the ground, Spare Props and a LiPo Battery service a drone. */
 	private void props(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		enterQuickDeploy(ctx);
-		ctx.runOnClient(mc -> FpvSession.get().state().propHealth[DroneState.FRONT_RIGHT] = 0.2);
+		ctx.runOnClient(mc -> {
+			FpvSession.get().state().propHealth[DroneState.FRONT_RIGHT] = 0.2;
+			FpvSession.get().state().propHealth[DroneState.FRONT_LEFT] = 0.6;
+			net.blockflight.physics.Battery.setCharge(FpvSession.get().state(), 0.5);
+		});
 		ctx.waitTicks(3);
 		assertTrue(warning(ctx) == FpvSession.Warning.PROP_DAMAGE, "PROP DAMAGE, got " + warning(ctx));
 		ctx.takeScreenshot("46-prop-damage");
+		// Everyone sees the damage: the server syncs it to the drone entity.
+		ctx.waitTicks(5);
+		float synced = ctx.computeOnClient(mc -> FpvSession.get().drone().syncedPropHealth(DroneState.FRONT_RIGHT));
+		System.out.println("[blockflight-test] synced front-right prop " + synced);
+		assertTrue(Math.abs(synced - 0.2) < 0.01, "the drone entity carries the prop damage: " + synced);
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.waitTicks(5);
+		ctx.takeScreenshot("46b-prop-damage-chase");
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_VIEW));
+		ctx.waitTicks(2);
+		// Goggles off and on again, in creative: the props and the pack are as they were.
+		int droneId = ctx.computeOnClient(mc -> FpvSession.get().drone().getId());
+		exitGoggles(ctx);
+		ctx.runOnClient(mc -> net.blockflight.client.net.ClientNet.send(new net.blockflight.network.ModPayloads.EnterFpvC2S(droneId)));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		ctx.waitTicks(5);
+		double[] again = ctx.computeOnClient(mc -> new double[] {FpvSession.get().drone().getId(),
+			FpvSession.get().state().propHealth[DroneState.FRONT_RIGHT], FpvSession.get().state().batteryCharge});
+		System.out.println("[blockflight-test] creative re-entry: drone " + (int) again[0] + " (was " + droneId + "), front-right "
+			+ again[1] + ", pack " + again[2]);
+		assertTrue((int) again[0] == droneId, "flying the same drone again");
+		assertTrue(Math.abs(again[1] - 0.2) < 0.01, "the damaged prop is still damaged after goggles off and on: " + again[1]);
+		assertTrue(Math.abs(again[2] - 0.5) < 0.01, "and the pack is as it was: " + again[2]);
 		ctx.getInput().pressKey(Bindings.key(Action.RESET));
 		ctx.waitTicks(3);
 		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().worstPropHealth()) == 1, "R fits new props in creative");
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().batteryCharge) == 1, "and a fresh pack");
+		hearing(ctx);
 		exitGoggles(ctx);
 
 		world.getServer().runCommand("gamemode survival @a");
@@ -2524,6 +2557,126 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(r[1] == 2, "and one set is used up");
 		assertTrue(r[2] == 1, "a full LiPo goes into the drone");
 		assertTrue(Math.abs(r[3] - 0.3) < 1e-4, "and the drone's 30% pack comes back");
+	}
+
+	/**
+	 * "Hear from": with Pilot the listener stays at the pilot's head while flying, with Drone it follows the camera. (No
+	 * audio device here, so the sound engine never moves its listener: this checks what the mixin would hand it.)
+	 */
+	private void hearing(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> ClientConfig.get().hearing = ClientConfig.Hearing.PILOT);
+		ctx.waitTicks(2);
+		double[] h = ctx.computeOnClient(mc -> new double[] {FpvSession.hearFromPilot() ? 1 : 0,
+			FpvSession.get().pilotEye(1F).distanceTo(mc.player.getEyePosition(1F)),
+			FpvSession.get().pilotLook().distanceTo(mc.player.getViewVector(1F)),
+			FpvSession.get().pilotUp().dot(FpvSession.get().pilotLook())});
+		System.out.println("[blockflight-test] hearing: pilot " + h[0] + ", eye off by " + h[1] + ", look off by " + h[2] + ", up.look " + h[3]);
+		assertTrue(h[0] == 1, "Hear from: Pilot applies while flying");
+		// Minecraft's sin/cos are table lookups, good to about 1e-4.
+		assertTrue(h[1] < 1e-6 && h[2] < 1e-3 && Math.abs(h[3]) < 1e-3, "the ears are the pilot's head");
+		ctx.runOnClient(mc -> ClientConfig.get().hearing = ClientConfig.Hearing.DRONE);
+		assertTrue(!ctx.computeOnClient(mc -> FpvSession.hearFromPilot()), "Hear from: Drone follows the camera");
+	}
+
+	/**
+	 * Video transmitters: the same wall costs a 1.3 GHz VTX far less signal than the 5"'s stock 400 mW; a part that isn't
+	 * better than the frame's own is refused; an empty hand takes it off; it stays on the drone item.
+	 */
+	private void vtx(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		int id = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = player.level();
+			net.minecraft.core.BlockPos feet = player.blockPosition();
+			// A 6-thick stone wall between the player and a 5" 12 blocks north.
+			setBox(level, feet.offset(-3, 0, -9), feet.offset(3, 4, -4), net.minecraft.world.level.block.Blocks.STONE);
+			setBox(level, feet.offset(-1, 0, -13), feet.offset(1, 2, -11), net.minecraft.world.level.block.Blocks.AIR);
+			net.blockflight.entity.DroneEntity d = net.blockflight.registry.ModEntities.DRONE.create(level,
+				net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			d.setPos(feet.getX() + 0.5, feet.getY(), feet.getZ() - 11.5);
+			d.setOwner(player.getUUID());
+			level.addFreshEntity(d);
+			return d.getId();
+		});
+		ctx.waitTicks(5);
+		java.util.function.Supplier<Double> signal = () -> {
+			ctx.runOnClient(mc -> net.blockflight.client.net.ClientNet.send(new net.blockflight.network.ModPayloads.EnterFpvC2S(id)));
+			ctx.waitFor(mc -> FpvSession.get().active(), 60);
+			ctx.waitTicks(30);
+			double v = ctx.computeOnClient(mc -> FpvSession.get().signal().signal());
+			return v;
+		};
+		double stock = signal.get();
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().vtx()) == net.blockflight.physics.Vtx.MW400, "a 5\" comes with a 400 mW VTX");
+		ctx.takeScreenshot("51-vtx-400mw-behind-wall");
+		exitGoggles(ctx);
+		world.getServer().runOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var d = (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id);
+			player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.VTX_1G3));
+			service(d, player);
+			player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+		});
+		ctx.waitTicks(3);
+		assertTrue(ctx.computeOnClient(mc -> ((net.blockflight.entity.DroneEntity) mc.level.getEntity(id)).fittedVtx())
+			== net.blockflight.physics.Vtx.GHZ1_3, "the fitted VTX reaches the client");
+		double upgraded = signal.get();
+		System.out.println("[blockflight-test] vtx behind a 6-block wall: 400 mW " + stock + ", 1.3 GHz " + upgraded);
+		assertTrue(stock < 0.85, "the wall costs the stock VTX signal: " + stock);
+		assertTrue(upgraded > stock + 0.15, "the 1.3 GHz VTX gets through the wall far better: " + upgraded + " vs " + stock);
+		double vtxAmps = ctx.computeOnClient(mc -> net.blockflight.physics.Battery.vtxCurrent(FpvSession.get().flightProfile()));
+		assertTrue(Math.abs(vtxAmps - 13 / (6 * 3.9)) < 1e-6, "the 1.3 GHz VTX draws 13 W from the 6S pack: " + vtxAmps);
+		ctx.takeScreenshot("52-vtx-1g3-behind-wall");
+		exitGoggles(ctx);
+		boolean[] parts = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = player.level();
+			var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+			var d = (net.blockflight.entity.DroneEntity) level.getEntity(id);
+			// Sneak-pick it up: the item keeps the VTX, and a drone placed from it has it again.
+			player.getInventory().clearContent();
+			player.setShiftKeyDown(true);
+			service(d, player);
+			player.setShiftKeyDown(false);
+			net.minecraft.world.item.ItemStack item = net.minecraft.world.item.ItemStack.EMPTY;
+			for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+				if (player.getInventory().getItem(i).is(net.blockflight.registry.ModItems.DRONE)) item = player.getInventory().getItem(i);
+			}
+			boolean onItem = "1g3".equals(net.blockflight.registry.ItemData.get(item, net.blockflight.registry.ModComponents.VTX));
+			net.blockflight.entity.DroneEntity placed = net.blockflight.registry.ModEntities.DRONE.create(level,
+				net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			placed.copyFromStack(item);
+			placed.setOwner(player.getUUID());
+			placed.setPos(player.getX() + 2, player.getY(), player.getZ());
+			level.addFreshEntity(placed);
+			boolean back = placed.fittedVtx() == net.blockflight.physics.Vtx.GHZ1_3;
+			// An empty hand takes it off and gives it back.
+			player.getInventory().clearContent();
+			service(placed, player);
+			boolean off = placed.fittedVtx() == null && player.getInventory().contains(new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.VTX_1G3));
+			placed.discard();
+			// A 7" already has a 1 W: another 1 W isn't an upgrade.
+			net.blockflight.entity.DroneEntity seven = net.blockflight.registry.ModEntities.DRONE.create(level,
+				net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			seven.setFrame(net.blockflight.physics.Frame.SEVEN);
+			seven.setOwner(player.getUUID());
+			seven.setPos(player.getX() + 2, player.getY(), player.getZ());
+			level.addFreshEntity(seven);
+			player.setItemInHand(hand, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.VTX_1W));
+			service(seven, player);
+			boolean refused = seven.fittedVtx() == null && seven.effectiveVtx() == net.blockflight.physics.Vtx.W1;
+			player.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+			seven.discard();
+			player.getInventory().clearContent();
+			net.minecraft.core.BlockPos feet = player.blockPosition();
+			setBox(level, feet.offset(-3, 0, -9), feet.offset(3, 4, -4), net.minecraft.world.level.block.Blocks.AIR);
+			return new boolean[] {onItem, back, off, refused};
+		});
+		System.out.println("[blockflight-test] vtx parts: on item " + parts[0] + ", placed back " + parts[1] + ", taken off " + parts[2]
+			+ ", 1 W on a 7\" refused " + parts[3]);
+		assertTrue(parts[0], "the drone item keeps the VTX");
+		assertTrue(parts[1], "a drone placed from it has the VTX again");
+		assertTrue(parts[2], "an empty hand takes the VTX off and gives it back");
+		assertTrue(parts[3], "a VTX no better than the frame's own is refused");
 	}
 
 	private static void service(net.blockflight.entity.DroneEntity d, net.minecraft.world.entity.player.Player player) {

@@ -175,4 +175,58 @@ class HighExplosiveTest {
 		System.out.println("power 500 in dirt: crater " + r.crater().size() + ", shattered " + r.shattered().size() + " in " + ms + " ms");
 		assertTrue(ms < 1000, ms + " ms");
 	}
+
+	// ------------------------------------------------------------------ people
+
+	/** Blast plus fragments on someone in the open, in plain sight. */
+	static double inTheOpen(double power, double distance) {
+		return HighExplosive.blastDamage(power, distance, 1) + HighExplosive.fragmentDamage(power, distance);
+	}
+
+	@Test
+	void threeTntKillsWithinFourAndAHalfBlocks() {
+		assertEquals(4.5, HighExplosive.lethalRadius(6), 1e-9);
+		assertEquals(20, inTheOpen(6, 4.5), 1e-6, "a player's health, right at the lethal radius");
+		assertTrue(inTheOpen(6, 4.4) > 20 && inTheOpen(6, 4.6) < 20);
+		// Before 0.7.0 (vanilla blast power 6 plus fragments) it killed out to about 8.8 blocks.
+		assertTrue(inTheOpen(6, 8.8) < 5, "survivable where it used to kill: " + inTheOpen(6, 8.8));
+	}
+
+	@Test
+	void reachGrowsWithTheCubeRootOfTheCharge() {
+		assertEquals(3.12, HighExplosive.lethalRadius(2), 0.01);
+		assertEquals(6.24, HighExplosive.lethalRadius(16), 0.01);
+		assertEquals(19.7, HighExplosive.lethalRadius(500), 0.1);
+		assertEquals(20, inTheOpen(16, HighExplosive.lethalRadius(16)), 1e-6);
+		// Out at the edge it barely scratches, and past it nothing.
+		double edge = HighExplosive.hurtRadius(6);
+		assertEquals(11.25, edge, 1e-9);
+		assertTrue(inTheOpen(6, edge - 0.01) < 2.5, "about a point at the edge: " + inTheOpen(6, edge - 0.01));
+		assertEquals(0, inTheOpen(6, edge + 0.01), 1e-9);
+		assertEquals(49.1, HighExplosive.hurtRadius(500), 0.1, "creative 500 hurts out to ~49 blocks");
+	}
+
+	@Test
+	void damageFallsWithDistanceAndCoverProtects() {
+		double last = Double.MAX_VALUE;
+		for (double d = 0.5; d < 12; d += 0.25) {
+			double now = inTheOpen(6, d);
+			assertTrue(now <= last, "at " + d);
+			last = now;
+		}
+		// Fully behind cover: no fragments, and the blast sees none of the victim.
+		assertEquals(0, HighExplosive.blastDamage(6, 3, 0), 1e-9);
+		// Half seen: half the blast.
+		assertEquals(HighExplosive.blastDamage(6, 3, 1) / 2, HighExplosive.blastDamage(6, 3, 0.5), 1e-9);
+		assertEquals(0, inTheOpen(0, 1), 1e-9);
+	}
+
+	@Test
+	void knockbackIsCappedAndFallsOff() {
+		assertEquals(HighExplosive.MAX_KNOCKBACK, HighExplosive.knockback(6, 0.5, 1), 1e-9);
+		assertEquals(0.6, HighExplosive.knockback(6, 4.5, 1), 1e-9);
+		assertTrue(HighExplosive.knockback(6, 9, 1) < 0.2);
+		assertEquals(0, HighExplosive.knockback(6, 4.5, 0), 1e-9);
+		assertEquals(0, HighExplosive.knockback(6, 12, 1), 1e-9);
+	}
 }

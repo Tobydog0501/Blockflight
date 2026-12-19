@@ -20,6 +20,7 @@ import net.blockflight.physics.DroneState;
 import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.Frame;
+import net.blockflight.physics.Vtx;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
@@ -128,6 +129,12 @@ public class DroneEntity extends Entity {
 	private static final EntityDataAccessor<Integer> DATA_BOMBS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
 	/** Everything carried on top of the frame (grams). */
 	private static final EntityDataAccessor<Float> DATA_PAYLOAD_GRAMS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+	/** The four props' health, 0..255 each, front left in the lowest byte: the renderer draws the damage. */
+	private static final EntityDataAccessor<Integer> DATA_PROPS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+	/** The fitted VTX part (ordinal), or -1 for the one the frame came with. */
+	private static final EntityDataAccessor<Integer> DATA_VTX_PART = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+	/** {@link #DATA_PROPS} with every prop intact. */
+	private static final int PROPS_INTACT = 0xFFFFFFFF;
 	public static final int PAYLOAD_NONE = 0;
 	public static final int PAYLOAD_WARHEAD = 1;
 	public static final int PAYLOAD_DROPPER = 2;
@@ -161,6 +168,8 @@ public class DroneEntity extends Entity {
 	private @Nullable Warhead warhead;
 	/** The dropper's warheads, first to drop first; null = no dropper. */
 	private @Nullable List<Warhead> dropper;
+	/** A VTX fitted as a part; null = the one the frame came with. */
+	private @Nullable Vtx vtx;
 
 	/**
 	 * Server side: the payload is armed. Set by the pilot, and kept when they leave. Not saved (a reloaded world has it
@@ -217,6 +226,8 @@ public class DroneEntity extends Entity {
 		builder.define(DATA_WARHEAD, 0);
 		builder.define(DATA_BOMBS, 0);
 		builder.define(DATA_PAYLOAD_GRAMS, 0F);
+		builder.define(DATA_PROPS, PROPS_INTACT);
+		builder.define(DATA_VTX_PART, -1);
 	}
 
 	@Override
@@ -588,12 +599,49 @@ public class DroneEntity extends Entity {
 		return propHealth.clone();
 	}
 
+	/** Prop {@code i}'s health (0..1) as synced, for drawing it (both sides). */
+	public float syncedPropHealth(int i) {
+		return ((getEntityData().get(DATA_PROPS) >>> (8 * i)) & 0xFF) / 255F;
+	}
+
+	/** Puts {@link #propHealth} in the synced data. */
+	private void syncProps() {
+		int packed = 0;
+		for (int i = 0; i < 4; i++) {
+			// A prop that's damaged at all never rounds up to intact.
+			int b = propHealth[i] >= 1F ? 255 : Math.min(254, Math.round(propHealth[i] * 255));
+			packed |= b << (8 * i);
+		}
+		getEntityData().set(DATA_PROPS, packed);
+	}
+
+	/** The VTX fitted as a part, or null for the one the frame came with (both sides). */
+	public @Nullable Vtx fittedVtx() {
+		return Vtx.byOrdinal(getEntityData().get(DATA_VTX_PART));
+	}
+
+	/**
+	 * The video transmitter it flies with: the fitted part, or the frame's own if that's as good (a server can raise a
+	 * frame's VTX past a part fitted earlier). Both sides.
+	 */
+	public Vtx effectiveVtx() {
+		Vtx part = fittedVtx();
+		Vtx own = frame().vtx();
+		return part != null && part.betterThan(own) ? part : own;
+	}
+
+	private void setVtx(@Nullable Vtx v) {
+		vtx = v;
+		getEntityData().set(DATA_VTX_PART, v != null ? v.ordinal() : -1);
+	}
+
 	/** Sets the wear (server side): charge 0..1, prop health 0..1 each, and the voltage people watching see. */
 	public void setWear(float charge, float[] props, float voltage) {
 		batteryCharge = clamp01(charge, batteryCharge);
 		for (int i = 0; i < 4 && i < props.length; i++) {
 			propHealth[i] = clamp01(props[i], propHealth[i]);
 		}
+		syncProps();
 		if (Float.isFinite(voltage)) {
 			getEntityData().set(DATA_VOLTAGE, Math.max(0, voltage));
 		}
@@ -890,7 +938,7 @@ public class DroneEntity extends Entity {
 	*///?}
 		ItemStack held = player.getItemInHand(hand);
 		boolean part = held.getItem() instanceof BatteryItem || held.is(ModItems.SPARE_PROPS) || held.is(ModItems.PAYLOAD_DROPPER)
-			|| WarheadItem.of(held) != null;
+			|| WarheadItem.of(held) != null || ModItems.vtxOf(held) != null;
 		if (part) {
 			if (!level().isClientSide()) {
 				fitPart(player, held);
@@ -910,7 +958,7 @@ public class DroneEntity extends Entity {
 			return InteractionResult.SUCCESS;
 		}
 		if (held.isEmpty() && !isPiloted()) {
-			if (!player.isShiftKeyDown() && !hasBattery() && !hasPayload()) {
+			if (!player.isShiftKeyDown() && !hasBattery() && !hasPayload() && fittedVtx() == null) {
 				return InteractionResult.PASS; // nothing to take off
 			}
 			if (!level().isClientSide()) {
@@ -954,9 +1002,28 @@ public class DroneEntity extends Entity {
 				return;
 			}
 			java.util.Arrays.fill(propHealth, 1F);
+			syncProps();
 			consume(held, player);
 			Blockflight.overlay(player, Component.translatable("message.blockflight.props_replaced"));
 			level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.NEUTRAL, 0.7F, 1.6F);
+			return;
+		}
+		Vtx newVtx = ModItems.vtxOf(held);
+		if (newVtx != null) {
+			Vtx current = effectiveVtx();
+			if (!newVtx.betterThan(current)) {
+				Blockflight.overlay(player, Component.translatable("message.blockflight.vtx_not_better", f.label, current.label));
+				return;
+			}
+			Vtx old = vtx;
+			setVtx(newVtx);
+			consume(held, player);
+			Item oldItem = old != null ? ModItems.vtx(old) : null;
+			if (oldItem != null) {
+				give(player, new ItemStack(oldItem));
+			}
+			Blockflight.overlay(player, Component.translatable("message.blockflight.vtx_fitted", newVtx.label));
+			level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.NEUTRAL, 0.6F, 1.8F);
 			return;
 		}
 		if (held.getItem() instanceof BatteryItem battery) {
@@ -1040,7 +1107,7 @@ public class DroneEntity extends Entity {
 
 	/**
 	 * Right-clicked with an empty hand (server side): takes one part off, the dropper's last warhead first, then the
-	 * dropper or the warhead, then the pack.
+	 * dropper or the warhead, then a fitted VTX, then the pack.
 	 */
 	private void takeOffPart(Player player) {
 		ItemStack part;
@@ -1056,6 +1123,9 @@ public class DroneEntity extends Entity {
 			part = WarheadItem.stack(warhead);
 			setWarhead(null);
 			RadioItem.payloadChanged(player, this);
+		} else if (vtx != null && ModItems.vtx(vtx) != null) {
+			part = new ItemStack(ModItems.vtx(vtx));
+			setVtx(null);
 		} else if (hasBattery()) {
 			part = new ItemStack(ModItems.battery(frame()));
 			if (batteryCharge < 1F) {
@@ -1104,10 +1174,13 @@ public class DroneEntity extends Entity {
 		if (dropper != null) {
 			ItemData.set(stack, ModComponents.DROPPER, List.copyOf(dropper));
 		}
+		if (vtx != null) {
+			ItemData.set(stack, ModComponents.VTX, vtx.id);
+		}
 		return stack;
 	}
 
-	/** Takes on the parts of the item it was placed from: frame, pack, props, payload. */
+	/** Takes on the parts of the item it was placed from: frame, pack, props, payload, VTX. */
 	public void copyFromStack(ItemStack stack) {
 		if (stack.getItem() instanceof DroneItem d) {
 			setFrame(d.frame());
@@ -1119,6 +1192,8 @@ public class DroneEntity extends Entity {
 		for (int i = 0; i < 4; i++) {
 			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
 		}
+		syncProps();
+		setVtx(Vtx.byId(ItemData.get(stack, ModComponents.VTX), null));
 		warhead = DroneItem.warhead(stack);
 		List<Warhead> load = ItemData.get(stack, ModComponents.DROPPER);
 		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
@@ -1269,6 +1344,9 @@ public class DroneEntity extends Entity {
 		output.store("props", Codec.FLOAT.listOf(), List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]));
 		output.storeNullable("warhead", ModComponents.WARHEAD_CODEC, warhead);
 		output.storeNullable("dropper", ModComponents.WARHEAD_CODEC.listOf(), dropper);
+		if (vtx != null) {
+			output.putString("vtx", vtx.id);
+		}
 	}
 
 	@Override
@@ -1284,6 +1362,8 @@ public class DroneEntity extends Entity {
 		for (int i = 0; i < 4; i++) {
 			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
 		}
+		syncProps();
+		setVtx(Vtx.byId(input.getStringOr("vtx", ""), null));
 		warhead = input.read("warhead", ModComponents.WARHEAD_CODEC).orElse(null);
 		List<Warhead> load = input.read("dropper", ModComponents.WARHEAD_CODEC.listOf()).orElse(null);
 		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
@@ -1310,6 +1390,9 @@ public class DroneEntity extends Entity {
 		if (dropper != null) {
 			ModComponents.WARHEAD_CODEC.listOf().encodeStart(NbtOps.INSTANCE, dropper).result().ifPresent(t -> tag.put("dropper", t));
 		}
+		if (vtx != null) {
+			tag.putString("vtx", vtx.id);
+		}
 	}
 
 	@Override
@@ -1327,6 +1410,8 @@ public class DroneEntity extends Entity {
 		for (int i = 0; i < 4; i++) {
 			propHealth[i] = i < props.size() ? clamp01(props.get(i), 1F) : 1F;
 		}
+		syncProps();
+		setVtx(Vtx.byId(tag.getString("vtx"), null));
 		warhead = tag.contains("warhead") ? ModComponents.WARHEAD_CODEC.parse(NbtOps.INSTANCE, tag.get("warhead")).result().orElse(null) : null;
 		List<Warhead> load = tag.contains("dropper")
 			? ModComponents.WARHEAD_CODEC.listOf().parse(NbtOps.INSTANCE, tag.get("dropper")).result().orElse(null) : null;

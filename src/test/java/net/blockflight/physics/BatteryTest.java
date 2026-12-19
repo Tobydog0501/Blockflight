@@ -161,4 +161,25 @@ class BatteryTest {
 		Battery.fitTo(five);
 		assertEquals(6, five.batteryCells);
 	}
+
+	@Test
+	void aStrongVtxDrawsItsPowerWhileArmed() {
+		DroneProfile p = profile();
+		double plain = Battery.current(p, 0.3);
+		p.vtxExtraWatts = Vtx.GHZ1_3.extraWatts;
+		assertEquals(13 / (p.batteryCells * Battery.REFERENCE_CELL_V), Battery.current(p, 0.3) - plain, 1e-9);
+		// Disarmed, nothing drains.
+		DroneState s = armedAt(5);
+		s.armed = false;
+		Battery.refill(s);
+		Battery.step(s, p, 1.0);
+		assertEquals(0, s.batteryCurrent, 1e-9);
+		assertEquals(1.0, s.batteryCharge, 1e-12);
+		// Armed, it adds to the motors' draw.
+		s.armed = true;
+		Battery.step(s, p, 1.0);
+		assertTrue(s.batteryCurrent > Battery.vtxCurrent(p));
+		// Never saved with the profile.
+		assertTrue(!new com.google.gson.Gson().toJson(p).contains("vtxExtraWatts"));
+	}
 }

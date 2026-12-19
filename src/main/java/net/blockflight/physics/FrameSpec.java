@@ -33,11 +33,14 @@ public final class FrameSpec {
 	public double propToughness;
 	/** The heaviest warhead, or dropper load, it can lift (grams). 0 = no warheads or dropper. */
 	public double maxPayloadGrams;
+	/** The video transmitter it comes with ({@link Vtx#id}); a better one can be fitted as a part. */
+	public String vtx = Vtx.MW400.id;
 
 	/** The frame's built-in hardware (its preset) and payload limit. */
 	public static FrameSpec defaults(Frame frame) {
 		FrameSpec s = of(frame.defaultHardware());
 		s.maxPayloadGrams = frame.defaultMaxPayloadGrams;
+		s.vtx = frame.defaultVtx.id;
 		return s;
 	}
 
@@ -122,6 +125,7 @@ public final class FrameSpec {
 		batteryResistanceMilliohm = clamp(batteryResistanceMilliohm, fallback.batteryResistanceMilliohm, 0, 1000);
 		propToughness = clamp(propToughness, fallback.propToughness, 0.5, 100);
 		maxPayloadGrams = clamp(maxPayloadGrams, fallback.maxPayloadGrams, 0, MAX_PAYLOAD_GRAMS);
+		if (Vtx.byId(vtx, null) == null) vtx = fallback.vtx;
 		return this;
 	}
 
@@ -135,6 +139,13 @@ public final class FrameSpec {
 	public FrameSpec copy() {
 		FrameSpec s = of(toProfile(""));
 		s.maxPayloadGrams = maxPayloadGrams;
+		s.vtx = vtx;
 		return s;
+	}
+
+	/** The video transmitter it comes with. */
+	public Vtx vtx() {
+		Vtx v = Vtx.byId(vtx, Vtx.MW400);
+		return v != null ? v : Vtx.MW400;
 	}
 }

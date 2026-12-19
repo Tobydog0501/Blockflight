@@ -76,9 +76,16 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 			state.rotation.set((float) q.x, (float) q.y, (float) q.z, (float) q.w);
 			// Spun per frame by the session: a freecam rig has no synced motor, and a paused replay doesn't tick.
 			state.propAngle = session.propAngle();
+			// The props as the pilot flies them, not as last told to the server.
+			for (int i = 0; i < 4; i++) {
+				state.propHealth[i] = (float) session.state().propHealth[i];
+			}
 		} else {
 			entity.rotO.slerp(entity.rot, partialTicks, state.rotation);
 			state.propAngle = Mth.lerp(partialTicks, entity.propAngleO, entity.propAngle);
+			for (int i = 0; i < 4; i++) {
+				state.propHealth[i] = entity.syncedPropHealth(i);
+			}
 		}
 	}
 

@@ -7,7 +7,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.blockflight.Blockflight;
-import net.blockflight.entity.DroneEntity;
 import net.blockflight.payload.Thermobaric;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,8 +18,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -168,31 +165,10 @@ public final class ThermobaricBlasts {
 				if (tick == 0) {
 					e.setRemainingFireTicks(Math.max(e.getRemainingFireTicks(), (int) hits.get(i)[1]));
 				}
-				knockBack(e, new Vec3(p.airX(), p.airY(), p.airZ()).scale(push));
+				WarheadEffects.knockBack(e, new Vec3(p.airX(), p.airY(), p.airZ()).scale(push), Thermobaric.MAX_KNOCKBACK);
 			}
 			tick++;
 			return !more;
-		}
-
-		/** Pushes {@code e} by {@code v} (blocks per tick), less for explosion-proof things; drones fly themselves. */
-		private static void knockBack(Entity e, Vec3 v) {
-			if (e instanceof DroneEntity || !e.isAlive()) return;
-			if (e instanceof Player player && (player.isSpectator() || player.isCreative() && player.getAbilities().flying)) return;
-			if (v.length() > Thermobaric.MAX_KNOCKBACK) v = v.normalize().scale(Thermobaric.MAX_KNOCKBACK);
-			if (e instanceof LivingEntity living) {
-				//? if >=1.21 {
-				v = v.scale(Math.max(0, 1 - living.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE)));
-				//?} else {
-				/*v = v.scale(net.minecraft.world.item.enchantment.ProtectionEnchantment.getExplosionKnockbackAfterDampener(living, 1.0));
-				*///?}
-			}
-			if (v.lengthSqr() < 1e-6) return;
-			e.setDeltaMovement(e.getDeltaMovement().add(v));
-			//? if >=26.1 {
-			e.syncVelocity = true;
-			//?} else {
-			/*e.hurtMarked = true;
-			*///?}
 		}
 
 		/** Fires on the floor where the wave went, more of them where it hit harder. */

@@ -133,6 +133,10 @@ public final class SettingsScreens {
 			}, false));
 		s.add(new Setting.Choice<>("Vision", List.of(ClientConfig.Vision.values()), () -> c.vision, v -> c.vision = v,
 			v -> v.displayName, false));
+		s.add(new Setting.Choice<>("Hear from", List.of(ClientConfig.Hearing.values()), () -> c.hearing, v -> c.hearing = v,
+			v -> v.displayName, false,
+			"Where your ears are while looking through the goggles. Drone: you hear what the drone hears. Pilot: you hear "
+				+ "from your body, so your own drone fades out as it flies away, like flying line of sight."));
 		s.add(new Setting.Header("Drone type"));
 		s.add(new Setting.Choice<>("Fly as", List.of(ClientConfig.DroneType.values()), () -> c.droneType, v -> c.droneType = v,
 			v -> v.displayName, false,

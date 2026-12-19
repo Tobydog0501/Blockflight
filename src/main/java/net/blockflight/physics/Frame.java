@@ -11,10 +11,10 @@ import java.util.function.Supplier;
  * <p>Freecam rigs have no frame: they fly the pilot's whole profile.
  */
 public enum Frame {
-	THREE("3in", "3\"", Presets::freestyle3, 0, 0.4F, 0.2F, 0.65F),
-	FIVE("5in", "5\"", Presets::freestyle5, 900, 0.5F, 0.25F, 1F),
-	SEVEN("7in", "7\"", Presets::longRange7, 1500, 0.65F, 0.3F, 1.35F),
-	TEN("10in", "10\"", Presets::heavyLift10, 2400, 0.9F, 0.35F, 1.9F);
+	THREE("3in", "3\"", Presets::freestyle3, 0, 0.4F, 0.2F, 0.65F, Vtx.MW25),
+	FIVE("5in", "5\"", Presets::freestyle5, 900, 0.5F, 0.25F, 1F, Vtx.MW400),
+	SEVEN("7in", "7\"", Presets::longRange7, 1500, 0.65F, 0.3F, 1.35F, Vtx.W1),
+	TEN("10in", "10\"", Presets::heavyLift10, 2400, 0.9F, 0.35F, 1.9F, Vtx.W1);
 
 	/** Saved and synced as this. */
 	public final String id;
@@ -28,8 +28,11 @@ public enum Frame {
 	public final float entityHeight;
 	/** Size of the model, relative to the 5". */
 	public final float modelScale;
+	/** The video transmitter it comes with unless the server changes it. */
+	public final Vtx defaultVtx;
 
-	Frame(String id, String label, Supplier<DroneProfile> hardware, double maxPayloadGrams, float entityWidth, float entityHeight, float modelScale) {
+	Frame(String id, String label, Supplier<DroneProfile> hardware, double maxPayloadGrams, float entityWidth, float entityHeight, float modelScale,
+		Vtx defaultVtx) {
 		this.id = id;
 		this.label = label;
 		this.defaultHardware = hardware.get();
@@ -37,6 +40,7 @@ public enum Frame {
 		this.entityWidth = entityWidth;
 		this.entityHeight = entityHeight;
 		this.modelScale = modelScale;
+		this.defaultVtx = defaultVtx;
 	}
 
 	/**
@@ -60,6 +64,11 @@ public enum Frame {
 	/** Whether it can carry a warhead or a dropper (by default the 5", 7" and 10"). */
 	public boolean carriesPayload() {
 		return maxPayloadGrams() > 0;
+	}
+
+	/** The video transmitter it comes with (as the server set it), used unless a better one is fitted. */
+	public Vtx vtx() {
+		return FrameSpecs.spec(this).vtx();
 	}
 
 	/** "6S 1300 mAh". */

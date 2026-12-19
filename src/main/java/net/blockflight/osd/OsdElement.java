@@ -29,7 +29,9 @@ public enum OsdElement {
 	/** Wind speed, with an arrow showing where it blows relative to the camera. */
 	WIND("Wind", 0.50, 0.89, Align.CENTER, false),
 	/** Video channel (R1..R8). */
-	VIDEO_CHANNEL("Video channel", 0.98, 0.18, Align.RIGHT, false);
+	VIDEO_CHANNEL("Video channel", 0.98, 0.18, Align.RIGHT, false),
+	/** The four props as squares, nose up, coloured by health; shown once one is damaged. */
+	PROPS("Props", 0.02, 0.70, Align.LEFT, true);
 
 	public enum Align { LEFT, CENTER, RIGHT }
 

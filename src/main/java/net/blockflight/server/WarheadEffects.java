@@ -14,9 +14,12 @@ import net.blockflight.payload.Warhead;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -31,9 +34,10 @@ import org.jspecify.annotations.Nullable;
  * {@link ServerConfig#kamikazeBreaksBlocks} decides whether any of them changes blocks.
  *
  * <ul>
- * <li><b>HE</b>: a blast plus fragments. The blast hurts and throws like a vanilla explosion; the fragments hit whoever
- * the blast point can see (no cover between) within 2.5 × power for power × 2 × (1 − distance / radius) on top. Blocks:
- * a small crater (stone only cracks where it touches) and the glass the fragments hit.</li>
+ * <li><b>HE</b>: a blast plus fragments, its own (no vanilla explosion): the reach grows with the cube root of the
+ * charge (3 TNT kills an unarmoured player in the open within 4.5 blocks, see {@link HighExplosive#lethalRadius}). The
+ * blast hurts and throws by how much of the victim the blast point sees; the fragments only hit whoever it can see
+ * (no cover between). Blocks: a small crater (stone only cracks where it touches) and the glass the fragments hit.</li>
  * <li><b>Thermal</b>: a pressure wave ({@link ThermobaricBlasts}) that flows through open blocks, around corners and
  * out of doors but not through walls, reflects off them and builds up where it's enclosed. It hurts by the pressure each
  * victim feels, once per echo, and pushes them the way the air goes. Glass, doors and other blocks weaker than stone
@@ -83,25 +87,34 @@ public final class WarheadEffects {
 
 	private static void highExplosive(ServerLevel level, Entity source, @Nullable Entity culprit, DamageSource damage, Vec3 c, float power,
 		boolean breakBlocks) {
-		double radius = HighExplosive.fragmentRadius(power);
-		// Who's in the open, and what breaks, is decided before the blast takes any cover away.
-		List<Entity> exposed = new ArrayList<>();
+		double radius = HighExplosive.hurtRadius(power);
+		// Who's hit, and what breaks, is decided before the blast takes any cover away.
+		List<Entity> hit = new ArrayList<>();
 		List<Double> amounts = new ArrayList<>();
+		List<Vec3> pushes = new ArrayList<>();
 		for (Entity e : targets(level, source, c, radius)) {
-			double d = e.getBoundingBox().getCenter().distanceTo(c);
+			Vec3 middle = e.getBoundingBox().getCenter();
+			double d = middle.distanceTo(c);
 			if (d >= radius) continue;
-			if (clear(level, source, c, e.getBoundingBox().getCenter()) || clear(level, source, c, e.getEyePosition())) {
-				exposed.add(e);
-				amounts.add(power * 2 * (1 - d / radius));
-			}
+			double exposure = seenPercent(c, e);
+			boolean inSight = clear(level, source, c, middle) || clear(level, source, c, e.getEyePosition());
+			double amount = HighExplosive.blastDamage(power, d, exposure) + (inSight ? HighExplosive.fragmentDamage(power, d) : 0);
+			if (amount < 0.5) continue;
+			Vec3 away = middle.subtract(c);
+			away = away.lengthSqr() < 1e-6 ? new Vec3(0, 1, 0) : away.normalize();
+			hit.add(e);
+			amounts.add(amount);
+			pushes.add(away.scale(HighExplosive.knockback(power, d, exposure)));
 		}
 		HighExplosive.Result blocks = breakBlocks
 			? HighExplosive.blast(new WarheadBlocks.Space(level, true), c.x, c.y, c.z, power, level.getRandom().nextLong())
 			: null;
-		explode(level, source, damage, c, power);
-		if (power >= 2) level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y, c.z, 1, 0, 0, 0, 0);
-		for (int i = 0; i < exposed.size(); i++) {
-			hurt(level, exposed.get(i), damage, amounts.get(i).floatValue());
+		level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 4.0F,
+			(1.0F + (level.getRandom().nextFloat() - level.getRandom().nextFloat()) * 0.2F) * 0.7F);
+		level.sendParticles(power >= 2 ? ParticleTypes.EXPLOSION_EMITTER : ParticleTypes.EXPLOSION, c.x, c.y, c.z, 1, 0, 0, 0, 0);
+		for (int i = 0; i < hit.size(); i++) {
+			hurt(level, hit.get(i), damage, amounts.get(i).floatValue());
+			knockBack(hit.get(i), pushes.get(i), HighExplosive.MAX_KNOCKBACK);
 		}
 		if (blocks != null) {
 			WarheadBlocks.destroy(level, blocks.crater(), true, false, culprit);
@@ -189,6 +202,36 @@ public final class WarheadEffects {
 
 	static boolean isTarget(Entity e, Entity source) {
 		return e != source && e.isAlive() && (e instanceof LivingEntity || e instanceof DroneEntity);
+	}
+
+	/** How much of {@code e} the blast point sees (0..1), as vanilla explosions work it out. */
+	private static double seenPercent(Vec3 c, Entity e) {
+		//? if >=1.21.2 {
+		return net.minecraft.world.level.ServerExplosion.getSeenPercent(c, e);
+		//?} else {
+		/*return net.minecraft.world.level.Explosion.getSeenPercent(c, e);
+		*///?}
+	}
+
+	/** Pushes {@code e} by {@code v} (blocks per tick, at most {@code max}), less for explosion-proof things; drones fly themselves. */
+	static void knockBack(Entity e, Vec3 v, double max) {
+		if (e instanceof DroneEntity || !e.isAlive()) return;
+		if (e instanceof Player player && (player.isSpectator() || player.isCreative() && player.getAbilities().flying)) return;
+		if (v.length() > max) v = v.normalize().scale(max);
+		if (e instanceof LivingEntity living) {
+			//? if >=1.21 {
+			v = v.scale(Math.max(0, 1 - living.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE)));
+			//?} else {
+			/*v = v.scale(net.minecraft.world.item.enchantment.ProtectionEnchantment.getExplosionKnockbackAfterDampener(living, 1.0));
+			*///?}
+		}
+		if (v.lengthSqr() < 1e-6) return;
+		e.setDeltaMovement(e.getDeltaMovement().add(v));
+		//? if >=26.1 {
+		e.syncVelocity = true;
+		//?} else {
+		/*e.hurtMarked = true;
+		*///?}
 	}
 
 	/** Whether nothing solid is between two points. */

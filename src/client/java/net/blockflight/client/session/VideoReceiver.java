@@ -140,7 +140,7 @@ public final class VideoReceiver {
 		int range = rules != null ? rules.maxRange() : 160;
 		ClientConfig cfg = ClientConfig.get();
 		interference = interference(mc, eye, pos, d, channel);
-		signal.update(mc.level, eye, pos, range, cfg.signalObstruction, cfg.signalLoss, false, d.jam(), interference);
+		signal.update(mc.level, eye, pos, range, cfg.signalObstruction, cfg.signalLoss, false, d.jam(), interference, d.effectiveVtx());
 	}
 
 	/** Piloted drones that transmit video, around the player. */

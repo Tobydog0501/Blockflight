@@ -380,3 +380,47 @@ DROPPER = [
 ]
 DROPPER_PAL = {".": T, "k": hexc("2c3036"), "S": hexc("5a6068"), "h": hexc("9a9a9a"), "r": hexc("c8352b")}
 write_png(os.path.join(ROOT, "textures", "item", "payload_dropper.png"), from_art(DROPPER, DROPPER_PAL))
+
+# Video transmitters: a board with a finned heatsink and an antenna on an SMA connector. The 1.3 GHz one has a long
+# rubber-duck antenna and a bigger, darker heatsink.
+VTX_1W = [
+    "................",
+    "...........aa...",
+    "..........aaaa..",
+    "...........aa...",
+    "...........a....",
+    "...........g....",
+    "...........g....",
+    "..pppppppppgpp..",
+    "..pHhHhHhHhHhp..",
+    "..pHhHhHhHhHhp..",
+    "..pHhHhHhHhHhp..",
+    "..pHhHhHhHhHhp..",
+    "..prpppppppppp..",
+    "..pppppppppppp..",
+    "...k........k...",
+    "................",
+]
+VTX_1G3 = [
+    "...........aa...",
+    "...........aa...",
+    "...........aa...",
+    "...........aa...",
+    "...........aa...",
+    "...........aa...",
+    "...........gg...",
+    ".pppppppppppppp.",
+    ".pHhHhHhHhHhHhp.",
+    ".pHhHhHhHhHhHhp.",
+    ".pHhHhHhHhHhHhp.",
+    ".pHhHhHhHhHhHhp.",
+    ".pHhHhHhHhHhHhp.",
+    ".prpppppppppppp.",
+    "..k..........k..",
+    "................",
+]
+for name, art, fin, fin2 in (("vtx_1w", VTX_1W, "9aa4b0", "5e6874"), ("vtx_1g3", VTX_1G3, "4a4f8a", "2c2f5c")):
+    assert all(len(row) == 16 for row in art) and len(art) == 16, name
+    pal = {".": T, "p": hexc("1f7a3a"), "H": hexc(fin), "h": hexc(fin2), "g": hexc("d6a531"), "a": hexc("1c1c1c"),
+           "r": hexc("ff3030"), "k": hexc("2a2a2a")}
+    write_png(os.path.join(ROOT, "textures", "item", name + ".png"), from_art(art, pal))

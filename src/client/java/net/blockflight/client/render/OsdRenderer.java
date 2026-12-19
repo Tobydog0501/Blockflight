@@ -144,7 +144,8 @@ public final class OsdRenderer implements HudElement {
 	/** What a spectator's OSD can show. */
 	private static final java.util.Set<OsdElement> WATCHED_ELEMENTS = java.util.EnumSet.of(OsdElement.FLIGHT_MODE,
 		OsdElement.PROFILE_NAME, OsdElement.ARM_STATUS, OsdElement.HEADING, OsdElement.LINK_QUALITY, OsdElement.SPEED,
-		OsdElement.VERTICAL_SPEED, OsdElement.ALTITUDE, OsdElement.RECORDING, OsdElement.BATTERY, OsdElement.VIDEO_CHANNEL);
+		OsdElement.VERTICAL_SPEED, OsdElement.ALTITUDE, OsdElement.RECORDING, OsdElement.BATTERY, OsdElement.VIDEO_CHANNEL,
+		OsdElement.PROPS);
 
 	// ------------------------------------------------------------------ elements
 
@@ -242,6 +243,9 @@ public final class OsdRenderer implements HudElement {
 			}
 			case STICKS -> {
 				return drawSticksElement(g, cfg, d, e, w, h, dimmed);
+			}
+			case PROPS -> {
+				return drawPropsElement(g, cfg, d, e, w, h, editor, dimmed);
 			}
 			default -> text = "";
 		}
@@ -403,6 +407,50 @@ public final class OsdRenderer implements HudElement {
 		int cy = box.y0 + r;
 		drawStick(g, box.x0 + r, cy, r, d.leftX, d.leftY, argb);
 		drawStick(g, box.x1 - r - 1, cy, r, d.rightX, d.rightY, argb);
+		return box;
+	}
+
+	/**
+	 * The four props, nose up, as squares on the ends of the frame's arms: green while sound, yellow when chipped, red
+	 * when badly damaged, an empty red box once broken. Hidden until a prop takes damage (always shown in the editor).
+	 */
+	//? if >=26.1 {
+	private static Box drawPropsElement(GuiGraphicsExtractor g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean editor, boolean dimmed) {
+	//?} else {
+	/*private static Box drawPropsElement(GuiGraphics g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean editor, boolean dimmed) {
+	*///?}
+		int sq = Math.max(3, (int) Math.round(5 * cfg.scale));
+		int span = Math.max(sq + 4, (int) Math.round(14 * cfg.scale));
+		int size = span + sq;
+		Box box = place(cfg.placement(e), e, size, size, w, h);
+		boolean damaged = false;
+		for (double p : d.props) {
+			if (p < 0.999) damaged = true;
+		}
+		if (!editor && (!d.propDamage || !damaged)) {
+			return box;
+		}
+		int alpha = dimmed ? 0x50 : cfg.argb(0) >>> 24;
+		int arms = ((alpha * 2 / 5) << 24) | (cfg.color & 0xFFFFFF);
+		int cx = box.x0 + size / 2;
+		int cy = box.y0 + size / 2;
+		// The arms: dotted diagonals from the body to each motor.
+		for (int k = -span / 2; k <= span / 2; k += 2) {
+			g.fill(cx + k, cy + k, cx + k + 1, cy + k + 1, arms);
+			g.fill(cx + k, cy - k, cx + k + 1, cy - k + 1, arms);
+		}
+		for (int i = 0; i < 4; i++) {
+			int x = box.x0 + (i % 2 == 0 ? 0 : span);
+			int y = box.y0 + (i < 2 ? 0 : span);
+			double health = d.props[i];
+			int rgb = health >= 0.75 ? 0x40E040 : health >= 0.4 ? 0xF0D040 : 0xFF4040;
+			int color = (alpha << 24) | rgb;
+			if (health <= 0.001) {
+				Gfx.outline(g, x, y, sq, sq, color);
+			} else {
+				g.fill(x, y, x + sq, y + sq, color);
+			}
+		}
 		return box;
 	}
 

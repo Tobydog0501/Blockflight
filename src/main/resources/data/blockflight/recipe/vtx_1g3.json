@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "L": "minecraft:lightning_rod",
+    "G": "minecraft:gold_ingot",
+    "B": "minecraft:redstone_block",
+    "E": "minecraft:ender_pearl"
+  },
+  "pattern": [
+    " L ",
+    "GBG",
+    "GEG"
+  ],
+  "result": {
+    "id": "blockflight:vtx_1g3"
+  }
+}

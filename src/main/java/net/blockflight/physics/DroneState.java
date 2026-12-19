@@ -77,6 +77,22 @@ public final class DroneState {
 		return Math.min(Math.min(propHealth[0], propHealth[1]), Math.min(propHealth[2], propHealth[3]));
 	}
 
+	/** Where each blade of a prop starts to break, by damage (1 - health); the order turns with the prop. */
+	private static final double[] BLADE_BREAK = {0, 0.55, 0.3, 0.8};
+	/** What's left of a blade once its prop is gone. */
+	public static final double BLADE_STUB = 0.15;
+
+	/**
+	 * How much of blade {@code blade} (0..3) of prop {@code prop} is left (0.15..1) at this health, for drawing it: one
+	 * blade loses its tip at the first chip, the others follow as the damage grows, and a broken prop is four stubs.
+	 */
+	public static float bladeLength(double health, int prop, int blade) {
+		double damage = 1 - Math.max(0, Math.min(1, health));
+		double t = BLADE_BREAK[Math.floorMod(blade + prop, 4)];
+		if (damage <= t) return 1F;
+		return (float) (1 - (1 - BLADE_STUB) * (damage - t) / (1 - t));
+	}
+
 	public void repairProps() {
 		java.util.Arrays.fill(propHealth, 1.0);
 	}

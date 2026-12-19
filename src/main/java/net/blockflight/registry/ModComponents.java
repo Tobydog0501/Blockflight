@@ -155,6 +155,17 @@ public final class ModComponents {
 	/*public static final ItemComponent<List<Float>> PROP_HEALTH = new ItemComponent<>("blockflight:prop_health", Codec.floatRange(0, 1).listOf());
 	*///?}
 
+	/** The VTX part fitted to a drone item ({@link net.blockflight.physics.Vtx#id}). Missing = the one its frame came with. */
+	//? if >=1.20.5 {
+	public static final DataComponentType<String> VTX = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("vtx"),
+		DataComponentType.<String>builder().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build()
+	);
+	//?} else {
+	/*public static final ItemComponent<String> VTX = new ItemComponent<>("blockflight:vtx", Codec.STRING);
+	*///?}
+
 	private ModComponents() {
 	}
 

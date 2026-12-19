@@ -1,5 +1,6 @@
 package net.blockflight.client.session;
 
+import net.blockflight.physics.Vtx;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -7,8 +8,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Analog video link model. The range is capped by what the client has loaded around the pilot (render distance)
- * and by the server's limit; signal fades out over the last 25% of range, and solid blocks between the pilot and
- * the drone eat into it. Jammers cut both links regardless of the pilot's signal-loss setting; other drones on the
+ * and by the server's limit; signal fades out towards the end of the range, and solid blocks between the pilot and
+ * the drone eat into it, both by how good the drone's video transmitter is ({@link Vtx}). Jammers cut both links regardless of the pilot's signal-loss setting; other drones on the
  * same video channel only add static to the picture.
  */
 public final class SignalModel {
@@ -23,17 +24,18 @@ public final class SignalModel {
 	 * @param failsafeAtEdge whether the link drops completely past the range limit
 	 * @param jam 0..1 from jammers (1 = no link at all)
 	 * @param interference 0..1 static from other video transmitters on the same channel
+	 * @param vtx the drone's video transmitter
 	 */
 	public void update(Level level, Vec3 pilotEye, Vec3 drone, int serverRange, boolean obstruction, double lossAmount, boolean failsafeAtEdge,
-		double jam, double interference) {
+		double jam, double interference, Vtx vtx) {
 		range = rangeFor(serverRange);
 
 		double dx = drone.x - pilotEye.x;
 		double dz = drone.z - pilotEye.z;
 		distance = Math.sqrt(dx * dx + dz * dz);
-		double loss = smoothstep(range * 0.75, range, distance);
+		double loss = vtx.edgeLoss(distance, range);
 		if (obstruction && distance < range) {
-			loss += obstructionLoss(level, pilotEye, drone);
+			loss += vtx.obstructionLoss(solidSamples(level, pilotEye, drone));
 		}
 		double target = Math.max(0, Math.min(1, 1 - Math.max(0, Math.min(1, lossAmount)) * loss));
 		target = Math.min(target, 1 - Math.max(0, Math.min(1, jam)));
@@ -56,7 +58,8 @@ public final class SignalModel {
 		return Math.max(24, Math.min(serverRange, (renderDistance - 1) * 16));
 	}
 
-	private static double obstructionLoss(Level level, Vec3 a, Vec3 b) {
+	/** Solid blocks sampled on the line from a to b (one sample per 0.75 blocks, each block once). */
+	private static int solidSamples(Level level, Vec3 a, Vec3 b) {
 		double len = a.distanceTo(b);
 		int samples = (int) Math.min(96, Math.ceil(len / 0.75));
 		if (samples <= 1) return 0;
@@ -74,12 +77,7 @@ public final class SignalModel {
 			/*if (level.getBlockState(pos).isSolidRender(level, pos)) solid++;
 			*///?}
 		}
-		return Math.min(0.6, solid * 0.035);
-	}
-
-	private static double smoothstep(double e0, double e1, double x) {
-		double t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
-		return t * t * (3 - 2 * t);
+		return solid;
 	}
 
 	public void reset() {
