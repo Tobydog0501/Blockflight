@@ -258,6 +258,10 @@ public class DroneEntity extends Entity {
 
 	@Override
 	public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+		if (localPilotCheck.test(this)) {
+			lerpSteps = 0; // the pilot's client puts its own drone where its simulation is, every frame
+			return;
+		}
 		lerpX = x;
 		lerpY = y;
 		lerpZ = z;
@@ -298,6 +302,10 @@ public class DroneEntity extends Entity {
 
 	@Override
 	public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
+		if (localPilotCheck.test(this)) {
+			lerpSteps = 0; // the pilot's client puts its own drone where its simulation is, every frame
+			return;
+		}
 		lerpX = x;
 		lerpY = y;
 		lerpZ = z;
@@ -330,10 +338,12 @@ public class DroneEntity extends Entity {
 		return pilot != null;
 	}
 	//?} else {
-	/*// The pilot's client moves its own drone and ignores the positions the server sends back.
+	/*// Never on a client, not even the pilot's. Before 1.21.2 a client skips the move packets of an entity it controls
+	// completely, so the base their position deltas count from goes stale during a flight, and after the landing the
+	// drone would be drawn at an old spot from mid-flight. The pilot's client ignores the positions in lerpTo instead.
 	@Override
 	public boolean isControlledByLocalInstance() {
-		return level().isClientSide() ? localPilotCheck.test(this) : pilot == null;
+		return !level().isClientSide() && pilot == null;
 	}
 	*///?}
 
@@ -352,6 +362,8 @@ public class DroneEntity extends Entity {
 	private void clientTick() {
 		//? if <1.21.2 {
 		/*tickLerp();
+		*///?} elif <26.1 {
+		/*interpolation.interpolate(); // 1.21.2-1.21.11 leave it to the entity (boats do the same); 26.x does it itself
 		*///?}
 		rotO.set(rot);
 		rot.set(getEntityData().get(DATA_ROTATION));

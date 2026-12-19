@@ -130,7 +130,7 @@ class WarheadTest {
 	/** Each warhead recipe: its casing and as much TNT as the result says. */
 	@Test
 	void recipesMatchTheirTnt() throws IOException {
-		String[] casing = {"minecraft:iron_ingot", "minecraft:blaze_powder", "minecraft:copper_ingot"};
+		String[] casing = {"minecraft:copper_ingot", "minecraft:redstone", "minecraft:iron_ingot"};
 		for (WarheadType type : WarheadType.values()) {
 			for (int tnt = 1; tnt <= Warhead.MAX_TNT; tnt++) {
 				String name = type.id + "_warhead" + (tnt == 1 ? "" : "_" + tnt + "_tnt");

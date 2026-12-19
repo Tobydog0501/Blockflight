@@ -909,7 +909,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			base.getX() + 5, base.getY(), base.getZ() - 2, base.getX() + 6, base.getY() + 3, base.getZ() + 2));
 
 		// Warhead sizes: a casing + 1..8 TNT crafts a warhead of that much TNT, for each type.
-		String[] casings = {"minecraft:iron_ingot", "minecraft:blaze_powder", "minecraft:copper_ingot"};
+		String[] casings = {"minecraft:copper_ingot", "minecraft:redstone", "minecraft:iron_ingot"};
 		for (WarheadType type : WarheadType.values()) {
 			for (int tnt = 1; tnt <= Warhead.MAX_TNT; tnt++) {
 				int n = tnt;
@@ -1762,6 +1762,19 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ctx.waitTicks(60);
 			boolean piloted = server.computeOnServer(s -> anyPiloted(s));
 			assertTrue(!piloted, "drone must be released when the pilot exits");
+			// It was climbing when the goggles came off, so the server drops it: the pilot's copy must follow it down and
+			// end up where the server has it (on 1.21.11 it used to hang where the flight left it).
+			net.minecraft.world.phys.Vec3 serverPos = null;
+			net.minecraft.world.phys.Vec3 clientPos = null;
+			for (int i = 0; i < 100; i++) {
+				serverPos = server.computeOnServer(FpvClientGameTest::dronePos);
+				clientPos = ctx.computeOnClient(mc -> clientDronePos(mc));
+				if (serverPos != null && clientPos != null && serverPos.distanceTo(clientPos) < 0.1) break;
+				ctx.waitTicks(1);
+			}
+			System.out.println("[blockflight-test] released drone: server " + serverPos + ", client " + clientPos);
+			assertTrue(serverPos != null && clientPos != null && serverPos.distanceTo(clientPos) < 0.1,
+				"the pilot's client should show the released drone where the server has it: server " + serverPos + ", client " + clientPos);
 
 			// Freecam on a server: nothing new appears server-side.
 			int before = server.computeOnServer(FpvClientGameTest::droneCount);
@@ -1798,6 +1811,24 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 		}
 		return Double.NaN;
+	}
+
+	private static net.minecraft.world.phys.Vec3 dronePos(net.minecraft.server.MinecraftServer s) {
+		for (var level : s.getAllLevels()) {
+			for (var e : level.getAllEntities()) {
+				if (e instanceof net.blockflight.entity.DroneEntity d) return d.position();
+			}
+		}
+		return null;
+	}
+
+	/** Where the client shows the (one) drone entity. */
+	private static net.minecraft.world.phys.Vec3 clientDronePos(net.minecraft.client.Minecraft mc) {
+		if (mc.level == null) return null;
+		for (var e : mc.level.entitiesForRendering()) {
+			if (e instanceof net.blockflight.entity.DroneEntity d) return d.position();
+		}
+		return null;
 	}
 
 	private static boolean anyPiloted(net.minecraft.server.MinecraftServer s) {
@@ -2114,6 +2145,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				/*var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
 				*///?}
 				zombie.setNoAi(true);
+				// A carved pumpkin keeps the daylight from setting it alight (1 random damage) and gives no armor.
+				zombie.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD,
+					new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CARVED_PUMPKIN));
 				zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
 				zombie.setHealth(200);
 				zombie.setPos(origin.getX() + o.x, origin.getY() + o.y, origin.getZ() + o.z);

@@ -89,9 +89,9 @@ real entity, even with Freecam selected.
 
 | Type | Casing | What it does |
 | --- | --- | --- |
-| HE | iron ingot | Blast plus fragments: much more damage to anyone the blast can see; cover protects. Gentle on blocks: a small crater (about half of TNT's at 3 TNT, twice as wide at 8 TNT as at 1), stone only cracks where it hits, and the fragments shatter glass and leaves they reach. |
-| Thermobaric | blaze powder | A pressure wave that reflects off walls and builds up where it's enclosed: devastating in a room, bunker or tunnel, even with the window or door you flew in through; weak in the open, beside a wall or in a trench. Reaches around pillars and corners, hits again with each echo, throws mobs the way it flows, blows out glass, doors and other blocks weaker than stone (if warheads may change blocks), sets fire. |
-| AP | copper ingot | A shaped charge along the nose: a crater where it hits, a jet that holes the wall (3 TNT: 3 blocks of stone, not obsidian), a scab blown off the back, and a cone of spall that breaks weaker blocks and hits whoever is behind. The best at breaking blocks. |
+| HE | copper ingot | Blast plus fragments: much more damage to anyone the blast can see; cover protects. Gentle on blocks: a small crater (about half of TNT's at 3 TNT, twice as wide at 8 TNT as at 1), stone only cracks where it hits, and the fragments shatter glass and leaves they reach. |
+| Thermobaric | redstone dust | A pressure wave that reflects off walls and builds up where it's enclosed: devastating in a room, bunker or tunnel, even with the window or door you flew in through; weak in the open, beside a wall or in a trench. Reaches around pillars and corners, hits again with each echo, throws mobs the way it flows, blows out glass, doors and other blocks weaker than stone (if warheads may change blocks), sets fire. |
+| AP | iron ingot | A shaped charge along the nose: a crater where it hits, a jet that holes the wall (3 TNT: 3 blocks of stone, not obsidian), a scab blown off the back, and a cone of spall that breaks weaker blocks and hits whoever is behind. The best at breaking blocks. |
 
 - **Arm payload** (**Y** / switch) makes it live. It's separate from motor arming, and every new flight starts safe.
 - While armed it goes off when the drone **hits something nose-first**, or on **Detonate** (**U**), unless jammed.
