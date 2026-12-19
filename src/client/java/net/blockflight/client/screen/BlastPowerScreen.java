@@ -152,15 +152,20 @@ public class BlastPowerScreen extends FpvBaseScreen {
 		line(g, String.format("Weighs %.0f g (fixed), fits any 5\", 7\" or 10\" drone", Warhead.CREATIVE_GRAMS), cx, y - 40, 0xFFFFFFFF);
 		line(g, "Creeper 3 · TNT 4 · charged creeper 6", cx, y + 28, 0xFFB0B0B0);
 		line(g, switch (type) {
-			case HE -> "Fragments hit anyone in the open up to " + Math.min(64, (int) (2.5 * power)) + " blocks away";
+			case HE -> "Crater radius ~" + Math.max(1, (int) net.blockflight.payload.HighExplosive.craterRadius(power, 0.5))
+				+ " in dirt; fragments reach " + (int) net.blockflight.payload.HighExplosive.fragmentRadius(power) + " in the open";
 			case THERMAL -> "Pressure wave reaches " + (int) net.blockflight.payload.Thermobaric.radius(power) + " blocks, deadlier indoors";
-			case AP -> "Pierces up to " + (int) net.blockflight.payload.ApJet.depth(power) + " blocks of stone-like cover";
+			case AP -> "Holes " + apDepth(power, 6) + " blocks of stone (" + apDepth(power, 0.5) + " of dirt); spall flies "
+				+ Math.round(net.blockflight.payload.ApJet.spallLength(power)) + " behind";
 		}, cx, y + 40, 0xFFB0B0B0);
 		if (power > 100) {
-			line(g, "Huge blasts can freeze the game for a long time", cx, y + 54, INVALID_COLOR);
-		} else if (power > 20) {
-			line(g, "Big blasts can lag the server", cx, y + 54, 0xFFFFA040);
+			line(g, "Huge blasts can make the server stutter", cx, y + 54, 0xFFFFA040);
 		}
+	}
+
+	/** How many blocks of this blast resistance an AP charge of this power goes through. */
+	private static int apDepth(int power, double resistance) {
+		return (int) (net.blockflight.payload.ApJet.depth(power) / net.blockflight.payload.ApJet.cost(resistance) + 1e-9);
 	}
 
 	//? if >=26.1 {

@@ -128,7 +128,8 @@ public class ServerRulesScreen extends SettingsScreen {
 			ServerConfig.MAX_EXPLOSION_POWER, 1, String.format("%.0f", r.kamikazeMaxExplosionPower), "%.0f",
 			"Caps every warhead (2 per TNT; creative up to 500). 0 = no blasts. TNT is 4. Big blasts can lag the server.");
 		toggle(s, "Warheads change blocks", () -> r.kamikazeBreaksBlocks, v -> r.kamikazeBreaksBlocks = v,
-			"HE blasts break blocks, AP jets punch holes, thermobaric waves blow out glass and doors and light fires.");
+			"HE blasts dig a small crater and shatter glass, AP charges hole walls and spall what's behind, "
+				+ "thermobaric waves blow out glass and doors and light fires.");
 		s.add(new Setting.Header("Frames (drone entities)"));
 		Map<String, FrameSpec> frames = r.frames;
 		if (frames == null) {

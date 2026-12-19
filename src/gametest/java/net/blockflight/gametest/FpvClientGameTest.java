@@ -1452,7 +1452,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * Shoots a kamikaze drone hovering in mid-air over a 3x3 stone pad. With the payload armed it must go off (stone
+	 * Shoots a kamikaze drone hovering in mid-air over a 3x3 dirt pad. With the payload armed it must go off (dirt
 	 * breaks, no item); safe, it must just break and drop as an item.
 	 */
 	private void shootKamikaze(ClientGameTestContext ctx, TestSingleplayerContext world, boolean armed) {
@@ -1475,9 +1475,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			pin.run();
 			ctx.waitTicks(1);
 		}
+		// A dirt pad 2 blocks under it: an HE blast breaks dirt that far off, stone only where it touches.
 		net.minecraft.core.BlockPos pad = net.minecraft.core.BlockPos.containing(hover.x, hover.y - 2, hover.z);
 		String padBox = String.format("%d %d %d %d %d %d", pad.getX() - 1, pad.getY(), pad.getZ() - 1, pad.getX() + 1, pad.getY(), pad.getZ() + 1);
-		world.getServer().runCommand("fill " + padBox + " minecraft:stone");
+		world.getServer().runCommand("fill " + padBox + " minecraft:dirt");
 		world.getServer().runCommand("kill @e[type=item]");
 		if (armed) {
 			ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
@@ -1491,7 +1492,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ctx.waitTicks(1);
 			assertTrue(!serverPayloadArmed(world, id), "the payload should be safe");
 		}
-		int stoneBefore = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
+		int dirtBefore = world.getServer().computeOnServer(srv -> countAround(srv, pad, net.minecraft.world.level.block.Blocks.DIRT));
 		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "summon minecraft:arrow %.3f %.3f %.3f {Motion:[3.0d,0.0d,0.0d]}",
 			hover.x - 4, hover.y + 0.05, hover.z));
 		for (int i = 0; i < 20 && ctx.computeOnClient(mc -> FpvSession.get().active()); i++) {
@@ -1500,16 +1501,16 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		}
 		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "the pilot should be back in their body after the " + what + " was shot down");
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "a shot " + what + " must be gone");
-		int stoneAfter = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
+		int dirtAfter = world.getServer().computeOnServer(srv -> countAround(srv, pad, net.minecraft.world.level.block.Blocks.DIRT));
 		int drops = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
 			net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
 			e -> e.getItem().getItem() instanceof net.blockflight.item.DroneItem).size());
-		System.out.println("[blockflight-test] shot " + what + ": stone " + stoneBefore + " -> " + stoneAfter + ", dropped items " + drops);
+		System.out.println("[blockflight-test] shot " + what + ": dirt " + dirtBefore + " -> " + dirtAfter + ", dropped items " + drops);
 		if (armed) {
-			assertTrue(stoneAfter < stoneBefore, "an armed payload must go off when shot down");
+			assertTrue(dirtAfter < dirtBefore, "an armed payload must go off when shot down");
 			assertTrue(drops == 0, "a kamikaze that went off must not drop as an item");
 		} else {
-			assertTrue(stoneAfter == stoneBefore, "a safe payload must not go off");
+			assertTrue(dirtAfter == dirtBefore, "a safe payload must not go off");
 			assertTrue(drops == 1, "a safe kamikaze should drop as an item, got " + drops);
 			Warhead dropped = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
 				net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
@@ -1529,9 +1530,14 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	private static int countStoneAround(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos center) {
+		return countAround(srv, center, net.minecraft.world.level.block.Blocks.STONE);
+	}
+
+	/** How many of the 3x3 blocks level with {@code center} are {@code block}. */
+	private static int countAround(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos center, net.minecraft.world.level.block.Block block) {
 		int n = 0;
 		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(center.offset(-1, 0, -1), center.offset(1, 0, 1))) {
-			if (srv.overworld().getBlockState(p).is(net.minecraft.world.level.block.Blocks.STONE)) n++;
+			if (srv.overworld().getBlockState(p).is(block)) n++;
 		}
 		return n;
 	}
@@ -1998,7 +2004,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		}, Warhead.of(WarheadType.THERMAL, 2), new net.minecraft.world.phys.Vec3(0.5, 2.0, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0));
 		boolean[] window = world.getServer().computeOnServer(srv -> {
 			var level = srv.overworld();
-			boolean blown = level.getBlockState(glass.offset(3, 1, 0)).isAir() && level.getBlockState(glass.offset(3, 2, 0)).isAir();
+			// Gone (the wave's fires may have caught in the empty window, so not necessarily air).
+			boolean blown = !level.getBlockState(glass.offset(3, 1, 0)).is(net.minecraft.world.level.block.Blocks.GLASS)
+				&& !level.getBlockState(glass.offset(3, 2, 0)).is(net.minecraft.world.level.block.Blocks.GLASS);
 			boolean stands = level.getBlockState(glass.offset(3, 1, 1)).is(net.minecraft.world.level.block.Blocks.STONE)
 				&& level.getBlockState(glass.offset(-3, 2, 0)).is(net.minecraft.world.level.block.Blocks.STONE)
 				&& level.getBlockState(glass.offset(0, 4, 0)).is(net.minecraft.world.level.block.Blocks.STONE);
@@ -2008,11 +2016,12 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(window[0], "the thermobaric wave should blow out the glass window");
 		assertTrue(window[1], "but not the stone walls");
 
-		// AP: a 3-thick stone wall, the zombie 2 blocks behind it; then 1 obsidian.
+		// AP: a 3-thick stone wall, a zombie 2 blocks behind it on the axis, one 3.5 behind and 1 off it (in the spall
+		// cone, off the jet's line), one as far from the back of the wall but 60° off (outside the cone); then 1 obsidian.
 		net.minecraft.core.BlockPos ap = base.offset(0, 0, 40);
 		float[] apHurt = blast(ctx, world, ap, true, level -> setBox(level, ap.offset(2, 0, -2), ap.offset(4, 3, 2), net.minecraft.world.level.block.Blocks.STONE),
 			Warhead.of(WarheadType.AP, 3), new net.minecraft.world.phys.Vec3(1.85, 1.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0),
-			new net.minecraft.world.phys.Vec3(6.5, 0, 0.5)).hurt();
+			new net.minecraft.world.phys.Vec3(6.5, 0, 0.5), new net.minecraft.world.phys.Vec3(8.5, 0, 1.5), new net.minecraft.world.phys.Vec3(7.0, 0, 3.5)).hurt();
 		int holes = world.getServer().computeOnServer(srv -> {
 			int n = 0;
 			for (int x = 2; x <= 4; x++) {
@@ -2020,6 +2029,12 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 			return n;
 		});
+		int apStone = 60 - world.getServer().computeOnServer(srv -> countSolid(srv, ap.offset(2, 0, -2), ap.offset(4, 3, 2)));
+		System.out.println("[blockflight-test] AP spall: in the cone " + apHurt[1] + ", outside it " + apHurt[2] + "; stone broken " + apStone);
+		assertTrue(apHurt[1] > apHurt[2] + 3, "the spall cone should hit the zombie in it, not the one beside it");
+		assertTrue(apStone >= 8, "crater, hole and scab: more than a 1-wide hole");
+		screenshotFrom(ctx, world, ap.offset(-2, 0, -3), -50, 5, "29b-ap-entry");
+		screenshotFrom(ctx, world, ap.offset(10, 0, 4), 126, 5, "29c-ap-exit");
 		net.minecraft.core.BlockPos obs = base.offset(0, 0, 52);
 		float[] obsHurt = blast(ctx, world, obs, true, level -> setBox(level, obs.offset(2, 0, -2), obs.offset(2, 3, 2), net.minecraft.world.level.block.Blocks.OBSIDIAN),
 			Warhead.of(WarheadType.AP, 3), new net.minecraft.world.phys.Vec3(1.85, 1.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0),
@@ -2030,7 +2045,49 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(apHurt[0] > 25, "the AP jet should hit the zombie behind 3 stone (5 x power 6, less its armor)");
 		assertTrue(holes == 3, "and punch a hole through the wall");
 		assertTrue(obsHurt[0] < 1 && obsidianStands, "obsidian stops the jet");
+
+		// HE into a 2-thick stone wall, with a glass wall 7 blocks behind the blast: the stone barely cracks, the
+		// fragments shatter some of the glass.
+		net.minecraft.core.BlockPos heWall = base.offset(0, 0, -64);
+		blast(ctx, world, heWall, true, level -> {
+			setBox(level, heWall.offset(2, 0, -2), heWall.offset(3, 3, 2), net.minecraft.world.level.block.Blocks.STONE);
+			setBox(level, heWall.offset(-5, 0, -3), heWall.offset(-5, 3, 3), net.minecraft.world.level.block.Blocks.GLASS);
+		}, Warhead.of(WarheadType.HE, 3), new net.minecraft.world.phys.Vec3(1.85, 1.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0));
+		int heStone = 40 - world.getServer().computeOnServer(srv -> countSolid(srv, heWall.offset(2, 0, -2), heWall.offset(3, 3, 2)));
+		int heGlass = 28 - world.getServer().computeOnServer(srv -> countSolid(srv, heWall.offset(-5, 0, -3), heWall.offset(-5, 3, 3)));
+		System.out.println("[blockflight-test] HE blocks: stone broken " + heStone + " (AP " + apStone + "), glass shattered " + heGlass + "/28");
+		assertTrue(heStone >= 1 && heStone <= 2, "a 3-TNT HE only cracks the stone where it hits");
+		assertTrue(heStone * 3 < apStone, "AP breaks far more stone than HE");
+		assertTrue(heGlass > 0 && heGlass < 28, "fragments shatter some of the glass");
+		screenshotFrom(ctx, world, heWall.offset(-2, 0, -3), -50, 5, "29d-he-wall");
+
+		// Creative power 500, far from everything: the block maths is ours and the vanilla blast is capped, so the server
+		// thread doesn't stall (a vanilla power-500 explosion took 17 s here).
+		for (WarheadType type : new WarheadType[] {WarheadType.HE, WarheadType.AP}) {
+			net.minecraft.core.BlockPos big = base.offset(-80, 0, type == WarheadType.HE ? -30 : 30);
+			blast(ctx, world, big, true, level -> setBox(level, big.offset(2, 0, -2), big.offset(4, 3, 2), net.minecraft.world.level.block.Blocks.STONE),
+				Warhead.creative(type, 500), new net.minecraft.world.phys.Vec3(1.85, 1.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0));
+			System.out.println("[blockflight-test] " + type.id + " power 500 detonate: " + lastDetonateMs + " ms on the server thread");
+			assertTrue(lastDetonateMs < 1000, type.id + " power 500 took " + lastDetonateMs + " ms");
+		}
 	}
+
+	/** Takes a screenshot standing at {@code feet} facing yaw/pitch, then puts the player back where they were. */
+	private static void screenshotFrom(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos feet, float yaw, float pitch,
+		String name) {
+		double[] back = world.getServer().computeOnServer(srv -> {
+			var p = srv.getPlayerList().getPlayers().get(0);
+			return new double[] {p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()};
+		});
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.2f %d %.2f %.1f %.1f", feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5, yaw, pitch));
+		ctx.waitTicks(40);
+		ctx.takeScreenshot(name);
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.3f %.3f %.3f %.1f %.1f", back[0], back[1], back[2], back[3], back[4]));
+		ctx.waitTicks(5);
+	}
+
+	/** How long the last {@link #blast}'s detonate call took on the server thread. */
+	private static volatile long lastDetonateMs;
 
 	/** What a test blast did to each zombie: the damage it took and the velocity it was left with. */
 	private record Blasted(float[] hurt, net.minecraft.world.phys.Vec3[] velocity) {
@@ -2069,7 +2126,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			var source = net.blockflight.registry.ModEntities.DRONE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
 			net.minecraft.world.phys.Vec3 point = new net.minecraft.world.phys.Vec3(origin.getX() + at.x, origin.getY() + at.y, origin.getZ() + at.z);
 			source.setPos(point.x, point.y, point.z);
+			long t0 = System.nanoTime();
 			net.blockflight.server.WarheadEffects.detonate(level, warhead, source, null, point, axis);
+			lastDetonateMs = (System.nanoTime() - t0) / 1_000_000;
 			cfg.kamikazeBreaksBlocks = saved;
 			return spawned;
 		});

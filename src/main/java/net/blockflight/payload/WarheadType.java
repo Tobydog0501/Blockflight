@@ -3,10 +3,12 @@ package net.blockflight.payload;
 /**
  * What a warhead does when it goes off (see the server's WarheadEffects):
  * <ul>
- *   <li>{@link #HE}: blast plus fragments, which hit whatever the blast point can see. Cover protects.</li>
+ *   <li>{@link #HE}: blast plus fragments, which hit whatever the blast point can see. Cover protects. Only a small
+ *   crater; the fragments shatter glass.</li>
  *   <li>{@link #THERMAL}: a thermobaric pressure wave that flows around corners and builds up between walls. Strongest in
  *   enclosed spaces.</li>
- *   <li>{@link #AP}: a shaped-charge jet along the warhead's axis that punches through blocks.</li>
+ *   <li>{@link #AP}: a shaped charge along the warhead's axis: a crater where it hits, a jet that holes the wall and a
+ *   cone of spall behind it.</li>
  * </ul>
  */
 public enum WarheadType {

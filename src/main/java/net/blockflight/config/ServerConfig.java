@@ -70,8 +70,8 @@ public final class ServerConfig {
 	 */
 	@Nullable Float kamikazeExplosionPower;
 	/**
-	 * Warheads change blocks: HE blasts break them like TNT, thermobaric waves blow out glass, doors and other blocks
-	 * weaker than stone and light fires, AP jets punch holes.
+	 * Warheads change blocks: HE blasts dig a small crater and their fragments shatter glass, thermobaric waves blow out
+	 * glass, doors and other blocks weaker than stone and light fires, AP charges hole walls and spall what's behind.
 	 */
 	public boolean kamikazeBreaksBlocks = true;
 	/**
