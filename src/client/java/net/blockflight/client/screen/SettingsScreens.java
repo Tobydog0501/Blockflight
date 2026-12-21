@@ -287,10 +287,11 @@ public final class SettingsScreens {
 		s.add(new Setting.Header("Video link"));
 		s.add(new Setting.Number("Signal loss", () -> c.signalLoss * 100, v -> c.signalLoss = v / 100, 0, 100, 5, "%.0f%%",
 			"How much distance and terrain weaken the video link. 0% = perfect signal everywhere (no static, LQ 100). "
-				+ "Jammers work regardless."));
+				+ "Jammers work regardless. Not in Freecam, which always has a clear picture."));
 		s.add(new Setting.Toggle("Blocks weaken signal", () -> c.signalObstruction, v -> c.signalObstruction = v,
 			"What's between you and the drone takes signal by what it's made of: metal and water the most, glass and leaves "
-				+ "hardly any. The signal can also bend round things, out of a window or over a hill, for a price."));
+				+ "hardly any. The signal can also bend round things, out of a window or over a hill, for a price. "
+				+ "Not in Freecam, which always has a clear picture."));
 		s.add(new Setting.Choice<>("At range limit", List.of(ClientConfig.RangeEdge.values()), () -> c.rangeEdge, v -> c.rangeEdge = v,
 			v -> v.displayName, false));
 		s.add(new Setting.Header("Failsafe"));

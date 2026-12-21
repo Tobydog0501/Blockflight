@@ -46,6 +46,8 @@ On Linux the radio is read through SDL3 from `/dev/input/event*`; a normal deskt
 - **Creative:** press **B** (quick deploy): a 5" drone with a full pack is placed in front of you and you're in the
   goggles. Throttle down, flip arm, fly. **R** resets, **V** changes the view, **H** takes the goggles off.
 - **Freecam:** pick *Fly as: Freecam* at the top of the **K** menu and press **H**. Needs nothing on the server.
+  Its picture is always clear: no static from distance or blocks. Only your render distance limits it, and *At range
+  limit* still decides what happens there.
 - **Survival:** craft a drone, a matching LiPo, *FPV Goggles* and a *Radio Transmitter*. Place the drone (the radio
   links to it), right-click it with the LiPo, wear the goggles and press **H**.
 
@@ -121,7 +123,7 @@ nothing. The signal also finds its way round things: out of a window, over a hil
 signal (up to 40 % for a right angle on the stock VTX; better VTXs bend better), and the cheapest way wins. Nothing
 sets a floor: sealed in metal, two blocks under water or deep in a cave, the picture is gone. The radio link isn't
 the video link, so you can still fly back out blind. *K → Signal loss* scales all of this, and *Blocks weaken
-signal* turns it off.
+signal* turns it off. Freecam isn't affected: its picture is always clear.
 
 ## Warheads
 
@@ -168,7 +170,8 @@ arrow keys pitch and roll.
 
 - **Lost video:** when your drone is destroyed or blows up, the goggles show a second of full static, then come off.
   When the link is lost (radio unplugged, failsafe, fully jammed) the screen is full static until it's back.
-- **Video link:** static grows near the range edge and behind blocks (see *Blocks and the video signal*); past the
+- **Video link:** static grows near the range edge and behind blocks (see *Blocks and the video signal*; not in
+  Freecam); past the
   range limit the quad failsafes (or stops at an invisible wall). Each pilot transmits on R1–R8; with goggles on, **I** watches the nearest pilot on your channel.
 - **GPS Rescue** on failsafe or from a switch: climbs, flies home and lands.
 - **Wind:** the same for every player, stronger up high and in storms, calm indoors.

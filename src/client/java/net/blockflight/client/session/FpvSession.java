@@ -844,7 +844,9 @@ public final class FpvSession {
 		Vec3 dronePos = new Vec3(state.pos.x, state.pos.y, state.pos.z);
 		double jam = kind == Kind.ENTITY ? drone.jam() : 0;
 		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY ? cfg.videoChannel : -1);
-		signal.update(mc.level, eye, dronePos, serverRange, cfg.signalObstruction, cfg.signalLoss, failsafeAtEdge, jam, interference, vtx());
+		// Freecam is a camera, not a radio link: no static from distance or blocks; only the range limit applies.
+		double lossAmount = kind == Kind.FREECAM ? 0 : cfg.signalLoss;
+		signal.update(mc.level, eye, dronePos, serverRange, cfg.signalObstruction, lossAmount, failsafeAtEdge, jam, interference, vtx());
 		jammed = signal.jammed();
 		failsafe = (failsafeAtEdge && signal.lost()) || jammed;
 		updateWind(mc, cfg);

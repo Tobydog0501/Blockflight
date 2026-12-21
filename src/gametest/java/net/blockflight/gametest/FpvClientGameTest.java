@@ -529,11 +529,14 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 	}
 
-	/** Signal loss 0% + "stop at edge": flying past the range limit keeps the drone armed, inside range, LQ 100. */
+	/**
+	 * Freecam + "stop at edge": flying past the range limit keeps the drone armed, inside range, LQ 100, even with
+	 * signal loss at 100% (Freecam has no static). Switched to "failsafe", crossing the limit still cuts the link.
+	 */
 	private void signalSettings(ClientGameTestContext ctx) {
 		ctx.runOnClient(mc -> {
 			ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM;
-			ClientConfig.get().signalLoss = 0;
+			ClientConfig.get().signalLoss = 1;
 			ClientConfig.get().rangeEdge = ClientConfig.RangeEdge.WALL;
 			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
 		});
@@ -552,8 +555,12 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		System.out.println("[blockflight-test] wall: distance " + r[0] + " / range " + r[1] + ", signal " + r[2] + ", armed " + r[3]);
 		assertTrue(r[0] <= r[1], "stop-at-edge must keep the drone inside range");
 		assertTrue(r[0] > r[1] - 6, "the drone should have reached the edge");
-		assertTrue(r[2] > 0.99, "0% signal loss should keep a perfect link");
+		assertTrue(r[2] > 0.99, "Freecam should keep a perfect link at the edge");
 		assertTrue(r[3] == 1, "no failsafe with stop-at-edge");
+		// Still pushing outward: with "failsafe" the rig crosses the limit and the link is cut.
+		ctx.runOnClient(mc -> ClientConfig.get().rangeEdge = ClientConfig.RangeEdge.FAILSAFE);
+		ctx.waitFor(mc -> FpvSession.get().linkLost(), 100);
+		System.out.println("[blockflight-test] freecam past the edge with failsafe: link lost");
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
 		ctx.runOnClient(mc -> {
@@ -2796,6 +2803,23 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			b.box(-1, 0, -15, 1, 2, -13, air);
 		});
 		double[] sealed = fly.get();
+		// Freecam in the same box: a camera, not a radio link, so the picture stays clear.
+		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active() && FpvSession.get().kind() == FpvSession.Kind.FREECAM, 40);
+		ctx.runOnClient(mc -> {
+			net.minecraft.core.BlockPos feet = mc.player.blockPosition();
+			FpvSession.get().state().pos.set(feet.getX() + 0.5, feet.getY() + 0.2, feet.getZ() - 13.5);
+		});
+		ctx.waitTicks(30);
+		double[] freecamSealed = ctx.computeOnClient(mc -> new double[] {
+			FpvSession.get().signal().signal(), FpvSession.get().linkLost() ? 1 : 0, FpvSession.get().state().pos.z - mc.player.getZ()});
+		exitGoggles(ctx);
+		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY);
+		System.out.println("[blockflight-test] freecam in the sealed iron box: signal " + freecamSealed[0] + " (lost " + freecamSealed[1]
+			+ "), rig " + freecamSealed[2] + " blocks north");
+		assertTrue(freecamSealed[2] < -12, "the freecam rig should be in the box: " + freecamSealed[2]);
+		assertTrue(freecamSealed[0] > 0.99 && freecamSealed[1] == 0, "Freecam keeps a clear picture in a sealed iron box: " + freecamSealed[0]);
 		// A window in the face toward the pilot (the test world's grass may still be in the way: a bump costs 2.5 %).
 		build.accept(b -> b.box(-1, 0, -12, 1, 2, -12, air));
 		double[] window = fly.get();
