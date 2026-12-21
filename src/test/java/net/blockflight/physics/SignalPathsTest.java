@@ -117,24 +117,68 @@ class SignalPathsTest {
 		assertTrue(ghz < 0.5, "the 1.3 GHz still gets through 40 blocks of rock: " + ghz);
 	}
 
+	/** A 9x9x5 metal house 40 blocks out with the drone inside and one 1x2 window (or none). */
+	private static World house(String window) {
+		World w = new World().shell(-4, -1, -44, 4, 4, -36, RfMaterial.METAL);
+		switch (window) {
+			case "front" -> w.box(0, 1, -36, 0, 2, -36, RfMaterial.NONE);
+			case "side" -> w.box(4, 1, -40, 4, 2, -40, RfMaterial.NONE);
+			case "back" -> w.box(0, 1, -44, 0, 2, -44, RfMaterial.NONE);
+			default -> {
+			}
+		}
+		return w;
+	}
+
+	private static double houseLoss(World w, Vtx v, SignalPaths.Search search) {
+		return SignalPaths.loss(w, v, PX, PY, PZ, 0.5, 1.5, -39.5, search, 10);
+	}
+
 	@Test
-	void theSearchSettlesOnTheBestPathWithinAFewTicks() {
+	void aSmallWindowLetsSomeSignalOut() {
+		for (String window : new String[] {"front", "side"}) {
+			World w = house(window);
+			double full = SignalPaths.fullLoss(w, Vtx.MW400, PX, PY, PZ, 0.5, 1.5, -39.5, 10);
+			SignalPaths.Search search = new SignalPaths.Search();
+			double found = 10;
+			for (int t = 0; t < 2 * SignalPaths.TICKS_PER_PASS; t++) {
+				found = houseLoss(w, Vtx.MW400, search);
+			}
+			System.out.println("metal house, window " + window + ": full search " + full + ", after two passes " + found);
+			assertTrue(full < 1, "the signal gets out of the " + window + " window: " + full);
+			assertTrue(found < 1, "the search finds the " + window + " window within two passes: " + found);
+		}
+		assertTrue(SignalPaths.fullLoss(house("none"), Vtx.MW400, PX, PY, PZ, 0.5, 1.5, -39.5, 10) >= 1, "no window, no picture");
+		// The farther round the signal has to bend, the less of it is left.
+		double front = SignalPaths.fullLoss(house("front"), Vtx.MW400, PX, PY, PZ, 0.5, 1.5, -39.5, 10);
+		double side = SignalPaths.fullLoss(house("side"), Vtx.MW400, PX, PY, PZ, 0.5, 1.5, -39.5, 10);
+		double back = SignalPaths.fullLoss(house("back"), Vtx.MW400, PX, PY, PZ, 0.5, 1.5, -39.5, 10);
+		assertTrue(front < side && side < back, "front " + front + " < side " + side + " < back " + back);
+		// Out of the back and round the house is two bends; one alone (nearly 180 degrees) costs the stock VTX 0.8.
+		assertTrue(back >= 0.8, "a window facing away hardly helps: " + back);
+	}
+
+	@Test
+	void theSearchGetsCloseToTheFullSearchAndKeepsWhatItFound() {
 		World[] scenes = {
 			new World().box(-1, 0, -6, 1, 2, -6, RfMaterial.METAL),
 			new World().shell(-2, -2, -14, 3, 3, -9, RfMaterial.METAL).box(3, 0, -12, 3, 0, -11, RfMaterial.NONE),
 			new World().box(-6, -3, -7, 6, 4, -5, RfMaterial.STONE),
+			house("side"),
 		};
-		int ticks = (SignalPaths.COUNT + SignalPaths.SLICE - 1) / SignalPaths.SLICE;
 		for (World w : scenes) {
 			for (Vtx v : Vtx.values()) {
+				double full = full(w, v);
+				double straight = Math.min(10, straight(w, v));
 				SignalPaths.Search search = new SignalPaths.Search();
-				double last = Double.NaN;
-				for (int t = 0; t < ticks; t++) {
-					last = SignalPaths.loss(w, v, PX, PY, PZ, DX, DY, DZ, search, 10);
+				double last = 10;
+				for (int t = 0; t < 3 * SignalPaths.TICKS_PER_PASS; t++) {
+					double now = SignalPaths.loss(w, v, PX, PY, PZ, DX, DY, DZ, search, 10);
+					assertTrue(now <= straight + 1e-12, v + ": never worse than the straight line");
+					if (t > 0) assertTrue(now <= last + 1e-12, v + ": a path once found is kept (" + now + " after " + last + ")");
+					last = now;
 				}
-				assertEquals(full(w, v), last, 1e-12, v + " after " + ticks + " ticks");
-				// And it keeps it: the last best path is re-checked every tick.
-				assertEquals(last, SignalPaths.loss(w, v, PX, PY, PZ, DX, DY, DZ, search, 10), 1e-12);
+				assertEquals(full, last, 0.05, v + " after three passes");
 			}
 		}
 	}

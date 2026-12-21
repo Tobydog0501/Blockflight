@@ -3,14 +3,15 @@ package net.blockflight.physics;
 /**
  * How much video signal the world between the pilot and the drone takes. The straight line costs what each block on
  * it costs per block of path ({@link Field}). When that line is blocked, the signal may also get there along a path
- * that bends once around the obstacle, out of a window, over a hill or round a building: each such path costs its
- * blocks plus {@link Vtx#bendLoss} for the bend, and the cheapest path wins. There is no cap, so a drone sealed in metal,
- * deep underwater or deep in a cave loses the picture.
+ * that bends once around the obstacle, out of a window or a door, over a hill or round a building: each such path
+ * costs its blocks plus {@link Vtx#bendLoss} for the bend, and the cheapest path wins. There is no cap, so a drone
+ * sealed in metal, deep underwater or deep in a cave loses the picture.
  *
- * <p>Bent paths go through one waypoint ({@link #COUNT} of them): around the drone and around the pilot (16 directions
- * at 3 and 8 blocks: the signal leaving a room or a hole), and off the middle of the line (over and around things in
- * between). A {@link Search} spreads them over ticks: each call re-checks the straight line, the last best waypoint
- * and the next {@link #SLICE} waypoints, so the whole set is refreshed every few ticks.
+ * <p>Bend points come from two places. Escape rays: short rays fanned out from the drone and from the pilot that stop
+ * where they hit something; one that gets out (through a window, a door, past a corner) ends at a bend point. The fan
+ * turns a little every pass, so small openings are found too. And points off the middle of the line, for going over
+ * and round things in between. A {@link Search} spreads the work over ticks: each call re-checks the straight line and
+ * the best path so far, then a slice of the rest.
  */
 public final class SignalPaths {
 	/** The world as the signal sees it. */
@@ -19,77 +20,137 @@ public final class SignalPaths {
 		double loss(int x, int y, int z, Vtx vtx);
 	}
 
-	/** Remembers the best path between calls and where the next slice of waypoints starts. */
+	/** Remembers the best path between calls and where the next slice starts. */
 	public static final class Search {
-		private int best = -1;
-		private int cursor;
+		/** Whether the best path last time bent, and where: its bend point's offset from the drone. */
+		private boolean bent;
+		private double ox, oy, oz;
+		private int midCursor;
+		private int fanCursor;
+		private int pilotCursor;
+		private int pass;
+		private int tick;
+		private final double[] rotation = new double[9];
+		private int rotationPass = -1;
 
 		/** Forget the last path (a new flight). */
 		public void reset() {
-			best = -1;
-			cursor = 0;
+			bent = false;
+			midCursor = 0;
+			fanCursor = 0;
+			pilotCursor = 0;
+			pass = 0;
+			tick = 0;
 		}
 
-		/** The waypoint of the best path last time, -1 for the straight line. */
-		public int best() {
-			return best;
+		/** Whether the best path last time bent (false: the straight line). */
+		public boolean bent() {
+			return bent;
+		}
+
+		/** The fan's directions this pass: the base fan turned by the golden angle per pass about a fixed tilted axis. */
+		private double[] rotation() {
+			if (rotationPass != pass) {
+				rotationPass = pass;
+				SignalPaths.rotation(pass * GOLDEN_ANGLE, rotation);
+			}
+			return rotation;
 		}
 	}
 
-	private static final double[] SPHERE = VoxelWalk.sphere(16);
-	private static final double[] AROUND_RADII = {3, 8};
-	private static final int AROUND = SPHERE.length / 3 * AROUND_RADII.length;
+	/**
+	 * Points off the middle of the line: at a quarter, half, three quarters; up, up-left, up-right, left, right, and down
+	 * (under a bridge or an overhang), down-left, down-right; close, nearer and far from the line.
+	 */
 	private static final double[] MID_T = {0.25, 0.5, 0.75};
-	/** Off the middle of the line: up, up-left, up-right, left, right (angle from "up" around the line). */
-	private static final double[] MID_ANGLES = {0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2};
-	private static final int MID = MID_T.length * MID_ANGLES.length * 2;
-	/** Number of bent paths. */
-	public static final int COUNT = 2 * AROUND + MID;
-	/** Waypoints tried per call besides the straight line and the last best one. */
-	public static final int SLICE = 24;
+	private static final double[] MID_ANGLES = {0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI, 3 * Math.PI / 4,
+		-3 * Math.PI / 4};
+	/** Number of midline bend points. */
+	private static final int MID_HEIGHTS = 3;
+	public static final int MID_COUNT = MID_T.length * MID_ANGLES.length * MID_HEIGHTS;
+	/** Escape-ray directions per fan. */
+	public static final int FAN = 192;
+	private static final double[] FAN_DIRS = VoxelWalk.sphere(FAN);
+	/** How far an escape ray goes, and how much it may lose before it counts as stopped. */
+	private static final double RAY_REACH = 10;
+	private static final double RAY_LOSS = 0.05;
+	/** An escape ray that stops closer than this found no way out. */
+	private static final double MIN_ESCAPE = 2;
+	/** Work per call: midline points, rays from the drone, rays from the pilot. */
+	public static final int MID_SLICE = 12;
+	public static final int DRONE_RAYS = 24;
+	public static final int PILOT_RAYS = 8;
+	/** Calls for every midline point and every ray of one fan to have been tried. */
+	public static final int TICKS_PER_PASS = FAN / DRONE_RAYS;
+	private static final double GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 	private SignalPaths() {
 	}
 
 	/**
 	 * Signal lost between the pilot's eye p and the drone d, at most {@code cap}: the cheapest of the straight line, the
-	 * last best bent path and this call's slice of bent paths.
+	 * best bent path so far and this call's slice of bent paths.
 	 */
 	public static double loss(Field field, Vtx vtx, double px, double py, double pz, double dx, double dy, double dz,
 		Search search, double cap) {
 		double best = Math.min(cap, straight(field, vtx, px, py, pz, dx, dy, dz, cap));
-		if (best <= 0) {
-			search.best = -1;
-			return 0;
-		}
 		Frame f = new Frame(px, py, pz, dx, dy, dz);
-		if (f.length < 1e-6) {
-			return best;
+		if (best <= 0 || f.length < 1e-6) {
+			search.bent = false;
+			return Math.max(0, best);
 		}
-		int bestIndex = -1;
 		double[] w = new double[3];
-		int n = Math.min(COUNT, SLICE) + 1;
-		for (int k = 0; k < n; k++) {
-			int i;
-			if (k == 0) {
-				if (search.best < 0) continue;
-				i = search.best;
-			} else {
-				i = (search.cursor + k - 1) % COUNT;
-				if (i == search.best) continue;
-			}
-			double total = bent(field, vtx, f, i, w, best);
+		Found found = new Found();
+		// The best bend point so far (it moves with the drone), if it still beats the straight line; then nudged.
+		if (search.bent) {
+			w[0] = dx + search.ox;
+			w[1] = dy + search.oy;
+			w[2] = dz + search.oz;
+			double total = bent(field, vtx, f, w, best);
 			if (total < best) {
 				best = total;
-				bestIndex = i;
+				found.set(w);
 			}
 		}
-		search.cursor = (search.cursor + Math.min(COUNT, SLICE)) % COUNT;
-		search.best = bestIndex;
+		if (found.bent) {
+			best = nudge(field, vtx, f, found, NUDGES[search.tick % NUDGES.length], w, best);
+		}
+		search.tick++;
+		for (int k = 0; k < MID_SLICE; k++) {
+			int i = (search.midCursor + k) % MID_COUNT;
+			f.mid(i, w);
+			double total = bent(field, vtx, f, w, best);
+			if (total < best) {
+				best = total;
+				found.set(w);
+			}
+		}
+		search.midCursor = (search.midCursor + MID_SLICE) % MID_COUNT;
+		double[] rot = search.rotation();
+		double[] dir = new double[3];
+		for (int k = 0; k < DRONE_RAYS + PILOT_RAYS; k++) {
+			boolean fromDrone = k < DRONE_RAYS;
+			int j = fromDrone ? (search.fanCursor + k) % FAN : (search.pilotCursor + k - DRONE_RAYS) % FAN;
+			rotate(rot, FAN_DIRS, j, dir);
+			best = tryRay(field, vtx, f, fromDrone, dir, w, best, found);
+		}
+		search.pilotCursor = (search.pilotCursor + PILOT_RAYS) % FAN;
+		search.fanCursor += DRONE_RAYS;
+		if (search.fanCursor >= FAN) {
+			search.fanCursor -= FAN;
+			search.pass++;
+		}
+		search.bent = found.bent;
+		search.ox = found.x - dx;
+		search.oy = found.y - dy;
+		search.oz = found.z - dz;
 		return best;
 	}
 
-	/** The cheapest path over every waypoint at once (what {@link #loss} settles on when nothing moves). */
+	/**
+	 * The cheapest path with every midline point and a dense fan of escape rays (what {@link #loss} gets close to
+	 * when nothing moves). For tests and tools; far too slow for every tick.
+	 */
 	public static double fullLoss(Field field, Vtx vtx, double px, double py, double pz, double dx, double dy, double dz, double cap) {
 		double best = Math.min(cap, straight(field, vtx, px, py, pz, dx, dy, dz, cap));
 		Frame f = new Frame(px, py, pz, dx, dy, dz);
@@ -97,15 +158,127 @@ public final class SignalPaths {
 			return Math.max(0, best);
 		}
 		double[] w = new double[3];
-		for (int i = 0; i < COUNT; i++) {
-			best = Math.min(best, bent(field, vtx, f, i, w, best));
+		Found found = new Found();
+		for (int i = 0; i < MID_COUNT; i++) {
+			f.mid(i, w);
+			double total = bent(field, vtx, f, w, best);
+			if (total < best) {
+				best = total;
+				found.set(w);
+			}
+		}
+		double[] dense = VoxelWalk.sphere(2048);
+		double[] dir = new double[3];
+		for (int j = 0; j < dense.length / 3; j++) {
+			System.arraycopy(dense, 3 * j, dir, 0, 3);
+			best = tryRay(field, vtx, f, true, dir, w, best, found);
+			best = tryRay(field, vtx, f, false, dir, w, best, found);
+		}
+		// Slide the best bend point downhill until no nudge helps.
+		for (int round = 0; found.bent && round < 200; round++) {
+			double before = best;
+			for (double step : NUDGES) {
+				best = nudge(field, vtx, f, found, step, w, best);
+			}
+			if (best >= before - 1e-9) break;
 		}
 		return best;
 	}
 
-	/** The cost of the path through waypoint i, or something at least {@code bound} once it can't beat it. */
-	private static double bent(Field field, Vtx vtx, Frame f, int i, double[] w, double bound) {
-		f.waypoint(i, w);
+	/** Where the best path found so far bends. */
+	private static final class Found {
+		boolean bent;
+		double x, y, z;
+
+		void set(double[] w) {
+			bent = true;
+			x = w[0];
+			y = w[1];
+			z = w[2];
+		}
+	}
+
+	/** An escape ray from the drone or the pilot; if it gets out, the path bending where it stops. */
+	private static double tryRay(Field field, Vtx vtx, Frame f, boolean fromDrone, double[] dir, double[] w, double best, Found found) {
+		double ax = fromDrone ? f.dx : f.px;
+		double ay = fromDrone ? f.dy : f.py;
+		double az = fromDrone ? f.dz : f.pz;
+		// The bend only gets sharper the farther out the ray stops, so it is smallest MIN_ESCAPE out: skip rays that can't win.
+		w[0] = ax + dir[0] * MIN_ESCAPE;
+		w[1] = ay + dir[1] * MIN_ESCAPE;
+		w[2] = az + dir[2] * MIN_ESCAPE;
+		if (bendAt(vtx, f, w) >= best) {
+			return best;
+		}
+		double reach = escape(field, vtx, ax, ay, az, dir);
+		if (reach < MIN_ESCAPE) {
+			return best;
+		}
+		w[0] = ax + dir[0] * reach;
+		w[1] = ay + dir[1] * reach;
+		w[2] = az + dir[2] * reach;
+		double total = bent(field, vtx, f, w, best);
+		if (total < best) {
+			found.set(w);
+			return total;
+		}
+		return best;
+	}
+
+	/** Steps (blocks) by which the best bend point is nudged, coarse to fine, one size per call. */
+	private static final double[] NUDGES = {1.0, 0.35, 0.12, 0.04};
+
+	/**
+	 * Tries the best bend point moved by {@code step} each way along the line, up and down, sideways, and along its own
+	 * legs, keeping every move that helps: the best path usually just grazes an edge, which a fixed set of points rarely
+	 * hits.
+	 */
+	private static double nudge(Field field, Vtx vtx, Frame f, Found found, double step, double[] w, double best) {
+		// Also along the point's own lines to the drone and to the pilot: sliding it there keeps that leg where it is,
+		// which is how it creeps round an edge (a move along a fixed axis alone would clip the edge or bend more).
+		double[] toDrone = unit(found.x - f.dx, found.y - f.dy, found.z - f.dz);
+		double[] toPilot = unit(found.x - f.px, found.y - f.py, found.z - f.pz);
+		double[][] axes = {{f.ux, f.uy, f.uz}, {f.vx, f.vy, f.vz}, {f.sx, f.sy, f.sz}, toDrone, toPilot};
+		for (double[] e : axes) {
+			for (int sign = -1; sign <= 1; sign += 2) {
+				w[0] = found.x + sign * step * e[0];
+				w[1] = found.y + sign * step * e[1];
+				w[2] = found.z + sign * step * e[2];
+				double total = bent(field, vtx, f, w, best);
+				if (total < best) {
+					best = total;
+					found.set(w);
+				}
+			}
+		}
+		return best;
+	}
+
+	private static double[] unit(double x, double y, double z) {
+		double l = Math.sqrt(x * x + y * y + z * z);
+		return l < 1e-9 ? new double[] {0, 0, 0} : new double[] {x / l, y / l, z / l};
+	}
+
+	/** How far a ray from a gets (up to RAY_REACH) before it has lost RAY_LOSS of the signal. */
+	private static double escape(Field field, Vtx vtx, double ax, double ay, double az, double[] dir) {
+		VoxelWalk walk = new VoxelWalk(ax, ay, az, dir[0], dir[1], dir[2]);
+		double lost = 0;
+		while (walk.enter < RAY_REACH) {
+			double inside = Math.min(walk.exit, RAY_REACH) - walk.enter;
+			double loss = field.loss(walk.x, walk.y, walk.z, vtx);
+			if (loss > 0) {
+				lost += loss * inside;
+				if (lost > RAY_LOSS) {
+					return walk.enter;
+				}
+			}
+			walk.next();
+		}
+		return RAY_REACH;
+	}
+
+	/** The bend at w on the path pilot → w → drone. */
+	private static double bendAt(Vtx vtx, Frame f, double[] w) {
 		double ax = w[0] - f.px;
 		double ay = w[1] - f.py;
 		double az = w[2] - f.pz;
@@ -115,10 +288,15 @@ public final class SignalPaths {
 		double la = Math.sqrt(ax * ax + ay * ay + az * az);
 		double lb = Math.sqrt(bx * bx + by * by + bz * bz);
 		if (la < 1e-6 || lb < 1e-6) {
-			return bound;
+			return Double.POSITIVE_INFINITY;
 		}
 		double cos = (ax * bx + ay * by + az * bz) / (la * lb);
-		double total = vtx.bendLoss(Math.acos(Math.max(-1, Math.min(1, cos))));
+		return vtx.bendLoss(Math.acos(Math.max(-1, Math.min(1, cos))));
+	}
+
+	/** The cost of the path pilot → w → drone, or something at least {@code bound} once it can't beat it. */
+	private static double bent(Field field, Vtx vtx, Frame f, double[] w, double bound) {
+		double total = bendAt(vtx, f, w);
 		if (total >= bound) {
 			return bound;
 		}
@@ -159,7 +337,33 @@ public final class SignalPaths {
 		return total;
 	}
 
-	/** The line from the pilot to the drone, with two directions square to it to place waypoints by. */
+	/** A rotation by {@code angle} about a fixed tilted axis, as a row-major 3x3 matrix. */
+	private static void rotation(double angle, double[] m) {
+		double x = 0.267261, y = 0.534522, z = 0.801784; // (1, 2, 3) normalised
+		double c = Math.cos(angle);
+		double s = Math.sin(angle);
+		double t = 1 - c;
+		m[0] = t * x * x + c;
+		m[1] = t * x * y - s * z;
+		m[2] = t * x * z + s * y;
+		m[3] = t * x * y + s * z;
+		m[4] = t * y * y + c;
+		m[5] = t * y * z - s * x;
+		m[6] = t * x * z - s * y;
+		m[7] = t * y * z + s * x;
+		m[8] = t * z * z + c;
+	}
+
+	private static void rotate(double[] m, double[] dirs, int j, double[] out) {
+		double x = dirs[3 * j];
+		double y = dirs[3 * j + 1];
+		double z = dirs[3 * j + 2];
+		out[0] = m[0] * x + m[1] * y + m[2] * z;
+		out[1] = m[3] * x + m[4] * y + m[5] * z;
+		out[2] = m[6] * x + m[7] * y + m[8] * z;
+	}
+
+	/** The line from the pilot to the drone, with two directions square to it to place midline points by. */
 	private static final class Frame {
 		final double px, py, pz, dx, dy, dz;
 		final double length;
@@ -202,21 +406,14 @@ public final class SignalPaths {
 			sz = ux * vy - uy * vx;
 		}
 
-		void waypoint(int i, double[] out) {
-			if (i < 2 * AROUND) {
-				boolean atDrone = i < AROUND;
-				int j = i % AROUND;
-				int dir = j % (SPHERE.length / 3);
-				double r = AROUND_RADII[j / (SPHERE.length / 3)];
-				out[0] = (atDrone ? dx : px) + r * SPHERE[3 * dir];
-				out[1] = (atDrone ? dy : py) + r * SPHERE[3 * dir + 1];
-				out[2] = (atDrone ? dz : pz) + r * SPHERE[3 * dir + 2];
-				return;
-			}
-			int j = i - 2 * AROUND;
-			double t = MID_T[j / (MID_ANGLES.length * 2)];
-			double angle = MID_ANGLES[(j / 2) % MID_ANGLES.length];
-			double h = (j % 2 == 0) ? Math.max(3, 0.15 * length) : Math.max(6, 0.35 * length);
+		void mid(int i, double[] out) {
+			double t = MID_T[i / (MID_ANGLES.length * MID_HEIGHTS)];
+			double angle = MID_ANGLES[(i / MID_HEIGHTS) % MID_ANGLES.length];
+			double h = switch (i % MID_HEIGHTS) {
+				case 0 -> Math.max(1.5, 0.08 * length);
+				case 1 -> Math.max(3, 0.18 * length);
+				default -> Math.max(6, 0.38 * length);
+			};
 			double c = Math.cos(angle) * h;
 			double s = Math.sin(angle) * h;
 			out[0] = px + (dx - px) * t + c * vx + s * sx;
