@@ -130,5 +130,6 @@
   "message.blockflight.shot_down_released": "Shot down! The dropper released its warheads.",
   "message.blockflight.drone_destroyed_released": "Drone hit! The dropper released its warheads.",
   "key.blockflight.drop": "Drop warhead (dropper)",
-  "key.blockflight.camera_down": "Camera straight down"
+  "key.blockflight.camera_down": "Camera straight down",
+  "subtitles.blockflight.motor": "Drone buzzes"
 }

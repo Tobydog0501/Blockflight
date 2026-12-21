@@ -1,23 +1,32 @@
 package net.blockflight.client.sound;
 
+import java.util.EnumMap;
+import java.util.Map;
+import net.blockflight.Blockflight;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.physics.Frame;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 
 /**
- * Looping motor buzz that follows a drone, pitched by motor output. The frame sets how loud it is and its pitch: a 3"
- * whines high and quiet, a 10" hums low and carries far (a volume over 1 is heard further: 16 blocks per 1).
+ * Looping motor buzz that follows a drone, pitched by motor output. The frame sets its pitch, how loud it is up close
+ * and how far it carries: a 3" whines high and quiet, a 10" hums low and carries far.
+ * <p>
+ * Minecraft fixes a sound's range when it starts (start volume, at least 1, times the sound's attenuation distance)
+ * and fades it linearly to silence there. This starts at a volume under 1, so the range is exactly the
+ * {@code attenuation_distance} of the frame's event in assets/blockflight/sounds.json (the bee loop's own is 6).
  */
 final class MotorSound extends AbstractTickableSoundInstance {
+	private static final Map<Frame, SoundEvent> EVENTS = new EnumMap<>(Frame.class);
+
 	private final DroneEntity drone;
 	private float smoothed;
 
 	MotorSound(DroneEntity drone) {
-		super(SoundEvents.BEE_LOOP, SoundSource.NEUTRAL, RandomSource.create());
+		super(event(drone.frame()), SoundSource.NEUTRAL, RandomSource.create());
 		this.drone = drone;
 		this.looping = true;
 		this.delay = 0;
@@ -59,7 +68,25 @@ final class MotorSound extends AbstractTickableSoundInstance {
 		}
 	}
 
-	/** Volume multiplier by frame size. */
+	/** The frame's motor sound: a client-only event (in sounds.json, not the registry). */
+	static SoundEvent event(Frame frame) {
+		return EVENTS.computeIfAbsent(frame, f -> SoundEvent.createVariableRangeEvent(Blockflight.id("motor." + f.id)));
+	}
+
+	/**
+	 * How far the motors are heard, in blocks: the volume fades linearly to silence there, so a 3" is still at half
+	 * volume 20 blocks away. Must match the {@code attenuation_distance} in assets/blockflight/sounds.json.
+	 */
+	static int range(Frame frame) {
+		return switch (frame) {
+			case THREE -> 40;
+			case FIVE -> 64;
+			case SEVEN -> 80;
+			case TEN -> 112;
+		};
+	}
+
+	/** Volume multiplier by frame size (how loud it is up close; capped at 1 by Minecraft). */
 	static float loudness(Frame frame) {
 		return switch (frame) {
 			case THREE -> 0.5F;

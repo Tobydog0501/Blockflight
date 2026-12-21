@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.physics.Frame;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvent;
@@ -35,6 +36,15 @@ public final class DroneSounds {
 				mc.getSoundManager().play(sound);
 			}
 		}
+	}
+
+	/** The frame's motor sound event and how far it carries, in blocks (for the game test). */
+	public static SoundEvent motorEvent(Frame frame) {
+		return MotorSound.event(frame);
+	}
+
+	public static int motorRange(Frame frame) {
+		return MotorSound.range(frame);
 	}
 
 	public static void playLocal(SoundEvent sound, Vector3d pos, float volume, float pitch) {

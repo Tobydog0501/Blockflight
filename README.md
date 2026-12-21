@@ -72,7 +72,7 @@ and the payload limit. The table shows the defaults.
 | LiPo | 4S 650 mAh | 6S 1300 mAh | 6S 3000 mAh | 6S 6000 mAh |
 | Max payload | none | 900 g (3 TNT) | 1.5 kg (5 TNT) | 2.4 kg (8 TNT) |
 | Video transmitter | 25 mW | 400 mW | 1 W | 1 W |
-| Motor sound | quiet, high whine | heard ~16 blocks | louder, lower (~24) | loudest, deep hum (~35) |
+| Motor sound (fades out at) | quiet, high whine (40 blocks) | 64 blocks | louder, lower (80) | loudest, deep hum (112) |
 
 Right-click a placed drone nobody is flying:
 
