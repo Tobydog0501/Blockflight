@@ -7,11 +7,12 @@ package net.blockflight.physics;
  * costs its blocks plus {@link Vtx#bendLoss} for the bend, and the cheapest path wins. There is no cap, so a drone
  * sealed in metal, deep underwater or deep in a cave loses the picture.
  *
- * <p>Bend points come from two places. Escape rays: short rays fanned out from the drone and from the pilot that stop
- * where they hit something; one that gets out (through a window, a door, past a corner) ends at a bend point. The fan
- * turns a little every pass, so small openings are found too. And points off the middle of the line, for going over
- * and round things in between. A {@link Search} spreads the work over ticks: each call re-checks the straight line and
- * the best path so far, then a slice of the rest.
+ * <p>Bend points come from three places. Points just round the first thing blocking the straight line, from either
+ * end. Escape rays: short rays fanned out from the drone and from the pilot that stop where they hit something; one
+ * that gets out (through a window, a door, past a corner) ends at a bend point. The fan turns a little every pass, so
+ * small openings are found too. And points off the middle of the line, for going over and round things in between. A
+ * {@link Search} spreads the work over ticks: each call re-checks the straight line and the best bend point so far
+ * (and slides it to a better spot), then a slice of the rest.
  */
 public final class SignalPaths {
 	/** The world as the signal sees it. */
@@ -22,25 +23,47 @@ public final class SignalPaths {
 
 	/** Remembers the best path between calls and where the next slice starts. */
 	public static final class Search {
-		/** Whether the best path last time bent, and where: its bend point's offset from the drone. */
+		/** Whether the best path last time bent (false: the straight line). */
 		private boolean bent;
-		private double ox, oy, oz;
+		/**
+		 * The bend point to start from next time, in the world: the best one found, kept for a while even when the
+		 * straight line beats it (the drone may come back) and while a move has pushed it into an edge (it slides out).
+		 */
+		private boolean remembered;
+		private double wx, wy, wz;
+		/** Calls in a row in which the remembered point wasn't the best path. */
+		private int unused;
+		/** Where the drone was last call, to carry the remembered point along with it. */
+		private boolean hasDrone;
+		private double lastDx, lastDy, lastDz;
 		private int midCursor;
 		private int fanCursor;
 		private int pilotCursor;
 		private int pass;
-		private int tick;
 		private final double[] rotation = new double[9];
 		private int rotationPass = -1;
 
 		/** Forget the last path (a new flight). */
 		public void reset() {
 			bent = false;
+			remembered = false;
+			unused = 0;
+			hasDrone = false;
 			midCursor = 0;
 			fanCursor = 0;
 			pilotCursor = 0;
 			pass = 0;
-			tick = 0;
+		}
+
+		private void remember(double x, double y, double z, boolean used) {
+			remembered = true;
+			wx = x;
+			wy = y;
+			wz = z;
+			unused = used ? 0 : unused + 1;
+			if (unused > FORGET_AFTER) {
+				remembered = false;
+			}
 		}
 
 		/** Whether the best path last time bent (false: the straight line). */
@@ -83,6 +106,10 @@ public final class SignalPaths {
 	/** Calls for every midline point and every ray of one fan to have been tried. */
 	public static final int TICKS_PER_PASS = FAN / DRONE_RAYS;
 	private static final double GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+	/** Calls (about two seconds) a remembered bend point is kept while it isn't the best path. */
+	private static final int FORGET_AFTER = 40;
+	/** How far (blocks) to each side of the first obstacle on the straight line to try bending. */
+	private static final double[] AROUND = {0.15, 0.6};
 
 	private SignalPaths() {
 	}
@@ -95,27 +122,62 @@ public final class SignalPaths {
 		Search search, double cap) {
 		double best = Math.min(cap, straight(field, vtx, px, py, pz, dx, dy, dz, cap));
 		Frame f = new Frame(px, py, pz, dx, dy, dz);
+		double mx = search.hasDrone ? dx - search.lastDx : 0;
+		double my = search.hasDrone ? dy - search.lastDy : 0;
+		double mz = search.hasDrone ? dz - search.lastDz : 0;
+		search.hasDrone = true;
+		search.lastDx = dx;
+		search.lastDy = dy;
+		search.lastDz = dz;
 		if (best <= 0 || f.length < 1e-6) {
 			search.bent = false;
+			if (search.remembered) {
+				search.remember(search.wx, search.wy, search.wz, false); // for when the line is blocked again
+			}
 			return Math.max(0, best);
 		}
 		double[] w = new double[3];
 		Found found = new Found();
-		// The best bend point so far (it moves with the drone), if it still beats the straight line; then nudged.
-		if (search.bent) {
-			w[0] = dx + search.ox;
-			w[1] = dy + search.oy;
-			w[2] = dz + search.oz;
-			double total = bent(field, vtx, f, w, best);
-			if (total < best) {
-				best = total;
-				found.set(w);
+		// The remembered bend point: where it was (an opening or a corner stays put) or carried along with the drone,
+		// whichever is cheaper now, slid to a better spot. Measured in full (up to the cap, not just against the
+		// straight line) so that one a move pushed into an edge still slides back out rather than being dropped.
+		Found seed = new Found();
+		if (search.remembered) {
+			double seedCost = cap;
+			w[0] = search.wx;
+			w[1] = search.wy;
+			w[2] = search.wz;
+			double total = bent(field, vtx, f, w, cap);
+			if (total < seedCost) {
+				seedCost = total;
+				seed.set(w);
+			}
+			if (mx != 0 || my != 0 || mz != 0) {
+				w[0] = search.wx + mx;
+				w[1] = search.wy + my;
+				w[2] = search.wz + mz;
+				total = bent(field, vtx, f, w, cap);
+				if (total < seedCost) {
+					seedCost = total;
+					seed.set(w);
+				}
+			}
+			if (!seed.bent) {
+				seed.set(search.wx, search.wy, search.wz); // buried for now: keep it in case the drone goes back
+			} else {
+				for (double step : NUDGES) {
+					seedCost = nudge(field, vtx, f, seed, step, w, seedCost);
+				}
+				if (seedCost < best) {
+					best = seedCost;
+					found.set(seed.x, seed.y, seed.z);
+				}
 			}
 		}
-		if (found.bent) {
-			best = nudge(field, vtx, f, found, NUDGES[search.tick % NUDGES.length], w, best);
-		}
-		search.tick++;
+		// Just round the first thing in the way, from the pilot's end and from the drone's: where a line that has just
+		// become blocked (the drone sank below an edge) bends.
+		best = aroundObstacle(field, vtx, f, true, w, best, found);
+		best = aroundObstacle(field, vtx, f, false, w, best, found);
 		for (int k = 0; k < MID_SLICE; k++) {
 			int i = (search.midCursor + k) % MID_COUNT;
 			f.mid(i, w);
@@ -141,10 +203,60 @@ public final class SignalPaths {
 			search.pass++;
 		}
 		search.bent = found.bent;
-		search.ox = found.x - dx;
-		search.oy = found.y - dy;
-		search.oz = found.z - dz;
+		if (found.bent) {
+			search.remember(found.x, found.y, found.z, true);
+		} else if (seed.bent) {
+			search.remember(seed.x, seed.y, seed.z, false);
+		}
 		return best;
+	}
+
+	/**
+	 * Bend points a little to each side (square to the line) of where the straight line first meets something that
+	 * costs signal, walking from the pilot's end or from the drone's.
+	 */
+	private static double aroundObstacle(Field field, Vtx vtx, Frame f, boolean fromPilot, double[] w, double best, Found found) {
+		double ax = fromPilot ? f.px : f.dx;
+		double ay = fromPilot ? f.py : f.dy;
+		double az = fromPilot ? f.pz : f.dz;
+		double sign = fromPilot ? 1 : -1;
+		double ux = f.ux * sign;
+		double uy = f.uy * sign;
+		double uz = f.uz * sign;
+		double t = firstObstacle(field, vtx, ax, ay, az, ux, uy, uz, f.length);
+		if (t < 0) {
+			return best;
+		}
+		double cx = ax + ux * t;
+		double cy = ay + uy * t;
+		double cz = az + uz * t;
+		for (double d : AROUND) {
+			for (int k = 0; k < 4; k++) {
+				double a = (k & 1) == 0 ? d : -d;
+				boolean up = k < 2;
+				w[0] = cx + a * (up ? f.vx : f.sx);
+				w[1] = cy + a * (up ? f.vy : f.sy);
+				w[2] = cz + a * (up ? f.vz : f.sz);
+				double total = bent(field, vtx, f, w, best);
+				if (total < best) {
+					best = total;
+					found.set(w);
+				}
+			}
+		}
+		return best;
+	}
+
+	/** How far along the ray from a (unit direction u) the first block that costs signal starts, or -1 within len. */
+	private static double firstObstacle(Field field, Vtx vtx, double ax, double ay, double az, double ux, double uy, double uz, double len) {
+		VoxelWalk walk = new VoxelWalk(ax, ay, az, ux, uy, uz);
+		while (walk.enter < len) {
+			if (walk.exit > walk.enter && field.loss(walk.x, walk.y, walk.z, vtx) > 0) {
+				return walk.enter;
+			}
+			walk.next();
+		}
+		return -1;
 	}
 
 	/**
@@ -191,10 +303,14 @@ public final class SignalPaths {
 		double x, y, z;
 
 		void set(double[] w) {
+			set(w[0], w[1], w[2]);
+		}
+
+		void set(double px, double py, double pz) {
 			bent = true;
-			x = w[0];
-			y = w[1];
-			z = w[2];
+			x = px;
+			y = py;
+			z = pz;
 		}
 	}
 
@@ -225,13 +341,13 @@ public final class SignalPaths {
 		return best;
 	}
 
-	/** Steps (blocks) by which the best bend point is nudged, coarse to fine, one size per call. */
+	/** Steps (blocks) by which the best bend point is nudged, coarse to fine. */
 	private static final double[] NUDGES = {1.0, 0.35, 0.12, 0.04};
 
 	/**
-	 * Tries the best bend point moved by {@code step} each way along the line, up and down, sideways, and along its own
-	 * legs, keeping every move that helps: the best path usually just grazes an edge, which a fixed set of points rarely
-	 * hits.
+	 * Tries the bend point moved by {@code step} each way along the line, up and down, sideways, and along its own legs,
+	 * keeping every move that makes it cheaper than {@code best} (its cost): the best path usually just grazes an edge,
+	 * which a fixed set of points rarely hits.
 	 */
 	private static double nudge(Field field, Vtx vtx, Frame f, Found found, double step, double[] w, double best) {
 		// Also along the point's own lines to the drone and to the pilot: sliding it there keeps that leg where it is,

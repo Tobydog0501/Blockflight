@@ -183,6 +183,63 @@ class SignalPathsTest {
 		}
 	}
 
+	/**
+	 * A 7x7 iron tunnel with a 3x3 hole (walls two thick), 24 long with a dead end, its mouth facing the pilot at
+	 * z = -9: blocks x -3..3, y 0..6, z -33..-10, the hole x -1..1, y 2..4, z -31..-10.
+	 */
+	private static World tunnel() {
+		return new World().box(-3, 0, -33, 3, 6, -10, RfMaterial.METAL).box(-1, 2, -31, 1, 4, -10, RfMaterial.NONE);
+	}
+
+	/**
+	 * In the middle of a metal tunnel the only way out is the mouth, which stays where it is when the drone moves: the
+	 * search must follow the drone up and down the hole smoothly, close to the full search, with no sudden jumps (it
+	 * used to carry its bend point along with the drone, lose it on the rim and start over).
+	 */
+	@Test
+	void theSignalStaysSteadyAsTheDroneMovesInAMetalTunnel() {
+		World w = tunnel();
+		// Beside the mouth, off to one side; and in front of it but below the floor, so low heights graze its edge.
+		double[][] pilots = {{6.5, 1.62, -6.5}, {0.5, 1.62, -2.5}};
+		for (double[] eye : pilots) {
+			for (Vtx v : new Vtx[] {Vtx.MW400, Vtx.W1}) {
+				SignalPaths.Search search = new SignalPaths.Search();
+				for (int t = 0; t < 2 * SignalPaths.TICKS_PER_PASS; t++) {
+					SignalPaths.loss(w, v, eye[0], eye[1], eye[2], 0.5, 3.5, -20.5, search, 10);
+				}
+				double prev = Double.NaN;
+				double maxJump = 0;
+				double maxError = 0;
+				double below = 0;
+				double above = 0;
+				int lookups = 0;
+				for (int t = 0; t < 240; t++) {
+					double dy = 3.5 + 1.2 * Math.sin(2 * Math.PI * t / 120.0);
+					double dx = 0.5 + 0.1 * Math.sin(0.7 * t);
+					int[] count = {0};
+					SignalPaths.Field counted = (x, y, z, vtx) -> {
+						count[0]++;
+						return w.loss(x, y, z, vtx);
+					};
+					double now = SignalPaths.loss(counted, v, eye[0], eye[1], eye[2], dx, dy, -20.5, search, 10);
+					lookups = Math.max(lookups, count[0]);
+					if (!Double.isNaN(prev)) maxJump = Math.max(maxJump, Math.abs(now - prev));
+					prev = now;
+					if (t % 6 == 0) {
+						double full = SignalPaths.fullLoss(w, v, eye[0], eye[1], eye[2], dx, dy, -20.5, 10);
+						maxError = Math.max(maxError, Math.abs(now - full));
+						below = Math.min(below, now - full);
+						above = Math.max(above, now - full);
+					}
+				}
+				System.out.printf(java.util.Locale.ROOT, "tunnel, pilot %s, %s: largest jump %.3f, search minus full search %.3f..%.3f, "
+					+ "most lookups %d%n", java.util.Arrays.toString(eye), v, maxJump, below, above, lookups);
+				assertTrue(maxJump < 0.05, v + " from " + java.util.Arrays.toString(eye) + ": the loss jumped by " + maxJump);
+				assertTrue(maxError < 0.05, v + " from " + java.util.Arrays.toString(eye) + ": " + maxError + " off the full search");
+			}
+		}
+	}
+
 	@Test
 	void theCapLimitsTheLoss() {
 		World w = new World().shell(-2, -2, -14, 3, 3, -9, RfMaterial.METAL);

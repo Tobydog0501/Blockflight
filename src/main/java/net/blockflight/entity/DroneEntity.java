@@ -28,6 +28,7 @@ import net.blockflight.server.PilotSessions;
 import net.blockflight.server.WarheadEffects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.particles.ParticleTypes;
 //? if <1.21.2 {
 /*import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -88,9 +89,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A payload is made live by the pilot's "Arm payload" switch; the client tells the server (ArmPayloadC2S). A
  * kamikaze goes off when the pilot's client reports a nose-first hit or Detonate. If an armed drone is shot down (or
- * blown up, or hit), a kamikaze's warhead goes off where it is and a dropper's warheads fall live. Leaving the goggles
- * doesn't make the payload safe: a kamikaze left armed falls and goes off as soon as it touches a block. A new flight
- * starts safe.
+ * blown up, or hit), a kamikaze's warhead goes off where it is and a dropper's warheads fall live; a safe one is just
+ * wrecked. Leaving the goggles doesn't make the payload safe: a kamikaze left armed falls and goes off as soon as it
+ * touches a block. A new flight starts safe.
  */
 public class DroneEntity extends Entity {
 	/**
@@ -417,12 +418,17 @@ public class DroneEntity extends Entity {
 			simInitialized = true;
 			resting = false;
 		}
+		// The props it falls with are its own: a hard tumble chips them as it would in flight.
+		for (int i = 0; i < 4; i++) {
+			sim.propHealth[i] = propHealth[i];
+		}
 		for (int i = 0; i < 25; i++) {
 			physics.step(sim, IDLE, fallProfile, collider);
 			if (sim.impactVelocity.lengthSquared() > 0 && onUnpilotedContact(level, sim.pos)) {
 				return; // it went off
 			}
 		}
+		keepPropDamage(level);
 		if (sim.pos.y < level.getMinY() - 64) {
 			discard();
 			return;
@@ -430,6 +436,32 @@ public class DroneEntity extends Entity {
 		applyState(sim.pos.x, sim.pos.y, sim.pos.z, sim.vel.x, sim.vel.y, sim.vel.z, sim.rot, (float) sim.motor, false);
 		if (sim.onGround && sim.vel.lengthSquared() < 1e-4 && sim.omega.lengthSquared() < 1e-3 && sim.motor < 0.01) {
 			resting = true;
+		}
+	}
+
+	/**
+	 * Takes on the prop damage of the unpiloted fall (a drone that was flying fast when its pilot left the goggles and
+	 * then hit something), with the crack the pilot would have heard.
+	 */
+	private void keepPropDamage(ServerLevel level) {
+		float worstBefore = 1F;
+		float worstAfter = 1F;
+		boolean changed = false;
+		for (int i = 0; i < 4; i++) {
+			float now = (float) sim.propHealth[i];
+			worstBefore = Math.min(worstBefore, propHealth[i]);
+			if (now < propHealth[i]) {
+				propHealth[i] = Math.max(0, now);
+				changed = true;
+			}
+			worstAfter = Math.min(worstAfter, propHealth[i]);
+		}
+		if (!changed) {
+			return;
+		}
+		syncProps();
+		if (worstAfter < worstBefore - 0.05F) {
+			level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.7F, 1.9F);
 		}
 	}
 
@@ -1244,8 +1276,8 @@ public class DroneEntity extends Entity {
 	/**
 	 * Destroyed (see {@link #destroy}) by a player's hit, an explosion, or anything shot or thrown at it: arrows,
 	 * tridents, snowballs, and other mods' bullets (e.g. TaCZ), whatever damage type they use, as long as they are
-	 * projectiles. A piloted drone is shot down mid-air the same way; the pilot is told and returns to their body. The
-	 * pilot can't hit their own drone.
+	 * projectiles, by mobs and players alike. A piloted drone is shot down mid-air the same way; the pilot is told and
+	 * returns to their body. The pilot can't hit their own drone.
 	 */
 	//? if >=1.21.2 {
 	@Override
@@ -1272,7 +1304,9 @@ public class DroneEntity extends Entity {
 	}
 
 	/**
-	 * Breaks the drone: drops it as an item (unless a creative player broke it) and removes it.
+	 * Breaks the drone and removes it. Shot down or blown up, it's wrecked with everything on it (pack, props, VTX, a
+	 * safe warhead or dropper load); only a player's punch knocks it down whole, as an item (none for a creative
+	 * player).
 	 *
 	 * @param shot whether a projectile did it
 	 * @return the message for the pilot, if someone was flying it
@@ -1292,7 +1326,10 @@ public class DroneEntity extends Entity {
 				released = true;
 			}
 		}
-		if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
+		boolean punched = !shot && !source.is(DamageTypeTags.IS_EXPLOSION) && source.getEntity() instanceof Player;
+		if (!punched) {
+			level.sendParticles(ParticleTypes.POOF, getX(), getY() + CENTER_OFFSET, getZ(), 8, 0.15, 0.1, 0.15, 0.02);
+		} else if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
 			//? if >=1.21.2 {
 			spawnAtLocation(level, droneStack());
 			//?} else {

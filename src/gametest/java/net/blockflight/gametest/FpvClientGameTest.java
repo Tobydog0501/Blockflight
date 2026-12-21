@@ -190,6 +190,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			kamikaze(ctx, world);
 			creativeWarhead(ctx, world);
 			zeroSix(ctx, world);
+			crashAfterGogglesOff(ctx, world);
+			flippedOnTheGround(ctx, world);
 			shootDown(ctx, world);
 			mobsShootDrones(ctx, world);
 			zeroFour(ctx, world);
@@ -1089,6 +1091,119 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand("fill " + padBox + " minecraft:air");
 	}
 
+	/**
+	 * Flying fast at a wall and leaving the goggles just before it: the drone flies on by itself, hits the wall, and its
+	 * props are chipped as if the pilot had stayed (they used to come out of it like new). Quick deploy then brings back
+	 * the same drone with the damage.
+	 */
+	private void crashAfterGogglesOff(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		enterQuickDeploy(ctx);
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		net.minecraft.world.phys.Vec3 hover = ctx.computeOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			return new net.minecraft.world.phys.Vec3(st.pos.x, st.pos.y + 3, st.pos.z);
+		});
+		net.minecraft.core.BlockPos h = net.minecraft.core.BlockPos.containing(hover);
+		// Clear air 6 blocks west of the hover point, then a stone wall.
+		world.getServer().runCommand(fill(h.offset(-6, -2, -3), h.offset(-1, 3, 3), "minecraft:air"));
+		world.getServer().runCommand(fill(h.offset(-7, -3, -3), h.offset(-7, 3, 3), "minecraft:stone"));
+		// Flying west at 20 m/s, disarmed (sticks off), straight at the wall.
+		Runnable pin = () -> ctx.runOnClient(mc -> {
+			if (FpvSession.get().active()) {
+				FpvSession.get().state().resetAt(hover.x, hover.y, hover.z, 90);
+				FpvSession.get().state().vel.set(-20, 0, 0);
+			}
+		});
+		for (int i = 0; i < 5; i++) {
+			pin.run();
+			ctx.waitTicks(1);
+		}
+		float before = worstServerProp(world, id);
+		pin.run();
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		waitForServer(ctx, world, srv -> srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d && d.isResting(), 100,
+			"the drone should hit the wall and come to rest");
+		float after = worstServerProp(world, id);
+		int netId = world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id).getId());
+		ctx.waitTicks(3);
+		float seen = ctx.computeOnClient(mc -> {
+			float worst = 1F;
+			if (mc.level.getEntity(netId) instanceof net.blockflight.entity.DroneEntity d) {
+				for (int i = 0; i < 4; i++) worst = Math.min(worst, d.syncedPropHealth(i));
+			}
+			return worst;
+		});
+		enterQuickDeploy(ctx);
+		boolean same = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id);
+		double flown = ctx.computeOnClient(mc -> FpvSession.get().state().worstPropHealth());
+		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] crash after goggles off: worst prop %.2f -> %.2f (client sees %.2f, next flight %.2f)%n",
+			before, after, seen, flown);
+		assertTrue(before >= 1F, "the props start out intact");
+		assertTrue(after < 0.9F, "hitting the wall at speed after the goggles came off must chip the props, worst " + after);
+		assertTrue(Math.abs(seen - after) < 0.01F, "the client sees the damage too: " + seen + " vs " + after);
+		assertTrue(same && flown < 0.9, "the next flight starts with the chipped props: " + flown);
+		exitGoggles(ctx);
+		// A fresh drone for the tests after this one.
+		world.getServer().runOnServer(srv -> srv.overworld().getEntity(id).discard());
+		world.getServer().runCommand(fill(h.offset(-7, -3, -3), h.offset(-7, 3, 3), "minecraft:air"));
+		ctx.waitTicks(3);
+	}
+
+	private static float worstServerProp(TestSingleplayerContext world, java.util.UUID id) {
+		return world.getServer().computeOnServer(srv -> {
+			float worst = 1F;
+			if (srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d) {
+				for (float h : d.propHealth()) worst = Math.min(worst, h);
+			}
+			return worst;
+		});
+	}
+
+	/**
+	 * A drone flipped upside down on the ground: the FPV picture must show the ground, not the void behind it. The camera
+	 * rides a few centimetres off the frame, so it now keeps its near clipping plane out of the ground.
+	 */
+	private void flippedOnTheGround(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		enterQuickDeploy(ctx);
+		ctx.runOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			st.vel.set(0, 0, 0);
+			st.omega.set(0, 0, 0);
+			st.rot.rotateZ(Math.PI);
+		});
+		ctx.waitTicks(40);
+		double up = ctx.computeOnClient(mc -> FpvSession.get().state().up(new org.joml.Vector3d()).y);
+		boolean onGround = ctx.computeOnClient(mc -> FpvSession.get().state().onGround);
+		// Each corner of the near plane (0.05 in front of the camera) must be out of every block's shape.
+		String inside = ctx.computeOnClient(mc -> {
+			net.minecraft.world.phys.Vec3 eye = net.blockflight.client.session.FpvCamera.lastPosition;
+			org.joml.Quaterniond cam = net.blockflight.client.session.FpvCamera.lastRotation;
+			double aspect = (double) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
+			double tanV = Math.tan(Math.toRadians(net.blockflight.client.session.FpvCamera.fpvVerticalFov()) / 2);
+			double tanH = tanV * aspect;
+			org.joml.Vector3d f = cam.transform(new org.joml.Vector3d(0, 0, -1));
+			org.joml.Vector3d u = cam.transform(new org.joml.Vector3d(0, 1, 0));
+			org.joml.Vector3d r = cam.transform(new org.joml.Vector3d(1, 0, 0));
+			StringBuilder bad = new StringBuilder();
+			for (int k = 0; k < 4; k++) {
+				double sh = (k & 1) == 0 ? tanH : -tanH;
+				double sv = (k & 2) == 0 ? tanV : -tanV;
+				net.minecraft.world.phys.Vec3 c = eye.add(0.05 * (f.x + r.x * sh + u.x * sv), 0.05 * (f.y + r.y * sh + u.y * sv),
+					0.05 * (f.z + r.z * sh + u.z * sv));
+				net.minecraft.world.phys.AABB point = new net.minecraft.world.phys.AABB(c, c).inflate(1e-4);
+				if (mc.level.getBlockCollisions(null, point).iterator().hasNext()) bad.append(c).append(' ');
+			}
+			return bad.toString();
+		});
+		System.out.println("[blockflight-test] flipped on the ground: up.y " + up + ", on ground " + onGround + ", camera "
+			+ ctx.computeOnClient(mc -> net.blockflight.client.session.FpvCamera.lastPosition) + ", near-plane corners in blocks: [" + inside + "]");
+		ctx.takeScreenshot("30-flipped-on-the-ground");
+		assertTrue(up < -0.9 && onGround, "the drone should lie upside down on the ground");
+		assertTrue(inside.isEmpty(), "the near plane must stay out of the ground: " + inside);
+		exitGoggles(ctx);
+	}
+
 	/** A drone resting on a block falls once that block is broken (it used to stay floating where it was). */
 	private void restingDroneFalls(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
@@ -1277,8 +1392,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		}
 		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().active()), "the pilot should be back in their body after the drone was shot down");
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "a drone hit by an arrow must be destroyed");
+		assertTrue(droneItemsAround(world, hover) == 0, "a drone shot down is wrecked, not dropped as an item");
 		ctx.waitTicks(3);
 		ctx.takeScreenshot("25-shot-down");
+		punchedDroneDrops(ctx, world);
 
 		shootKamikaze(ctx, world, false);
 		shootKamikaze(ctx, world, true);
@@ -1441,6 +1558,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		if (!shotDown) {
 			exitGoggles(ctx);
 		}
+		int drops = droneItemsAround(world, hover);
 		world.getServer().runCommand("kill @e[type=minecraft:pillager]");
 		world.getServer().runCommand("kill @e[type=#minecraft:arrows]");
 		world.getServer().runCommand("kill @e[type=item]");
@@ -1449,7 +1567,38 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.waitTicks(5);
 		assertTrue(shotDown, "an egg pillager (" + pillager + ") should shoot the " + what + " down (" + out + " out, " + up + " up) within 300 ticks");
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "the " + what + " the pillager shot must be gone");
+		assertTrue(drops == 0, "the " + what + " the pillager shot is wrecked, not dropped as an item, got " + drops);
 		return waited;
+	}
+
+	/** Drone items lying within 6 blocks of {@code at}. */
+	private static int droneItemsAround(TestSingleplayerContext world, net.minecraft.world.phys.Vec3 at) {
+		return world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
+			net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(at, at).inflate(6),
+			e -> e.getItem().getItem() instanceof net.blockflight.item.DroneItem).size());
+	}
+
+	/** A survival player punching a drone knocks it down whole: it drops as an item, unlike one shot down or blown up. */
+	private void punchedDroneDrops(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
+		world.getServer().runCommand("kill @e[type=item]");
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnDrone(srv, base, Frame.FIVE, null, null));
+		ctx.waitTicks(3);
+		net.minecraft.world.phys.Vec3 at = world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id).position());
+		world.getServer().runCommand("gamemode survival @a");
+		boolean hit = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = srv.overworld();
+			var drone = (net.blockflight.entity.DroneEntity) level.getEntity(id);
+			return drone.hurtServer(level, level.damageSources().playerAttack(player), 1);
+		});
+		world.getServer().runCommand("gamemode creative @a");
+		ctx.waitTicks(2);
+		int drops = droneItemsAround(world, at);
+		System.out.println("[blockflight-test] punched drone: hit " + hit + ", dropped items " + drops);
+		assertTrue(hit && world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "a punch should knock the drone down");
+		assertTrue(drops == 1, "a punched drone drops as an item, got " + drops);
+		world.getServer().runCommand("kill @e[type=item]");
 	}
 
 	/** Projectiles in the air around a hovering drone. */
@@ -1460,7 +1609,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * Shoots a kamikaze drone hovering in mid-air over a 3x3 dirt pad. With the payload armed it must go off (dirt
-	 * breaks, no item); safe, it must just break and drop as an item.
+	 * breaks, no item); safe, it must just be wrecked: no blast and no item either.
 	 */
 	private void shootKamikaze(ClientGameTestContext ctx, TestSingleplayerContext world, boolean armed) {
 		String what = armed ? "armed kamikaze" : "safe kamikaze";
@@ -1518,12 +1667,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			assertTrue(drops == 0, "a kamikaze that went off must not drop as an item");
 		} else {
 			assertTrue(dirtAfter == dirtBefore, "a safe payload must not go off");
-			assertTrue(drops == 1, "a safe kamikaze should drop as an item, got " + drops);
-			Warhead dropped = world.getServer().computeOnServer(srv -> srv.overworld().getEntitiesOfClass(
-				net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(hover, hover).inflate(6),
-				e -> e.getItem().getItem() instanceof net.blockflight.item.DroneItem).get(0).getItem()
-				.get(net.blockflight.registry.ModComponents.WARHEAD));
-			assertTrue(Warhead.of(WarheadType.HE, tnt).equals(dropped), "the dropped drone should keep its " + tnt + "-TNT warhead, got " + dropped);
+			assertTrue(drops == 0, "a safe kamikaze shot down is wrecked, not dropped as an item, got " + drops);
 		}
 		ctx.waitTicks(3);
 		ctx.takeScreenshot(armed ? "27-armed-kamikaze-shot" : "26-safe-kamikaze-shot");

@@ -32,6 +32,12 @@ public final class DronePhysics {
 	private static final double WASH_CALM_DECAY = Math.pow(0.001, DT);
 	private static final double WASH_DECAY = Math.pow(0.0005, DT);
 
+	/**
+	 * Response time (ms) of the stock 5" ({@link DroneProfile#angularResponseMs}): prop wash shakes a quad that answers
+	 * more slowly than this no harder than it shakes the 5".
+	 */
+	static final double WASH_REFERENCE_MS = 28;
+
 	/** Per-step decay of the gust turbulence random walk. */
 	private static final double TURBULENCE_DECAY = Math.pow(0.002, DT);
 	/** Roll/pitch thrust imbalance (fraction of total) a flight controller can still hold level against. */
@@ -284,8 +290,25 @@ public final class DronePhysics {
 		// Smooth random walk so the wobble feels like oscillation, not white noise.
 		washNoise.mul(WASH_DECAY);
 		washNoise.add(random.nextGaussian() * 60 * dt, random.nextGaussian() * 20 * dt, random.nextGaussian() * 60 * dt);
-		double amp = Math.toRadians(250) * intensity;
+		double amp = Math.toRadians(250) * intensity * washScale(p);
 		s.omega.fma(amp * dt * 60, washNoise);
+	}
+
+	/**
+	 * How hard the wash kicks this quad, relative to the stock 5". The kick goes straight into the rotation rate and the
+	 * flight controller takes {@link DroneProfile#angularResponseMs} to take it out again, so on its own a slow quad
+	 * would wobble more. But a quad is slow because it's big (heavy props, more inertia), and the same turbulence turns
+	 * it less: so the kick shrinks with the response time and a slow quad wobbles no more than the 5" (the frame's
+	 * {@link DroneProfile#propWash} then says how much). A payload is different: hovering heavier takes more thrust,
+	 * which makes a stronger downwash (its speed grows with the square root of the thrust), so the kick grows with the
+	 * square root of the weight carried. For the 5" the two cancel, so it flies as it always has, loaded or not; the 7"
+	 * and 10" shake about 60 % as hard as the 5" empty, and at full load a little less than the empty 5" (PropWashTest).
+	 */
+	static double washScale(DroneProfile p) {
+		double settle = Math.min(1.0, WASH_REFERENCE_MS / Math.max(1e-3, p.angularResponseMs));
+		double empty = p.massGrams - p.payloadGrams;
+		double load = p.payloadGrams > 0 && empty > 0 ? Math.sqrt(p.massGrams / empty) : 1.0;
+		return settle * load;
 	}
 
 	/**

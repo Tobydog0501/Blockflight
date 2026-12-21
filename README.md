@@ -13,7 +13,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   you can watch, and full static when the drone is destroyed or the link is lost.
 - **DVR recording** to MP4 (ffmpeg, GPU encoder) or a built-in MOV.
 - **Multiplayer:** other players see your drone, can shoot it down (arrows, TaCZ guns...), and hostile ranged mobs
-  shoot at it. Jammer block and handheld jammer.
+  shoot at it. A drone shot down or blown up is wrecked with everything on it; only a punch knocks it down as an
+  item. Jammer block and handheld jammer.
 - **Freecam mode:** a client-only rig with the same physics that works on vanilla servers, and in
   [Replay Mod](https://www.replaymod.com/) replays (Fabric).
 - All items are in the creative inventory's **Blockflight** tab. Mod Menu / NeoForge *Config* opens the settings.
@@ -85,8 +86,8 @@ Right-click a placed drone nobody is flying:
   the LiPo).
   **Sneak** with an empty hand to pick up the whole drone, parts and all.
 
-A drone keeps its charge and prop damage between flights. In survival (`persistentWear`) only a LiPo and Spare Props
-fix them; in creative **R** gives a fresh pack and new props. Freecam starts every flight fresh. Damaged props show
+A drone keeps its charge and prop damage between flights, including a crash after you've left the goggles (it flies
+on and hits what's ahead). In survival (`persistentWear`) only a LiPo and Spare Props fix them; in creative **R** gives a fresh pack and new props. Freecam starts every flight fresh. Damaged props show
 on the model (blades snap shorter) and in the OSD's *Props* element (green / yellow / red per prop).
 
 ### Video transmitters
@@ -138,7 +139,8 @@ real entity, even with Freecam selected.
 
 - **Arm payload** (**Y** / switch) makes it live. It's separate from motor arming, and every new flight starts safe.
 - While armed it goes off when the drone **hits something nose-first**, or on **Detonate** (**U**), unless jammed.
-  A drone left behind armed goes off when it lands. Shot down armed, it goes off where it's hit.
+  A drone left behind armed goes off when it lands. Shot down armed, it goes off where it's hit; shot down safe, it's
+  wrecked, warhead and all.
 - Kills count as the pilot's (or the shooter's, if it was shot down armed).
 - **Creative Warhead** (no recipe): right-click it in the air to pick the type and a power of 1–500. Always 1.2 kg,
   fits any 5"/7"/10". Huge blasts can make the server stutter for a moment; owners can cap them.

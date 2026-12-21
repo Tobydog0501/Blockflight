@@ -69,6 +69,8 @@ public final class DroneProfile {
 	public double gravity = 9.81;
 	/** Strength of prop-wash wobble when descending through your own wash, 0..1. */
 	public double propWash = 0.3;
+	/** Of {@link #massGrams}, what {@link #withPayload} added on top of the drone (grams). Never saved. */
+	public transient double payloadGrams;
 
 	// --- Camera ---
 	/** Camera uptilt in degrees. */
@@ -153,6 +155,7 @@ public final class DroneProfile {
 		if (grams > 0) {
 			p.angularResponseMs = angularResponseMs * Math.sqrt((massGrams + grams) / massGrams);
 			p.massGrams = massGrams + grams;
+			p.payloadGrams = payloadGrams + grams;
 		}
 		return p;
 	}
@@ -233,6 +236,7 @@ public final class DroneProfile {
 		p.propDamage = propDamage;
 		p.propToughness = propToughness;
 		p.vtxExtraWatts = vtxExtraWatts;
+		p.payloadGrams = payloadGrams;
 		return p;
 	}
 }
