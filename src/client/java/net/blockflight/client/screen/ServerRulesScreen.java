@@ -123,6 +123,10 @@ public class ServerRulesScreen extends SettingsScreen {
 				+ "Higher: tighter (200% = no spread).");
 		number(s, "Drone light level", () -> r.droneLightLevel, v -> r.droneLightLevel = (int) Math.round(v), 0, ServerConfig.MAX_LIGHT_LEVEL,
 			1, r.droneLightLevel == 0 ? "off" : String.valueOf(r.droneLightLevel), "%.0f", "0 = drone lights off.");
+		number(s, "Water blocks signal", () -> r.waterSignalLossPercent, v -> r.waterSignalLossPercent = (int) Math.round(v), 0, 100, 5,
+			r.waterSignalLossPercent == 0 ? "off" : r.waterSignalLossPercent + "% / block", "%.0f%% / block",
+			"Video signal a 400 mW VTX loses per block of water between you and the drone (better VTXs lose less). "
+				+ "50% = realistic: two blocks of water and the picture is gone. 0 = water doesn't block.");
 		s.add(new Setting.Header("Warheads"));
 		number(s, "Strongest blast", () -> r.kamikazeMaxExplosionPower, v -> r.kamikazeMaxExplosionPower = (float) v, 0,
 			ServerConfig.MAX_EXPLOSION_POWER, 1, String.format("%.0f", r.kamikazeMaxExplosionPower), "%.0f",

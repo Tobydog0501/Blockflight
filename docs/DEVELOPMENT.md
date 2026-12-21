@@ -85,7 +85,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.7.0 && git push origin v0.7.0`.
+  2. Tag the commit: `git tag v0.7.1 && git push origin v0.7.1`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -115,6 +115,10 @@ The game test covers:
   the drone entity (chase-view screenshot of the short blades and the OSD Props element), "Hear from: Pilot", and a
   1.3 GHz VTX getting through a stone wall far better than the 5"'s stock 400 mW (fitted, on the item, taken off, a
   1 W refused on a 7");
+- 0.7.1: what blocks are made of for the video signal (real blocks' materials and fill), 3 blocks of iron vs dirt, a
+  sealed iron box losing the picture and a window bringing it back, 3 blocks of water losing it unless the server's
+  water rule is 0 %; and a chest's block event 72 blocks away reaching the pilot only while their drone is beside it
+  (stands in for sounds, which can't be heard without an audio device);
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -137,7 +141,9 @@ Notes for porting:
 
 ## Layout
 
-- `src/main/java/net/blockflight/physics`: flight model and frame sizes (pure Java + JOML, unit tested). A frame's
+- `src/main/java/net/blockflight/physics`: flight model, frame sizes and the video link's paths through blocks
+  (`SignalPaths`, `RfMaterial`, `Vtx`; pure Java + JOML, unit tested; the client's `SignalBlocks` tells it what each
+  block is made of). A frame's
   hardware lives in `FrameSpecs`: the server fills it from `ServerConfig.frames` (on load, on server start, and when the
   rules change) and sends it to clients (`FrameSpecsS2C`, on join and on every change); clients go back to the defaults
   when they leave. In singleplayer both sides share it.
@@ -147,7 +153,9 @@ Notes for porting:
 - `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
-- `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions.
+- `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions
+  (which also forward sounds, particles and explosions near a drone to its pilot, through `mixin/PlayerListMixin`,
+  `mixin/ServerLevelMixin` and, with TaCZ, `mixin/compat/TaczSoundMixin`).
 - `src/main/java/net/blockflight/{fabric,neoforge,platform}` and `src/client/java/net/blockflight/client/{fabric,neoforge,net}`:
   the mod-loader entry points and the small loader layer.
 - `src/client/java/net/blockflight/client`: radio input, session/arming, camera, OSD, screens, mixins, DVR

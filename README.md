@@ -93,12 +93,35 @@ Every frame comes with a VTX; craft a better one and right-click it onto the dro
 to the blocks between you and the drone and keeps a clean picture closer to the edge of range, but draws more from the
 pack while armed (a lot on a 3", hardly anything on a 10").
 
-| VTX | Signal lost to walls | Static starts at | Extra draw | Recipe |
+| VTX | Signal lost to blocks and bends | Static starts at | Extra draw | Recipe |
 | --- | --- | --- | --- | --- |
 | 25 mW (3" stock) | 1.5× | 60 % of range | | |
-| 400 mW (5" stock) | 1× (up to 60 %) | 75 % | | |
-| 1 W 5.8 GHz (7"/10" stock) | 0.6× (up to 45 %) | 85 % | 7 W | lightning rod over copper, copper / redstone, gold ingot, redstone |
-| 1.3 GHz | 0.25× (up to 30 %): gets through buildings | 90 % | 13 W | lightning rod over gold, redstone block, gold / gold, ender pearl, gold |
+| 400 mW (5" stock) | 1× | 75 % | | |
+| 1 W 5.8 GHz (7"/10" stock) | 0.6× | 85 % | 7 W | lightning rod over copper, copper / redstone, gold ingot, redstone |
+| 1.3 GHz | 0.25×: gets through buildings | 90 % | 13 W | lightning rod over gold, redstone block, gold / gold, ender pearl, gold |
+
+Metal is the exception: nothing gets through it, whatever the VTX.
+
+### Blocks and the video signal
+
+What's between you and the drone takes signal, by what it's made of. Per block, for the stock 400 mW VTX:
+
+| Material | Signal lost per block |
+| --- | --- |
+| Metal: iron, gold, copper and netherite blocks, anvils, iron doors and bars | all of it, for every VTX |
+| Water | 50 % (server rule *Water blocks signal*, 0–100 %) |
+| Stone, ores, bricks, concrete, terracotta, and anything it doesn't recognise | 3.5 % |
+| Dirt, grass, sand, gravel, clay | 2.5 % |
+| Wood | 1.5 % |
+| Leaves, plants, wool, snow, hay | 0.5 % |
+| Glass, ice | 0.4 % |
+
+Thin blocks count for how much of the block they fill: a slab half, a door about a fifth, flowers and torches
+nothing. The signal also finds its way round things: out of a window, over a hill, round a building. A bend costs
+signal (up to 40 % for a right angle on the stock VTX; better VTXs bend better), and the cheapest way wins. Nothing
+sets a floor: sealed in metal, two blocks under water or deep in a cave, the picture is gone. The radio link isn't
+the video link, so you can still fly back out blind. *K → Signal loss* scales all of this, and *Blocks weaken
+signal* turns it off.
 
 ## Warheads
 
@@ -145,13 +168,15 @@ arrow keys pitch and roll.
 
 - **Lost video:** when your drone is destroyed or blows up, the goggles show a second of full static, then come off.
   When the link is lost (radio unplugged, failsafe, fully jammed) the screen is full static until it's back.
-- **Video link:** static grows near the range edge and behind terrain; past it the quad failsafes (or stops at an
-  invisible wall). Each pilot transmits on R1–R8; with goggles on, **I** watches the nearest pilot on your channel.
+- **Video link:** static grows near the range edge and behind blocks (see *Blocks and the video signal*); past the
+  range limit the quad failsafes (or stops at an invisible wall). Each pilot transmits on R1–R8; with goggles on, **I** watches the nearest pilot on your channel.
 - **GPS Rescue** on failsafe or from a switch: climbs, flies home and lands.
 - **Wind:** the same for every player, stronger up high and in storms, calm indoors.
 - **Vision:** *Full bright* (client-only) or a *Drone light* that lights the world around the drone.
 - **Hear from** (*K → Camera*): hear the world from the drone, or from your body so your drone fades out as it flies
-  away. Servers only send you sounds near your body, so far from it you won't hear the world around the drone.
+  away. On a server with the mod, sounds, particles and explosions near your drone reach you however far your body
+  is. TaCZ gunshots too, as long as the shooter is within about 128 blocks of your body (how far your game keeps
+  track of mobs). Not with Freecam, which the server doesn't know about.
 - **Jammers:** a redstone-powered Drone Jammer block and a Handheld Drone Jammer. Full jamming disarms the quad.
 - **Mobs** (skeletons, pillagers, witches, blazes, ghasts, breezes, shulkers, drowned, TaCZ gunners) shoot at drones
   they can see. Server rules `mobsShootDrones` and `mobAccuracyPercent`.

@@ -2,6 +2,7 @@ package net.blockflight.payload;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.blockflight.physics.VoxelWalk;
 
 /**
  * An armour-piercing (shaped charge) warhead, the way a real one works:

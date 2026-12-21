@@ -1,16 +1,16 @@
-package net.blockflight.payload;
+package net.blockflight.physics;
 
 /**
  * Walks the blocks a ray passes through, in order (Amanatides &amp; Woo). Starts in the block the ray starts in;
  * {@link #next()} moves to the next one.
  */
-final class VoxelWalk {
-	int x;
-	int y;
-	int z;
+public final class VoxelWalk {
+	public int x;
+	public int y;
+	public int z;
 	/** Where the ray enters and leaves the current block, as distances along it (for a unit direction). */
-	double enter;
-	double exit;
+	public double enter;
+	public double exit;
 	private final int stepX;
 	private final int stepY;
 	private final int stepZ;
@@ -21,7 +21,7 @@ final class VoxelWalk {
 	private double nextY;
 	private double nextZ;
 
-	VoxelWalk(double ox, double oy, double oz, double dx, double dy, double dz) {
+	public VoxelWalk(double ox, double oy, double oz, double dx, double dy, double dz) {
 		x = (int) Math.floor(ox);
 		y = (int) Math.floor(oy);
 		z = (int) Math.floor(oz);
@@ -37,7 +37,7 @@ final class VoxelWalk {
 		exit = Math.min(nextX, Math.min(nextY, nextZ));
 	}
 
-	void next() {
+	public void next() {
 		enter = exit;
 		if (nextX <= nextY && nextX <= nextZ) {
 			x += stepX;
@@ -55,7 +55,7 @@ final class VoxelWalk {
 	/**
 	 * {@code n} directions spread evenly over the sphere (a Fibonacci lattice), as x, y, z triples.
 	 */
-	static double[] sphere(int n) {
+	public static double[] sphere(int n) {
 		double[] d = new double[3 * n];
 		double golden = Math.PI * (3 - Math.sqrt(5));
 		for (int i = 0; i < n; i++) {

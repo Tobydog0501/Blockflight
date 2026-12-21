@@ -1,6 +1,7 @@
 {
 	"required": true,
 	"package": "net.blockflight.mixin",
+	"plugin": "net.blockflight.mixin.CommonMixinPlugin",
 	"compatibilityLevel": "JAVA_${java}",
 	"mixins": [
 		"AbstractSkeletonInvoker",
@@ -9,8 +10,11 @@
 		"CrossbowAttackMixin",
 		"GhastShootFireballGoalMixin",
 		"MobMixin",
+		"PlayerListMixin",
+		"ServerLevelMixin",
 		"ShulkerInvoker",
-		"ThrownPotionMixin"
+		"ThrownPotionMixin",
+		"compat.TaczSoundMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

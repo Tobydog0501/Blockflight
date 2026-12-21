@@ -2331,6 +2331,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		battery(ctx);
 		props(ctx, world);
 		vtx(ctx, world);
+		signalMaterials(ctx, world);
+		farSounds(ctx, world);
 		wind(ctx, world);
 		gpsRescue(ctx);
 		jammer(ctx, world);
@@ -2677,6 +2679,234 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(parts[1], "a drone placed from it has the VTX again");
 		assertTrue(parts[2], "an empty hand takes the VTX off and gives it back");
 		assertTrue(parts[3], "a VTX no better than the frame's own is refused");
+	}
+
+	/**
+	 * 0.7.1: blocks weaken the signal by what they're made of. Real blocks get the right material and fill; a 3-thick iron
+	 * wall takes the picture where the same dirt wall hardly matters; a sealed iron box around the drone loses the link
+	 * and a window toward the pilot brings it back; three blocks of water in that window lose it again, unless the
+	 * server's water rule is 0 %.
+	 */
+	private void signalMaterials(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		String wrong = ctx.computeOnClient(mc -> {
+			StringBuilder sb = new StringBuilder();
+			java.util.function.BiConsumer<net.minecraft.world.level.block.Block, net.blockflight.physics.RfMaterial> is = (b, m) -> {
+				var got = net.blockflight.client.session.SignalBlocks.material(b.defaultBlockState());
+				if (got != m) sb.append(b).append(" is ").append(got).append(", not ").append(m).append("; ");
+			};
+			is.accept(net.minecraft.world.level.block.Blocks.IRON_BLOCK, net.blockflight.physics.RfMaterial.METAL);
+			is.accept(net.minecraft.world.level.block.Blocks.GOLD_BLOCK, net.blockflight.physics.RfMaterial.METAL);
+			// By id: 26.3 keeps copper and wool blocks in collections.
+			java.util.function.Function<String, net.minecraft.world.level.block.Block> byId = name ->
+				net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(name));
+			is.accept(byId.apply("copper_block"), net.blockflight.physics.RfMaterial.METAL);
+			is.accept(byId.apply("oxidized_copper"), net.blockflight.physics.RfMaterial.METAL);
+			is.accept(net.minecraft.world.level.block.Blocks.ANVIL, net.blockflight.physics.RfMaterial.METAL);
+			is.accept(net.minecraft.world.level.block.Blocks.IRON_DOOR, net.blockflight.physics.RfMaterial.METAL);
+			is.accept(net.minecraft.world.level.block.Blocks.IRON_BARS, net.blockflight.physics.RfMaterial.METAL);
+			is.accept(net.minecraft.world.level.block.Blocks.STONE, net.blockflight.physics.RfMaterial.STONE);
+			is.accept(net.minecraft.world.level.block.Blocks.DEEPSLATE, net.blockflight.physics.RfMaterial.STONE);
+			is.accept(net.minecraft.world.level.block.Blocks.BRICKS, net.blockflight.physics.RfMaterial.STONE);
+			is.accept(net.minecraft.world.level.block.Blocks.OBSIDIAN, net.blockflight.physics.RfMaterial.STONE);
+			is.accept(net.minecraft.world.level.block.Blocks.DIRT, net.blockflight.physics.RfMaterial.SOIL);
+			is.accept(net.minecraft.world.level.block.Blocks.GRASS_BLOCK, net.blockflight.physics.RfMaterial.SOIL);
+			is.accept(net.minecraft.world.level.block.Blocks.SAND, net.blockflight.physics.RfMaterial.SOIL);
+			is.accept(net.minecraft.world.level.block.Blocks.GRAVEL, net.blockflight.physics.RfMaterial.SOIL);
+			is.accept(net.minecraft.world.level.block.Blocks.OAK_LOG, net.blockflight.physics.RfMaterial.WOOD);
+			is.accept(net.minecraft.world.level.block.Blocks.OAK_PLANKS, net.blockflight.physics.RfMaterial.WOOD);
+			is.accept(net.minecraft.world.level.block.Blocks.OAK_LEAVES, net.blockflight.physics.RfMaterial.PLANT);
+			is.accept(byId.apply("white_wool"), net.blockflight.physics.RfMaterial.PLANT);
+			is.accept(net.minecraft.world.level.block.Blocks.HAY_BLOCK, net.blockflight.physics.RfMaterial.PLANT);
+			is.accept(net.minecraft.world.level.block.Blocks.SNOW_BLOCK, net.blockflight.physics.RfMaterial.PLANT);
+			is.accept(net.minecraft.world.level.block.Blocks.GLASS, net.blockflight.physics.RfMaterial.GLASS);
+			is.accept(net.minecraft.world.level.block.Blocks.GLASS_PANE, net.blockflight.physics.RfMaterial.GLASS);
+			is.accept(net.minecraft.world.level.block.Blocks.ICE, net.blockflight.physics.RfMaterial.GLASS);
+			java.util.function.BiConsumer<net.minecraft.world.level.block.Block, Double> fills = (b, f) -> {
+				double got = net.blockflight.client.session.SignalBlocks.fill(b.defaultBlockState());
+				if (Math.abs(got - f) > 1e-6) sb.append(b).append(" fills ").append(got).append(", not ").append(f).append("; ");
+			};
+			fills.accept(net.minecraft.world.level.block.Blocks.STONE, 1.0);
+			fills.accept(net.minecraft.world.level.block.Blocks.STONE_SLAB, 0.5);
+			fills.accept(net.minecraft.world.level.block.Blocks.IRON_DOOR, 3 / 16.0);
+			fills.accept(net.minecraft.world.level.block.Blocks.POPPY, 0.0);
+			fills.accept(net.minecraft.world.level.block.Blocks.WATER, 0.0);
+			double water = net.blockflight.client.session.SignalBlocks.loss(net.minecraft.world.level.block.Blocks.WATER.defaultBlockState(),
+				net.blockflight.physics.Vtx.MW400);
+			if (Math.abs(water - 0.5) > 1e-9) sb.append("a block of water costs ").append(water).append("; ");
+			return sb.toString();
+		});
+		System.out.println("[blockflight-test] signal materials: " + (wrong.isEmpty() ? "all as expected" : wrong));
+		assertTrue(wrong.isEmpty(), "signal materials: " + wrong);
+
+		// A 5" (400 mW) 13.5 blocks north, at ground level.
+		int id = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = player.level();
+			net.minecraft.core.BlockPos feet = player.blockPosition();
+			net.blockflight.entity.DroneEntity d = net.blockflight.registry.ModEntities.DRONE.create(level,
+				net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			d.setPos(feet.getX() + 0.5, feet.getY(), feet.getZ() - 13.5);
+			d.setOwner(player.getUUID());
+			level.addFreshEntity(d);
+			return d.getId();
+		});
+		ctx.waitTicks(5);
+		java.util.function.Supplier<double[]> fly = () -> {
+			ctx.runOnClient(mc -> net.blockflight.client.net.ClientNet.send(new net.blockflight.network.ModPayloads.EnterFpvC2S(id)));
+			ctx.waitFor(mc -> FpvSession.get().active(), 60);
+			ctx.waitTicks(30);
+			double[] v = ctx.computeOnClient(mc -> new double[] {FpvSession.get().signal().signal(), FpvSession.get().linkLost() ? 1 : 0});
+			exitGoggles(ctx);
+			return v;
+		};
+		// Build relative to the player's feet (x, y, z offsets, inclusive).
+		interface Build {
+			void box(int x0, int y0, int z0, int x1, int y1, int z1, net.minecraft.world.level.block.Block block);
+		}
+		java.util.function.Consumer<java.util.function.Consumer<Build>> build = steps -> {
+			world.getServer().runOnServer(srv -> {
+				var player = srv.getPlayerList().getPlayers().get(0);
+				net.minecraft.core.BlockPos feet = player.blockPosition();
+				steps.accept((x0, y0, z0, x1, y1, z1, block) -> setBox(player.level(), feet.offset(x0, y0, z0), feet.offset(x1, y1, z1), block));
+			});
+			ctx.waitTicks(3);
+		};
+		var air = net.minecraft.world.level.block.Blocks.AIR;
+		var iron = net.minecraft.world.level.block.Blocks.IRON_BLOCK;
+		var dirt = net.minecraft.world.level.block.Blocks.DIRT;
+		var glass = net.minecraft.world.level.block.Blocks.GLASS;
+
+		// Walls 3 thick, too wide and tall to get round, halfway.
+		build.accept(b -> b.box(-10, -6, -7, 10, 10, -5, dirt));
+		double[] throughDirt = fly.get();
+		build.accept(b -> b.box(-10, -6, -7, 10, 10, -5, iron));
+		double[] throughIron = fly.get();
+		ctx.takeScreenshot("52b-signal-iron-wall");
+		build.accept(b -> {
+			b.box(-10, -6, -7, 10, -1, -5, dirt);
+			b.box(-10, 0, -7, 10, 10, -5, air);
+		});
+		System.out.println("[blockflight-test] signal through 3 blocks: dirt " + throughDirt[0] + ", iron " + throughIron[0]);
+		assertTrue(throughDirt[0] > 0.85, "3 blocks of dirt hardly matter: " + throughDirt[0]);
+		assertTrue(throughIron[0] < throughDirt[0] - 0.3, "3 blocks of iron cost far more than dirt: " + throughIron[0]);
+
+		// A sealed iron box around the drone (inside x -1..1, y 0..2, z -15..-13): a Faraday cage.
+		build.accept(b -> {
+			b.box(-2, -1, -16, 2, 3, -12, iron);
+			b.box(-1, 0, -15, 1, 2, -13, air);
+		});
+		double[] sealed = fly.get();
+		// A window in the face toward the pilot (the test world's grass may still be in the way: a bump costs 2.5 %).
+		build.accept(b -> b.box(-1, 0, -12, 1, 2, -12, air));
+		double[] window = fly.get();
+		// Three blocks of water in that window, held in by glass on both ends.
+		build.accept(b -> {
+			b.box(-2, -1, -12, 2, 3, -8, iron);
+			b.box(-1, 0, -11, 1, 2, -9, net.minecraft.world.level.block.Blocks.WATER);
+			b.box(-1, 0, -12, 1, 2, -12, glass);
+			b.box(-1, 0, -8, 1, 2, -8, glass);
+		});
+		double[] underWater = fly.get();
+		ctx.takeScreenshot("52c-signal-through-water");
+		// The server lets water through (0 %), and tells the client.
+		world.getServer().runOnServer(srv -> {
+			net.blockflight.config.ServerConfig.get().waterSignalLossPercent = 0;
+			net.blockflight.server.PilotSessions.onJoin(srv.getPlayerList().getPlayers().get(0));
+		});
+		ctx.waitTicks(3);
+		int clientRule = ctx.computeOnClient(mc -> net.blockflight.client.session.SignalBlocks.waterLossPercent());
+		double[] clearWater = fly.get();
+		world.getServer().runOnServer(srv -> {
+			net.blockflight.config.ServerConfig.get().waterSignalLossPercent = net.blockflight.physics.RfMaterial.DEFAULT_WATER_LOSS_PERCENT;
+			net.blockflight.server.PilotSessions.onJoin(srv.getPlayerList().getPlayers().get(0));
+			srv.overworld().getEntity(id).discard();
+		});
+		build.accept(b -> {
+			b.box(-3, 0, -17, 3, 4, -7, air);
+			b.box(-3, -1, -17, 3, -1, -7, dirt);
+		});
+		ctx.waitTicks(3);
+		System.out.println("[blockflight-test] signal: sealed iron box " + sealed[0] + " (lost " + sealed[1] + "), window " + window[0]
+			+ ", 3 blocks of water " + underWater[0] + " (lost " + underWater[1] + "), water rule 0% (client " + clientRule + ") "
+			+ clearWater[0]);
+		assertTrue(sealed[0] < 0.02 && sealed[1] == 1, "a sealed iron box loses the picture: " + sealed[0]);
+		assertTrue(window[0] > 0.95, "a window toward the pilot brings it back: " + window[0]);
+		assertTrue(underWater[0] < 0.02 && underWater[1] == 1, "3 blocks of water lose the picture: " + underWater[0]);
+		assertTrue(clientRule == 0, "the water rule reaches the client: " + clientRule);
+		assertTrue(clearWater[0] > 0.95, "with the water rule at 0% the water is clear: " + clearWater[0]);
+		assertTrue(ctx.computeOnClient(mc -> net.blockflight.client.session.SignalBlocks.waterLossPercent())
+			== net.blockflight.physics.RfMaterial.DEFAULT_WATER_LOSS_PERCENT, "and back to 50%");
+	}
+
+	/**
+	 * 0.7.1: what happens near the drone reaches its pilot even when their body is too far away for vanilla to send it
+	 * (Hear from: Drone). Sounds can't be heard here (no audio device), so a block event, which the server sends out the
+	 * same way as a sound (PlayerList.broadcast, 64 blocks), stands in: a chest 72 blocks away opens on the client only
+	 * once the drone flies next to it, and a chest as far away but nowhere near the drone never does.
+	 */
+	private void farSounds(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		int renderDistance = ctx.computeOnClient(mc -> mc.options.renderDistance().get());
+		ctx.runOnClient(mc -> mc.options.renderDistance().set(8));
+		ctx.waitTicks(20);
+		record Setup(net.minecraft.core.BlockPos chest, net.minecraft.core.BlockPos control, int drone) {
+		}
+		Setup at = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = player.level();
+			net.minecraft.core.BlockPos feet = player.blockPosition();
+			net.minecraft.core.BlockPos nearDrone = feet.offset(2, 10, -72);
+			net.minecraft.core.BlockPos elsewhere = feet.offset(72, 10, 0);
+			for (net.minecraft.core.BlockPos c : new net.minecraft.core.BlockPos[] {nearDrone, elsewhere}) {
+				setBox(level, c.offset(-3, -1, -2), c.offset(1, -1, 2), net.minecraft.world.level.block.Blocks.STONE);
+				setBox(level, c.offset(-3, 0, -2), c.offset(1, 3, 2), net.minecraft.world.level.block.Blocks.AIR);
+				level.setBlock(c, net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState(), 3);
+			}
+			net.blockflight.entity.DroneEntity d = net.blockflight.registry.ModEntities.DRONE.create(level,
+				net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+			d.setPos(nearDrone.getX() - 1.5, nearDrone.getY(), nearDrone.getZ() + 0.5);
+			d.setOwner(player.getUUID());
+			level.addFreshEntity(d);
+			return new Setup(nearDrone, elsewhere, d.getId());
+		});
+		net.minecraft.core.BlockPos chest = at.chest();
+		net.minecraft.core.BlockPos control = at.control();
+		int id = at.drone();
+		ctx.waitFor(mc -> mc.level.getBlockEntity(chest) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity
+			&& mc.level.getBlockEntity(control) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity
+			&& mc.level.getEntity(id) != null, 600);
+		java.util.function.Consumer<net.minecraft.core.BlockPos> open = pos -> world.getServer().runOnServer(srv ->
+			srv.overworld().blockEvent(pos, net.minecraft.world.level.block.Blocks.CHEST, 1, 1));
+		java.util.function.Function<net.minecraft.core.BlockPos, Float> lid = pos -> ctx.computeOnClient(mc ->
+			((net.minecraft.world.level.block.entity.ChestBlockEntity) mc.level.getBlockEntity(pos)).getOpenNess(1F));
+
+		// Not flying: 72 blocks is too far for the server to tell us.
+		open.accept(chest);
+		ctx.waitTicks(10);
+		float before = lid.apply(chest);
+		// Flying the drone next to it.
+		ctx.runOnClient(mc -> net.blockflight.client.net.ClientNet.send(new net.blockflight.network.ModPayloads.EnterFpvC2S(id)));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		ctx.waitTicks(5);
+		open.accept(chest);
+		open.accept(control);
+		ctx.waitTicks(10);
+		float flying = lid.apply(chest);
+		float far = lid.apply(control);
+		exitGoggles(ctx);
+		world.getServer().runOnServer(srv -> {
+			var level = srv.overworld();
+			level.getEntity(id).discard();
+			for (net.minecraft.core.BlockPos c : new net.minecraft.core.BlockPos[] {chest, control}) {
+				setBox(level, c.offset(-3, -1, -2), c.offset(1, 3, 2), net.minecraft.world.level.block.Blocks.AIR);
+			}
+		});
+		ctx.runOnClient(mc -> mc.options.renderDistance().set(renderDistance));
+		ctx.waitTicks(10);
+		System.out.println("[blockflight-test] far events: chest lid before flying " + before + ", with the drone beside it " + flying
+			+ ", chest far from the drone " + far);
+		assertTrue(before == 0, "72 blocks from the body the server doesn't send the chest's event: " + before);
+		assertTrue(flying > 0, "with the drone beside the chest its pilot gets the event: " + flying);
+		assertTrue(far == 0, "a chest far from both the body and the drone stays shut: " + far);
 	}
 
 	private static void service(net.blockflight.entity.DroneEntity d, net.minecraft.world.entity.player.Player player) {

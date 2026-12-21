@@ -31,6 +31,7 @@ import net.blockflight.network.ModPayloads.EnterFpvC2S;
 import net.blockflight.network.ModPayloads.ExitFpvC2S;
 import net.blockflight.network.ModPayloads.QuickDeployC2S;
 import net.blockflight.network.ModPayloads.ServerRulesS2C;
+import net.blockflight.network.ModPayloads.SignalRulesS2C;
 import net.blockflight.network.ModPayloads.SessionEndS2C;
 import net.blockflight.network.ModPayloads.SessionStartS2C;
 import net.blockflight.network.ModPayloads.SetCreativeWarheadC2S;
@@ -40,9 +41,12 @@ import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 //? if >=1.21.11 {
 import net.minecraft.server.permissions.Permissions;
 //?}
@@ -54,7 +58,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 //?}
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.jspecify.annotations.Nullable;
@@ -129,7 +135,7 @@ public final class PilotSessions {
 		return !SESSIONS.isEmpty();
 	}
 
-	/** The rules clients need to know (both rule payloads). */
+	/** The rules clients need to know (every rule payload). */
 	private static void sendRules(ServerPlayer player) {
 		ServerConfig cfg = ServerConfig.get();
 		if (Net.canSend(player, ServerRulesS2C.TYPE)) {
@@ -141,6 +147,9 @@ public final class PilotSessions {
 		}
 		if (Net.canSend(player, FrameSpecsS2C.TYPE)) {
 			Net.send(player, new FrameSpecsS2C(FrameSpecs.toJson(cfg.frames)));
+		}
+		if (Net.canSend(player, SignalRulesS2C.TYPE)) {
+			Net.send(player, new SignalRulesS2C(cfg.waterSignalLossPercent));
 		}
 	}
 
@@ -533,6 +542,46 @@ public final class PilotSessions {
 				Net.send(player, new SessionEndS2C("message.blockflight.drone_lost"));
 			} else {
 				Jamming.update(level(player), drone);
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------ hearing and seeing from the drone
+
+	/**
+	 * Squared distance from the drone this player is flying to a point, or +infinity when they aren't flying one in
+	 * their level. Vanilla sends sounds, particles and explosions only to players near them; a pilot's eyes and ears are
+	 * at the drone, so the mixins that do that count the drone's spot too.
+	 */
+	public static double droneDistanceSqr(ServerPlayer player, double x, double y, double z) {
+		if (SESSIONS.isEmpty()) {
+			return Double.POSITIVE_INFINITY;
+		}
+		Session session = SESSIONS.get(player.getUUID());
+		if (session == null || !(level(player).getEntity(session.droneUuid) instanceof DroneEntity drone) || drone.isRemoved()) {
+			return Double.POSITIVE_INFINITY;
+		}
+		return drone.distanceToSqr(x, y, z);
+	}
+
+	/**
+	 * After vanilla sent a packet to the players within {@code range} of x, y, z (a sound, a level event, a block
+	 * event...): also sends it to pilots whose body is farther but whose drone is in range.
+	 */
+	public static void forwardToPilots(PlayerList players, @Nullable Player except, double x, double y, double z, double range,
+		ResourceKey<Level> dimension, Packet<?> packet) {
+		if (SESSIONS.isEmpty() || !players.getServer().isSameThread()) {
+			return;
+		}
+		double rangeSqr = range * range;
+		for (UUID id : SESSIONS.keySet()) {
+			ServerPlayer player = players.getPlayer(id);
+			if (player == null || player == except || player.level().dimension() != dimension
+				|| player.distanceToSqr(x, y, z) < rangeSqr) {
+				continue; // not there, or vanilla already sent it
+			}
+			if (droneDistanceSqr(player, x, y, z) < rangeSqr) {
+				player.connection.send(packet);
 			}
 		}
 	}

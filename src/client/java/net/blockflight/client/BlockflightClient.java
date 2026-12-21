@@ -12,6 +12,7 @@ import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.screen.ServerRulesScreen;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.ReplayControls;
+import net.blockflight.client.session.SignalBlocks;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.item.CreativeWarheadItem;
@@ -61,6 +62,9 @@ public final class BlockflightClient {
 		// Replays fly Freecam only, which has no frame.
 		ClientNet.receive(ModPayloads.FrameSpecsS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) onFrameSpecs(p.json());
+		});
+		ClientNet.receive(ModPayloads.SignalRulesS2C.TYPE, p -> {
+			if (!ReplayModCompat.inReplay()) SignalBlocks.setWaterLossPercent(p.waterLossPercent());
 		});
 
 		Recorder.init();

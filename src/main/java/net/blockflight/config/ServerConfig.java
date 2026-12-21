@@ -14,6 +14,7 @@ import net.blockflight.Blockflight;
 import net.blockflight.ai.Accuracy;
 import net.blockflight.physics.FrameSpec;
 import net.blockflight.physics.FrameSpecs;
+import net.blockflight.physics.RfMaterial;
 import org.jspecify.annotations.Nullable;
 
 /** Server rules, in config/blockflight-server.json. */
@@ -105,6 +106,11 @@ public final class ServerConfig {
 	 * 200 = no spread. See {@link net.blockflight.ai.Accuracy}.
 	 */
 	public int mobAccuracyPercent = 100;
+	/**
+	 * How much of a 400 mW VTX's video signal one block of water between the pilot and the drone takes, 0..100 %
+	 * (better VTXs lose less). 50 = realistic: 5.8 GHz dies in about 30 cm of water, so two blocks end the picture.
+	 */
+	public int waterSignalLossPercent = RfMaterial.DEFAULT_WATER_LOSS_PERCENT;
 	/**
 	 * The hardware of each frame size, keyed by frame id ("3in", "5in", "7in", "10in"): weight, motors, drag, hitbox,
 	 * crash behaviour, the LiPo, props and the payload limit. Every drone entity of that size flies it, with the pilot's
@@ -227,6 +233,7 @@ public final class ServerConfig {
 		cfg.jammerRadius = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.jammerRadius));
 		cfg.handheldJammerRange = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.handheldJammerRange));
 		cfg.mobAccuracyPercent = Math.max(Accuracy.MIN_PERCENT, Math.min(Accuracy.MAX_PERCENT, cfg.mobAccuracyPercent));
+		cfg.waterSignalLossPercent = Math.max(0, Math.min(100, cfg.waterSignalLossPercent));
 		cfg.handheldJammerAngle = Float.isFinite(cfg.handheldJammerAngle) ? Math.max(1, Math.min(90, cfg.handheldJammerAngle)) : 20;
 		return cfg;
 	}

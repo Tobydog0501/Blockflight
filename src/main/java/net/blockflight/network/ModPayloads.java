@@ -389,6 +389,21 @@ public final class ModPayloads {
 		}
 	}
 
+	/**
+	 * Signal rules (0.7.1), sent next to the other rules on join and whenever they change: how much of a 400 mW VTX's
+	 * signal one block of water takes (0..100 %). A client that never gets it uses the default (50 %).
+	 */
+	public record SignalRulesS2C(int waterLossPercent) implements CustomPacketPayload {
+		public static final Type<SignalRulesS2C> TYPE = new Type<>(Blockflight.id("signal_rules"));
+		public static final StreamCodec<FriendlyByteBuf, SignalRulesS2C> CODEC =
+			StreamCodec.of((buf, p) -> buf.writeVarInt(p.waterLossPercent), buf -> new SignalRulesS2C(buf.readVarInt()));
+
+		@Override
+		public Type<SignalRulesS2C> type() {
+			return TYPE;
+		}
+	}
+
 	public static final int MAX_RULES_JSON = 8192;
 
 	private static void writeProps(FriendlyByteBuf buf, float[] props) {
@@ -430,5 +445,6 @@ public final class ModPayloads {
 		Net.toClient(RulesS2C.TYPE, RulesS2C.CODEC);
 		Net.toClient(VideoLostS2C.TYPE, VideoLostS2C.CODEC);
 		Net.toClient(FrameSpecsS2C.TYPE, FrameSpecsS2C.CODEC);
+		Net.toClient(SignalRulesS2C.TYPE, SignalRulesS2C.CODEC);
 	}
 }

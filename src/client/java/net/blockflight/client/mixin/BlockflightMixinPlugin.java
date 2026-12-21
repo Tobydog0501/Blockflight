@@ -8,13 +8,16 @@ import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/** Skips the Replay Mod mixins when it isn't installed, so Mixin doesn't log its missing classes as errors. */
+/** Skips the Replay Mod and TaCZ mixins when they aren't installed, so Mixin doesn't log their missing classes as errors. */
 public final class BlockflightMixinPlugin implements IMixinConfigPlugin {
 	private static final String REPLAY_MOD_PACKAGE = "com.replaymod.";
+	private static final String TACZ_PACKAGE = "com.tacz.";
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		return !targetClassName.startsWith(REPLAY_MOD_PACKAGE) || Platform.isModLoaded("replaymod");
+		if (targetClassName.startsWith(REPLAY_MOD_PACKAGE)) return Platform.isModLoaded("replaymod");
+		if (targetClassName.startsWith(TACZ_PACKAGE)) return Platform.isModLoaded("tacz");
+		return true;
 	}
 
 	@Override

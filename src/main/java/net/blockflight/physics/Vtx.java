@@ -5,51 +5,58 @@ import org.jspecify.annotations.Nullable;
 /**
  * Video transmitters, worst to best. Every frame comes with one ({@link FrameSpec#vtx}, server-editable); the 1 W and
  * 1.3 GHz ones are also parts you can fit to upgrade it. A stronger VTX loses less signal to the blocks between the
- * pilot and the drone (lower frequencies get through walls far better) and holds a clean picture closer to the edge of
- * range, but draws more from the pack while armed.
+ * pilot and the drone and to bending around them (lower frequencies get through walls and diffract far better), and
+ * holds a clean picture closer to the edge of range, but draws more from the pack while armed.
  *
- * <p>The signal model: each solid block sampled on the pilot → drone line (one sample per 0.75 blocks) costs
- * {@link #LOSS_PER_SAMPLE} × {@link #wallLoss}, up to {@link #wallCap}; on top of that the signal fades out from
- * {@link #fadeStart} of the range to the range limit. The client's "signal loss" setting scales the sum.
+ * <p>The signal model ({@link SignalPaths}): each block on the way costs its material's loss per block of path
+ * ({@link RfMaterial}) times {@link #wallLoss}, except metal, which costs every VTX the same; a path that bends around
+ * an obstacle costs {@link #bendLoss}. There is no cap: a sealed metal box, deep water or a deep cave takes the whole
+ * picture. On top of that the signal fades out from {@link #fadeStart} of the range to the range limit. The client's
+ * "signal loss" setting scales the sum.
  */
 public enum Vtx {
 	/** A micro VTX (3" default). */
-	MW25("25mw", "25 mW", 1.5, 0.8, 0.60, 0),
-	/** The usual 5.8 GHz VTX (5" default): the signal model from before 0.7.0. */
-	MW400("400mw", "400 mW", 1.0, 0.6, 0.75, 0),
+	MW25("25mw", "25 mW", 1.5, 0.60, 0),
+	/** The usual 5.8 GHz VTX (5" default): what the other VTXs and the material losses are measured against. */
+	MW400("400mw", "400 mW", 1.0, 0.75, 0),
 	/** A 1 W 5.8 GHz VTX (7" and 10" default; also a part). */
-	W1("1w", "1 W", 0.6, 0.45, 0.85, 7),
+	W1("1w", "1 W", 0.6, 0.85, 7),
 	/** A 1.3 GHz long-range VTX (a part): goes through buildings. */
-	GHZ1_3("1g3", "1.3 GHz", 0.25, 0.3, 0.90, 13);
+	GHZ1_3("1g3", "1.3 GHz", 0.25, 0.90, 13);
 
-	/** What one solid block sample on the line costs the 400 mW VTX. */
-	public static final double LOSS_PER_SAMPLE = 0.035;
+	/** What bending 90 degrees around an obstacle costs the 400 mW VTX (in proportion to the angle). */
+	public static final double BEND_LOSS_PER_RIGHT_ANGLE = 0.4;
 
 	/** Saved and synced as this. */
 	public final String id;
 	/** "1.3 GHz", for tooltips and screens. */
 	public final String label;
-	/** Wall loss relative to the 400 mW VTX. */
+	/** Loss to non-metal blocks and to bends, relative to the 400 mW VTX. */
 	public final double wallLoss;
-	/** The most the blocks in the way can take off the signal (0..1). */
-	public final double wallCap;
 	/** Fraction of the range where the signal starts fading out. */
 	public final double fadeStart;
 	/** Power drawn from the pack while armed, on top of the flight controller and a stock VTX (watts). */
 	public final double extraWatts;
 
-	Vtx(String id, String label, double wallLoss, double wallCap, double fadeStart, double extraWatts) {
+	Vtx(String id, String label, double wallLoss, double fadeStart, double extraWatts) {
 		this.id = id;
 		this.label = label;
 		this.wallLoss = wallLoss;
-		this.wallCap = wallCap;
 		this.fadeStart = fadeStart;
 		this.extraWatts = extraWatts;
 	}
 
-	/** Signal lost to {@code solidSamples} solid blocks sampled on the line (0..{@link #wallCap}). */
-	public double obstructionLoss(int solidSamples) {
-		return Math.min(wallCap, Math.max(0, solidSamples) * LOSS_PER_SAMPLE * wallLoss);
+	/**
+	 * Signal lost per block of path through a block whose non-metal part costs the 400 mW VTX {@code dielectric} and
+	 * whose metal part costs {@code conductor} (see {@link RfMaterial}).
+	 */
+	public double blockLoss(double dielectric, double conductor) {
+		return dielectric * wallLoss + conductor;
+	}
+
+	/** Signal lost to bending {@code radians} around an obstacle (0 for a straight line). */
+	public double bendLoss(double radians) {
+		return BEND_LOSS_PER_RIGHT_ANGLE * wallLoss * Math.max(0, radians) / (Math.PI / 2);
 	}
 
 	/** Signal lost to distance: 0 until {@link #fadeStart} of the range, 1 at the range limit (smooth). */

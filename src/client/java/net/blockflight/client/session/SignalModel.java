@@ -1,16 +1,18 @@
 package net.blockflight.client.session;
 
+import net.blockflight.physics.SignalPaths;
 import net.blockflight.physics.Vtx;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * Analog video link model. The range is capped by what the client has loaded around the pilot (render distance)
- * and by the server's limit; signal fades out towards the end of the range, and solid blocks between the pilot and
- * the drone eat into it, both by how good the drone's video transmitter is ({@link Vtx}). Jammers cut both links regardless of the pilot's signal-loss setting; other drones on the
- * same video channel only add static to the picture.
+ * and by the server's limit; signal fades out towards the end of the range, and the blocks between the pilot and the
+ * drone eat into it by what they're made of ({@link SignalBlocks}), along the cheapest path the signal can take,
+ * straight or bent around them ({@link SignalPaths}); both by how good the drone's video transmitter is ({@link Vtx}).
+ * Jammers cut both links regardless of the pilot's signal-loss setting; other drones on the same video channel only add
+ * static to the picture.
  */
 public final class SignalModel {
 	private double signal = 1;
@@ -18,6 +20,7 @@ public final class SignalModel {
 	private int range = 160;
 	private boolean jammed;
 	private double interference;
+	private final SignalPaths.Search search = new SignalPaths.Search();
 
 	/**
 	 * @param lossAmount 0..1: how strongly distance and terrain weaken the link (0 = perfect signal everywhere)
@@ -33,11 +36,14 @@ public final class SignalModel {
 		double dx = drone.x - pilotEye.x;
 		double dz = drone.z - pilotEye.z;
 		distance = Math.sqrt(dx * dx + dz * dz);
+		double amount = Math.max(0, Math.min(1, lossAmount));
 		double loss = vtx.edgeLoss(distance, range);
-		if (obstruction && distance < range) {
-			loss += vtx.obstructionLoss(solidSamples(level, pilotEye, drone));
+		if (obstruction && distance < range && amount > 0) {
+			// Past 1 / amount the picture is gone whatever else happens, so the search can stop there.
+			loss += SignalPaths.loss(SignalBlocks.field(level), vtx, pilotEye.x, pilotEye.y, pilotEye.z, drone.x, drone.y, drone.z,
+				search, 1 / amount);
 		}
-		double target = Math.max(0, Math.min(1, 1 - Math.max(0, Math.min(1, lossAmount)) * loss));
+		double target = Math.max(0, Math.min(1, 1 - amount * loss));
 		target = Math.min(target, 1 - Math.max(0, Math.min(1, jam)));
 		jammed = jam >= 0.999;
 		boolean cut = (failsafeAtEdge && distance >= range) || jammed;
@@ -58,29 +64,9 @@ public final class SignalModel {
 		return Math.max(24, Math.min(serverRange, (renderDistance - 1) * 16));
 	}
 
-	/** Solid blocks sampled on the line from a to b (one sample per 0.75 blocks, each block once). */
-	private static int solidSamples(Level level, Vec3 a, Vec3 b) {
-		double len = a.distanceTo(b);
-		int samples = (int) Math.min(96, Math.ceil(len / 0.75));
-		if (samples <= 1) return 0;
-		int solid = 0;
-		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-		BlockPos last = null;
-		for (int i = 1; i < samples; i++) {
-			double t = i / (double) samples;
-			pos.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
-			if (pos.equals(last)) continue;
-			last = pos.immutable();
-			//? if >=1.21.11 {
-			if (level.getBlockState(pos).isSolidRender()) solid++;
-			//?} else {
-			/*if (level.getBlockState(pos).isSolidRender(level, pos)) solid++;
-			*///?}
-		}
-		return solid;
-	}
-
 	public void reset() {
+		search.reset();
+		SignalBlocks.clearCache();
 		signal = 1;
 		interference = 0;
 		jammed = false;

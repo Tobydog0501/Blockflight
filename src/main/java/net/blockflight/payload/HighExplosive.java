@@ -1,6 +1,7 @@
 package net.blockflight.payload;
 
 import java.util.SplittableRandom;
+import net.blockflight.physics.VoxelWalk;
 
 /**
  * What an HE warhead does to blocks: a small crater, and fragments that shatter glass.

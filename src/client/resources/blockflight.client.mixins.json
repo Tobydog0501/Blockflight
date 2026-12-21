@@ -12,7 +12,8 @@
 		"LightmapMixin",
 		"RecordingIndicatorMixin",
 		"ReplayOverlayMixin",
-		"SoundEngineMixin"
+		"SoundEngineMixin",
+		"TaczGunSoundMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

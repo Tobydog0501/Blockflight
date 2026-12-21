@@ -311,6 +311,7 @@ public final class FpvSession {
 		stop();
 		serverAllowsFreecam = null;
 		rules2 = null;
+		SignalBlocks.resetRules();
 	}
 
 	/** Starts flying a client-only camera rig: nothing exists on the server. */
@@ -1198,6 +1199,24 @@ public final class FpvSession {
 	/** "Hear from: Pilot" applies now: looking through the goggles, the ears stay with the pilot's body. */
 	public static boolean hearFromPilot() {
 		return ClientConfig.get().hearing == ClientConfig.Hearing.PILOT && Minecraft.getInstance().player != null && lookingThroughGoggles();
+	}
+
+	/**
+	 * Where the ears are when they aren't at the player's body: the camera, looking through the goggles with "Hear from:
+	 * Drone". Null otherwise. For mods that work out a sound's volume from the player's distance (TaCZ).
+	 */
+	public static @Nullable Vec3 droneEars() {
+		if (!lookingThroughGoggles() || hearFromPilot()) {
+			return null;
+		}
+		Minecraft mc = Minecraft.getInstance();
+		//? if >=26.1 {
+		return mc.gameRenderer.mainCamera().position();
+		//?} elif >=1.21.11 {
+		/*return mc.gameRenderer.getMainCamera().position();
+		*///?} else {
+		/*return mc.gameRenderer.getMainCamera().getPosition();
+		*///?}
 	}
 
 	public Quaterniond interpolatedRot(Quaterniond dest) {
