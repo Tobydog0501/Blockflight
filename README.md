@@ -182,8 +182,23 @@ more than a second (server rules *Radar minimum height*, *Radar detection time* 
 
 - **Range** goes with the drone's size, as for a real radar: 88 blocks for a 3", 113 for a 5", 134 for a 7" and 160 for
   a 10", in a straight line.
-- **Blocks in the way:** ground, stone, wood, water, metal and full glass blocks stop the beam. Leaves and glass panes only
-  shorten the range. Put the radar on a hill or a roof; a pilot can hide behind one.
+- **Blocks in the way** count by their real shape, on the straight line from the antenna to the drone (the beam is about half
+  a block wide). Put the radar on a hill or a roof; a pilot can hide behind one.
+
+  | In the way | A 5" is seen up to |
+  | --- | --- |
+  | Nothing, or grass, flowers, torches, redstone dust | 113 blocks |
+  | Stone, ore, brick, dirt, sand, wood, water, lava, metal or glass blocks, iron doors | not seen |
+  | Leaves, wool, hay | 1 block thick: 101, 5: 64, 10: 36 |
+  | Ice | 1 block thick: 107, 5: 85 |
+  | Iron or copper bars | 62 |
+  | A glass pane | 54 |
+  | A closed wooden door | 28 |
+  | A copper grate | 10 |
+
+  At the edge of a wall or a hill the range shrinks as more of the beam is covered: level with the edge it's about half.
+- **Next to the radar:** the antenna looks over an alarm, a slab, a lever or redstone. A full block (also a Radar Screen) hides
+  drones less than about 8° above the horizon on that side, and one on top of the radar blinds it to what's overhead.
 - **Movement:** it notices turning props or a moving drone, also one falling after its pilot left the goggles. One parked
   on a roof with its motors off doesn't show.
 - **The scope** is north up, with a ring every quarter of the range. The antenna turns once a second, and each point is

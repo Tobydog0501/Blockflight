@@ -3614,6 +3614,22 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		}
 		ctx.takeScreenshot("55-radar-foe");
 
+		// Low over the alarm beside the radar: the antenna is higher than the alarm, so the beam passes over it. A full
+		// block in its place is in the way.
+		double lowX = radar.getX() + 40.5;
+		double lowY = radar.getY() + 4;
+		double lowZ = radar.getZ() + 0.5;
+		java.util.function.IntSupplier plotted = () -> world.getServer().computeOnServer(srv -> radarAt(srv, radar).contacts().size());
+		java.util.function.BiConsumer<net.minecraft.core.BlockPos, net.minecraft.world.level.block.Block> put = (pos, block) ->
+			world.getServer().runOnServer(srv -> srv.overworld().setBlock(pos, block.defaultBlockState(), 3));
+		hang(ctx, lowX, lowY, lowZ, 60);
+		assertTrue(plotted.getAsInt() == 1, "an alarm beside the radar isn't in the way of a low drone");
+		put.accept(wired, net.minecraft.world.level.block.Blocks.STONE);
+		hang(ctx, lowX, lowY, lowZ, 60);
+		assertTrue(plotted.getAsInt() == 0, "a full block beside the radar hides a low drone on that side");
+		put.accept(wired, net.blockflight.registry.ModBlocks.DRONE_ALARM);
+		hang(ctx, x, radar.getY() + 8, z, 45);
+
 		// A stone wall in the beam: the track coasts for two seconds, then it's gone.
 		java.util.function.Consumer<net.minecraft.world.level.block.Block> wall = block -> world.getServer().runOnServer(srv ->
 			setBox(srv.overworld(), radar.offset(4, 0, -9), radar.offset(4, 9, 2), block));
@@ -3625,7 +3641,44 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		wall.accept(net.minecraft.world.level.block.Blocks.OAK_LEAVES);
 		hang(ctx, x, radar.getY() + 8, z, 45);
 		assertTrue(now.get().contacts == 1, "leaves don't: " + now.get());
+		// Iron bars let half of it through, stone nothing: 13 blocks is within half of the 5"'s range.
+		world.getServer().runOnServer(srv -> {
+			var bars = net.minecraft.world.level.block.Blocks.IRON_BARS.defaultBlockState()
+				.setValue(net.minecraft.world.level.block.IronBarsBlock.NORTH, true).setValue(net.minecraft.world.level.block.IronBarsBlock.SOUTH, true);
+			for (int by = 0; by <= 9; by++) {
+				for (int bz = -9; bz <= 2; bz++) srv.overworld().setBlock(radar.offset(4, by, bz), bars, 2 | 16);
+			}
+		});
+		hang(ctx, x, radar.getY() + 8, z, 45);
+		assertTrue(now.get().contacts == 1, "iron bars don't hide a drone close by: " + now.get());
 		wall.accept(air);
+
+		// How long looking for a drone takes: in the clear, and with leaves all the way.
+		String cost = world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			var drone = net.blockflight.entity.DroneEntity.ownedBy(level, srv.getPlayerList().getPlayers().get(0).getUUID()).stream()
+				.filter(net.blockflight.entity.DroneEntity::isPiloted).findFirst().orElseThrow();
+			var at = drone.position();
+			StringBuilder out = new StringBuilder();
+			for (boolean leaves : new boolean[] {false, true}) {
+				if (leaves) setBox(level, radar.offset(2, 5, 0), radar.offset(12, 9, 0), net.minecraft.world.level.block.Blocks.OAK_LEAVES);
+				drone.setPos(radar.getX() + 100.5, radar.getY() + 60, radar.getZ() + 0.5);
+				boolean seen100 = false;
+				long t = 0;
+				for (int i = 0; i < 4000; i++) {
+					if (i == 2000) t = System.nanoTime();
+					seen100 = net.blockflight.block.entity.RadarBlockEntity.sees(level, radar, drone, 170);
+				}
+				double ms = (System.nanoTime() - t) / 2000 / 1e6;
+				out.append(leaves ? ", leaves " : "clear ").append(String.format(java.util.Locale.ROOT, "%.4f ms (seen %s)", ms, seen100));
+				if (ms > 0.25) out.append(" TOO SLOW");
+			}
+			setBox(level, radar.offset(2, 5, 0), radar.offset(12, 9, 0), air);
+			drone.setPos(at);
+			return out.toString();
+		});
+		System.out.println("[blockflight-test] radar: one look at a drone 116 blocks away: " + cost);
+		assertTrue(!cost.contains("TOO SLOW"), "looking for a drone should be quick (0.03 ms on the machine it was written on): " + cost);
 
 		// The rules: higher than the drone, then too short a range, then a longer delay.
 		var cfg = net.blockflight.config.ServerConfig.get();

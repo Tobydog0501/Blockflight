@@ -1,6 +1,6 @@
 package net.blockflight.block.entity;
 
-import it.unimi.dsi.fastutil.objects.Reference2DoubleOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -24,12 +24,14 @@ import net.minecraft.core.UUIDUtil;
 /*import net.minecraft.nbt.CompoundTag;
 *///?}
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.FluidState;
 //? if >=1.21.11 {
 import net.minecraft.world.level.storage.ValueInput;
@@ -43,12 +45,13 @@ import org.jspecify.annotations.Nullable;
  * seen: a Freecam rig isn't in the world.
  */
 public class RadarBlockEntity extends BlockEntity {
-	/** The antenna's height in the block. */
-	private static final double ANTENNA = 0.8;
+	/** The height of the antenna's middle in the block (as RadarRenderer draws it). */
+	private static final double ANTENNA = 12.5 / 16;
 	/** A linked radar that hasn't ticked for this long gives no signal (its chunk is loaded but not running). */
 	private static final int STALE_TICKS = 20;
-	/** Beam loss (dB per block) by block state. Server thread only. */
-	private static final Reference2DoubleOpenHashMap<BlockState> LOSS = new Reference2DoubleOpenHashMap<>();
+	/** What each block state does to the beam. Server thread only. */
+	private static final Reference2ObjectOpenHashMap<BlockState, RadarBeam.Cell> CELLS = new Reference2ObjectOpenHashMap<>();
+	private static final RadarBeam.Cell NOTHING = RadarBeam.Cell.full(0);
 
 	private final RadarTracks tracks = new RadarTracks();
 	/** Who placed it: their drones are friends. Null (placed by a command): nobody's are. */
@@ -107,7 +110,7 @@ public class RadarBlockEntity extends BlockEntity {
 		if (cfg.radarRange <= 0) {
 			tracks.clear();
 		} else {
-			tracks.update(time, echoes(level, pos, cfg.radarRange), cfg.radarMinHeight, Math.round(cfg.radarDelaySeconds * 20));
+			tracks.update(time, echoes(level, pos, cfg), cfg.radarMinHeight, Math.round(cfg.radarDelaySeconds * 20));
 		}
 		if (!tracks.contacts().isEmpty()) {
 			lastContact = time;
@@ -117,65 +120,86 @@ public class RadarBlockEntity extends BlockEntity {
 		}
 	}
 
-	private List<RadarTracks.Echo> echoes(ServerLevel level, BlockPos pos, double range) {
+	private List<RadarTracks.Echo> echoes(ServerLevel level, BlockPos pos, ServerConfig cfg) {
 		List<DroneEntity> drones = PilotSessions.airborneDrones(level);
 		if (drones.isEmpty()) {
 			return List.of();
 		}
-		double x = pos.getX() + 0.5;
-		double y = pos.getY() + ANTENNA;
-		double z = pos.getZ() + 0.5;
 		RadarBeam.Field field = field(level, pos);
 		List<RadarTracks.Echo> echoes = new ArrayList<>();
 		for (DroneEntity d : drones) {
-			double dy = d.getY() + DroneEntity.CENTER_OFFSET;
-			if (RadarBeam.sees(field, range, d.frame(), x, y, z, d.getX(), dy, d.getZ())) {
-				echoes.add(new RadarTracks.Echo(d.getUUID(), d.getX() - x, dy - pos.getY(), d.getZ() - z,
+			double height = d.getY() + DroneEntity.CENTER_OFFSET - pos.getY();
+			// Too low doesn't count anyway: don't look.
+			if (height >= cfg.radarMinHeight && sees(field, pos, d, cfg.radarRange)) {
+				echoes.add(new RadarTracks.Echo(d.getUUID(), d.getX() - pos.getX() - 0.5, height, d.getZ() - pos.getZ() - 0.5,
 					owner != null && owner.equals(d.getOwner())));
 			}
 		}
 		return echoes;
 	}
 
+	/** Whether a radar here, with this range, gets an echo from the drone. */
+	public static boolean sees(ServerLevel level, BlockPos radar, DroneEntity drone, double range) {
+		return sees(field(level, radar), radar, drone, range);
+	}
+
+	private static boolean sees(RadarBeam.Field field, BlockPos radar, DroneEntity drone, double range) {
+		return RadarBeam.sees(field, range, drone.frame(), radar.getX() + 0.5, radar.getY() + ANTENNA, radar.getZ() + 0.5,
+			drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ());
+	}
+
 	/** The world as the beam sees it. The radar itself isn't in its own way, and chunks that aren't loaded count as clear. */
 	private static RadarBeam.Field field(ServerLevel level, BlockPos radar) {
-		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 		LevelChunk[] chunk = {null};
 		long[] at = {Long.MIN_VALUE};
 		return (x, y, z) -> {
-			if (x == radar.getX() && y == radar.getY() && z == radar.getZ()) {
-				return 0;
-			}
 			long key = ((long) (x >> 4) << 32) ^ ((z >> 4) & 0xFFFFFFFFL);
 			if (key != at[0]) {
 				at[0] = key;
 				chunk[0] = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
 			}
 			if (chunk[0] == null) {
-				return 0;
+				return null;
 			}
-			BlockState state = chunk[0].getBlockState(p.set(x, y, z));
-			return state.isAir() ? 0 : loss(state);
+			LevelChunkSection[] sections = chunk[0].getSections();
+			int section = chunk[0].getSectionIndex(y);
+			if (section < 0 || section >= sections.length || sections[section].hasOnlyAir()) {
+				return null; // most of the way, usually
+			}
+			BlockState state = sections[section].getBlockState(x & 15, y & 15, z & 15);
+			if (state.isAir() || (x == radar.getX() && y == radar.getY() && z == radar.getZ())) {
+				return null;
+			}
+			RadarBeam.Cell cell = CELLS.get(state);
+			if (cell == null) {
+				cell = cell(state);
+				CELLS.put(state, cell);
+			}
+			return cell == NOTHING ? null : cell;
 		};
 	}
 
-	private static double loss(BlockState state) {
-		if (LOSS.containsKey(state)) {
-			return LOSS.getDouble(state);
+	private static RadarBeam.Cell cell(BlockState state) {
+		double[] boxes = RfBlocks.boxes(state);
+		double db = 0;
+		double crossing = 0;
+		if (boxes.length > 0) {
+			if (RfBlocks.isMetalBars(state)) {
+				crossing = RadarBeam.BARS_DB;
+			} else if (RfBlocks.isMetalGrate(state)) {
+				crossing = RadarBeam.GRATE_DB;
+			} else {
+				db = state.is(BlockTags.ICE) ? RadarBeam.ICE_DB : RadarBeam.db(RfBlocks.material(state));
+			}
 		}
-		double fill = RfBlocks.fill(state);
-		double db = fill > 0 ? RadarBeam.db(RfBlocks.material(state)) * fill : 0;
 		FluidState fluid = state.getFluidState();
-		if (!fluid.isEmpty()) {
-			db += (fluid.is(FluidTags.WATER) ? RadarBeam.WATER_DB : RadarBeam.db(RfMaterial.STONE)) * (1 - fill);
-		}
-		LOSS.put(state, db);
-		return db;
+		double fluidDb = fluid.isEmpty() ? 0 : fluid.is(FluidTags.WATER) ? RadarBeam.WATER_DB : RadarBeam.db(RfMaterial.STONE);
+		return db == 0 && crossing == 0 && fluidDb == 0 ? NOTHING : new RadarBeam.Cell(db, crossing, boxes, fluidDb, fluid.getOwnHeight());
 	}
 
 	/** Forgets the blocks it knows (another world may have other tags). */
 	public static void clearCache() {
-		LOSS.clear();
+		CELLS.clear();
 	}
 
 	//? if >=1.21.11 {

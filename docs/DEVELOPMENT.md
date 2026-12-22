@@ -90,7 +90,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.7.6 && git push origin v0.7.6`.
+  2. Tag the commit: `git tag v0.7.7 && git push origin v0.7.7`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -141,6 +141,8 @@ The game test covers:
   the redstone signal with a wired and a linked alarm, a stone wall hiding a drone (after the track has coasted) and
   leaves not, the three server rules, the owner's drone showing green without an alarm, a drone on the ground gone from
   the scope, Freecam neither detected nor jammed, NO SIGNAL without the radar (screenshots `55-*`);
+- 0.7.7, the radar beam by block shape: a low drone seen over the alarm beside the radar but not over a full block, and
+  through iron bars; how long one look at a drone takes (printed);
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
