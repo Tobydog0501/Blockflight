@@ -20,6 +20,7 @@ import net.blockflight.physics.DroneState;
 import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.Frame;
+import net.blockflight.physics.ImpactFuse;
 import net.blockflight.physics.TiltBox;
 import net.blockflight.physics.Vtx;
 import net.blockflight.registry.ItemData;
@@ -97,8 +98,8 @@ import org.jspecify.annotations.Nullable;
  * <p>A payload is made live by the pilot's "Arm payload" switch; the client tells the server (ArmPayloadC2S). A
  * kamikaze goes off when the pilot's client reports a nose-first hit or Detonate. If an armed drone is shot down (or
  * blown up, or hit), a kamikaze's warhead goes off where it is and a dropper's warheads fall live; a safe one is just
- * wrecked. Leaving the goggles doesn't make the payload safe: a kamikaze left armed falls and goes off as soon as it
- * touches a block. A new flight starts safe.
+ * wrecked. Leaving the goggles doesn't make the payload safe: a kamikaze left armed in the air falls and goes off where
+ * it hits, one left on the ground stays there, live. A new flight starts safe.
  */
 public class DroneEntity extends Entity {
 	/**
@@ -488,7 +489,7 @@ public class DroneEntity extends Entity {
 		Vector3d upBefore = sim.up(new Vector3d());
 		for (int i = 0; i < 25; i++) {
 			physics.step(sim, IDLE, fallProfile, collider);
-			if (sim.impactVelocity.lengthSquared() > 0 && onUnpilotedContact(level, sim.pos)) {
+			if (sim.impactVelocity.length() >= ImpactFuse.MIN_SPEED && onUnpilotedImpact(level, sim.pos)) {
 				return; // it went off
 			}
 		}
@@ -544,10 +545,11 @@ public class DroneEntity extends Entity {
 	}
 
 	/**
-	 * Called while nobody flies the drone, after each physics step in which it touched a block. A kamikaze left behind
-	 * with its payload armed goes off at the first touch. Returns true if the drone is gone because of it.
+	 * Called while nobody flies the drone, after each physics step in which it hit a block hard enough for the impact fuse
+	 * (a drop of about 20 cm). A kamikaze left behind with its payload armed goes off. Returns true if the drone is gone
+	 * because of it.
 	 */
-	protected boolean onUnpilotedContact(ServerLevel level, Vector3dc center) {
+	protected boolean onUnpilotedImpact(ServerLevel level, Vector3dc center) {
 		if (!payloadArmed || warhead == null) {
 			return false;
 		}

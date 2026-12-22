@@ -10,7 +10,7 @@ import org.joml.Vector3d;
  * <p>The model is deliberately "sim-like" rather than a full motor/PID simulation:
  * <ul>
  *   <li>Angular: the flight controller is assumed to track the commanded body rates with a first-order lag
- *   ({@code angularResponseMs}), plus prop-wash disturbance.</li>
+ *   ({@code angularResponseMs}), plus prop-wash disturbance, as far as it has props left to do it with.</li>
  *   <li>Linear: thrust along body up (with spool-up lag and airspeed falloff), gravity, and anisotropic
  *   body-frame quadratic drag.</li>
  *   <li>Collision: an axis-aligned box around the tilted quad ({@link TiltBox}), swept against the world, with restitution
@@ -93,24 +93,26 @@ public final class DronePhysics {
 		// ---------------- Angular ----------------
 		box.beforeTurn(s, p);
 		boolean propsHurt = p.propDamage && s.worstPropHealth() < 1;
-		if (s.armed) {
+		// How much of a hold the motors have on the quad: full while the props add up to at least a whole one, none with every
+		// prop gone (or the motors off). The rest is left to the ground and the air.
+		double hold = !s.armed ? 0 : propsHurt ? Math.min(1, 4 * s.meanPropHealth()) : 1;
+		if (hold > 0) {
 			Vector3d target = targetRates(s, in, p, tmpA);
-			if (propsHurt) {
-				addImbalance(s, target);
+			double uneven = propsHurt ? hold * freeToTip(s, p) : 0;
+			if (uneven > 0) {
+				addImbalance(s, uneven, target);
 			}
-			double k = angularK(p.angularResponseMs);
+			double k = angularK(p.angularResponseMs) * hold;
 			s.omega.x += (target.x - s.omega.x) * k;
 			s.omega.y += (target.y - s.omega.y) * k;
 			s.omega.z += (target.z - s.omega.z) * k;
-			applyPropWash(s, p, dt);
-			if (propsHurt) {
-				applyVibration(s, dt);
+			applyPropWash(s, p, hold, dt);
+			if (uneven > 0) {
+				applyVibration(s, uneven, dt);
 			}
-		} else if (s.onGround) {
-			s.omega.mul(GROUND_SPIN_DECAY); // friction with the ground kills spin quickly
-			settleOnGround(s, dt);
-		} else {
-			s.omega.mul(AIR_SPIN_DECAY); // tumbling slowly loses energy in the air
+		}
+		if (hold < 1) {
+			coast(s, 1 - hold, dt);
 		}
 		if (in.turbulence > 0 && !s.onGround) {
 			applyTurbulence(s, in.turbulence, dt);
@@ -278,7 +280,21 @@ public final class DronePhysics {
 		return dest.set(-pitch, -yaw, -roll);
 	}
 
-	private void applyPropWash(DroneState s, DroneProfile p, double dt) {
+	/**
+	 * What the ground and the air do to a quad its motors don't hold: it's laid flat, or its spin slows down.
+	 *
+	 * @param share how much of that it gets, 1 with the motors off
+	 */
+	private void coast(DroneState s, double share, double dt) {
+		if (s.onGround) {
+			s.omega.mul(Math.pow(GROUND_SPIN_DECAY, share)); // friction with the ground kills spin quickly
+			settleOnGround(s, dt * share);
+		} else {
+			s.omega.mul(Math.pow(AIR_SPIN_DECAY, share)); // tumbling slowly loses energy in the air
+		}
+	}
+
+	private void applyPropWash(DroneState s, DroneProfile p, double hold, double dt) {
 		if (p.propWash <= 0) {
 			return;
 		}
@@ -292,7 +308,7 @@ public final class DronePhysics {
 		// Smooth random walk so the wobble feels like oscillation, not white noise.
 		washNoise.mul(WASH_DECAY);
 		washNoise.add(random.nextGaussian() * 60 * dt, random.nextGaussian() * 20 * dt, random.nextGaussian() * 60 * dt);
-		double amp = Math.toRadians(250) * intensity * washScale(p);
+		double amp = Math.toRadians(250) * intensity * washScale(p) * hold;
 		s.omega.fma(amp * dt * 60, washNoise);
 	}
 
@@ -333,16 +349,31 @@ public final class DronePhysics {
 	}
 
 	/**
+	 * How much (0..1) uneven props can move the quad: freely in the air, but on the ground its weight holds it down until
+	 * they lift about half of it.
+	 */
+	private static double freeToTip(DroneState s, DroneProfile p) {
+		double weight = p.massKg() * p.gravity;
+		if (!s.onGround || weight <= 0) {
+			return 1;
+		}
+		double thrust = s.motor * s.motor * p.maxThrustNewtons() * s.meanPropHealth();
+		return Rates.clamp(2 * thrust / weight - 1, 0, 1);
+	}
+
+	/**
 	 * Uneven props push the quad over towards the weak side. The flight controller makes up for a small imbalance
 	 * (only the vibration remains); past that the quad rolls, pitches or spins away from what the sticks ask.
+	 *
+	 * @param uneven how much of that they can do, 0..1
 	 */
-	private static void addImbalance(DroneState s, Vector3d target) {
+	private static void addImbalance(DroneState s, double uneven, Vector3d target) {
 		double[] h = s.propHealth;
 		double total = Math.max(1e-6, h[0] + h[1] + h[2] + h[3]);
 		double right = ((h[0] + h[2]) - (h[1] + h[3])) / total; // > 0: the right side is weaker
 		double front = ((h[2] + h[3]) - (h[0] + h[1])) / total; // > 0: the front is weaker
 		double yaw = ((h[0] + h[3]) - (h[1] + h[2])) / total;
-		double torque = Math.min(1.0, s.motor * 2.5); // idle props push little
+		double torque = Math.min(1.0, s.motor * 2.5) * uneven; // idle props push little
 		target.z -= beyondAuthority(right) * IMBALANCE_RATE * torque; // roll right = negative Z
 		target.x -= beyondAuthority(front) * IMBALANCE_RATE * torque; // nose down = negative X
 		target.y -= beyondAuthority(yaw) * IMBALANCE_RATE * 0.3 * torque;
@@ -352,9 +383,9 @@ public final class DronePhysics {
 		return Math.signum(imbalance) * Math.max(0, Math.abs(imbalance) - FC_AUTHORITY);
 	}
 
-	/** Damaged props shake the quad, more the worse they are and the faster they spin. */
-	private void applyVibration(DroneState s, double dt) {
-		double amp = (1.0 - s.meanPropHealth()) * s.motor;
+	/** Damaged props shake the quad, more the worse they are and the faster they spin ({@code uneven} as in addImbalance). */
+	private void applyVibration(DroneState s, double uneven, double dt) {
+		double amp = (1.0 - s.meanPropHealth()) * s.motor * uneven;
 		if (amp <= 0) {
 			return;
 		}

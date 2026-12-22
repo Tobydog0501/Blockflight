@@ -55,7 +55,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, mobs, 0.8 or hitboxes)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, mobs, 0.8, hitboxes or kamikaze)
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
@@ -90,7 +90,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.8.1 && git push origin v0.8.1`.
+  2. Tag the commit: `git tag v0.8.2 && git push origin v0.8.2`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -103,7 +103,7 @@ The game test covers:
 - a drag in the OSD layout editor;
 - kamikaze warheads: entity even with Freecam selected, payload switch, Detonate, the lost-video static and the
   goggles coming off a second later, the impact fuse breaking a stone wall, an armed one left behind going off when
-  it lands, crafting every warhead size, a 7" with 1.5 kg;
+  it lands but not while it sits on a block, crafting every warhead size, a 7" with 1.5 kg;
 - the Creative Warhead: type button, the blast power slider and its limits, fixed 1.2 kg, the server cap;
 - 0.6.0 parts: the creative tab, fitting LiPos (wrong size refused), warheads within the weight limit, dropper
   loading, sneak pick-up, NO BATTERY, every frame size side by side;
@@ -149,9 +149,9 @@ The game test covers:
   thermobaric charge lighting TNT, leaving its debris in stacks and setting off another armed thermobaric drone (that
   used to crash the server); a drone dropped on its side or let go of on its edge coming to rest flat;
 - 0.8.1, the hitboxes: they fit the model for every frame and payload; arrows and a snowball at a flying drone's props and
-  frame; a bullet that hurts twice (as TaCZ's do) counting as one shot; what takes the whole drone down; what the crosshair
-  finds on a parked drone; F3+B (`62-hitboxes`). The mobs that shoot drones down have perfect aim, so their shots go between
-  the props into the frame;
+  frame; with every prop shot off it lies still when it's armed (`64-armed-without-props`); a bullet that hurts twice (as
+  TaCZ's do) counting as one shot; what takes the whole drone down; what the crosshair finds on a parked drone; F3+B
+  (`62-hitboxes`). The mobs that shoot drones down have perfect aim, so their shots go between the props into the frame;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;

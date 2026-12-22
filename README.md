@@ -98,7 +98,8 @@ the four props. **F3+B** shows them, the frame in red and the props in yellow.
 - **The frame:** the drone is wrecked with everything on it, and an armed warhead goes off.
 - **A prop:** only that prop suffers. An arrow, bolt or trident breaks it; anything else, like a TaCZ bullet, takes 10% per
   point of damage. Down to about 50% the quad still flies, only shaky. Below that it drifts and spins, and without a prop it
-  falls, but you can pick it up and fit Spare Props.
+  falls, but you can pick it up and fit Spare Props. Armed on the ground it lies still until the throttle nearly lifts it, then
+  tips over to the broken side. With every prop gone the motors run, but nothing moves it.
 - **All of it at once:** explosions, splash potions and wind charges wreck the drone. A punch knocks it down whole, as an item.
 
 Shots at the props are most of the hits, as they surround the frame. If a frame's *Prop damage* is off in the server rules,
@@ -163,8 +164,10 @@ holes are narrower. Obsidian and other blast-proof blocks stop any of them.
 
 - **Arm payload** (**Y** / switch) makes it live. It's separate from motor arming, and every new flight starts safe.
 - While armed it goes off when the drone **hits something nose-first**, or on **Detonate** (**U**), unless jammed.
-  A drone left behind armed goes off when it lands. Shot down armed, it goes off where it's hit; shot down safe, it's
-  wrecked, warhead and all.
+  Shot down armed, it goes off where it's hit; shot down safe, it's wrecked, warhead and all.
+- Taking the goggles off doesn't make it safe. A drone left armed in the air falls and goes off where it lands (any fall from
+  about 20 cm up). Left on the ground it stays there, live: a shot, a blast or a **punch** sets it off, and so does a fall when the
+  block under it is broken. To make it safe, put the goggles back on, or pick it up (sneak and right-click with an empty hand).
 - Kills count as the pilot's (or the shooter's, if it was shot down armed).
 - **Creative Warhead** (no recipe): right-click it in the air to pick the type and a power of 1–500. Always 1.2 kg,
   fits any 5"/7"/10". Huge blasts can make the server stutter for a moment; owners can cap them.

@@ -3,6 +3,7 @@ package net.blockflight.physics;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.junit.jupiter.api.Test;
@@ -121,6 +122,93 @@ class PropDamageTest {
 		}
 		assertTrue(s.up(new Vector3d()).y > 0.95, "still roughly level");
 		assertTrue(s.vel.y < -0.5, "sinks at what used to be hover throttle: " + s.vel.y);
+	}
+
+	/** Level on the floor, armed, with these props. */
+	private static DroneState onTheFloor(DroneProfile p, double... props) {
+		DroneState s = new DroneState();
+		s.resetAt(0, p.hitboxHeight() / 2, 0, 20);
+		System.arraycopy(props, 0, s.propHealth, 0, 4);
+		s.armed = true;
+		return s;
+	}
+
+	/** Steps it for this long. Returns how far it tilted at most (degrees). */
+	private static double tilt(DroneState s, FlightInput in, DroneProfile p, double seconds) {
+		DronePhysics phys = new DronePhysics(5);
+		double most = 0;
+		for (int i = 0; i < seconds / DronePhysics.DT; i++) {
+			phys.step(s, in, p, WALLS);
+			most = Math.max(most, Math.toDegrees(Math.acos(Rates.clamp(s.up(new Vector3d()).y, -1, 1))));
+		}
+		return most;
+	}
+
+	@Test
+	void withEveryPropGoneNothingTurnsIt() {
+		for (Frame f : Frame.values()) {
+			DroneProfile p = f.defaultHardware();
+			for (int mode = 0; mode < 4; mode++) {
+				FlightInput in = new FlightInput().set(1, -0.8, 1, 1);
+				in.turtle = mode == 3;
+				in.mode = mode < 3 ? FlightMode.values()[mode] : FlightMode.ACRO;
+				String what = f.label + (in.turtle ? " turtle" : " " + in.mode);
+
+				DroneState s = onTheFloor(p, 0, 0, 0, 0);
+				Quaterniond before = new Quaterniond(s.rot);
+				double y = s.pos.y;
+				tilt(s, in, p, 3);
+				assertEquals(1, Math.abs(s.rot.dot(before)), 1e-12, what + ": lies still on the ground");
+				assertEquals(y, s.pos.y, 1e-6, what + ": doesn't lift off");
+				assertTrue(in.turtle || s.motor > 0.9, what + ": but its motors run, " + s.motor);
+
+				// In the air it tumbles on like its twin with the motors off.
+				DroneState armed = new DroneState();
+				DroneState off = new DroneState();
+				for (DroneState d : new DroneState[] {armed, off}) {
+					d.resetAt(0, 300, 0, 20);
+					d.vel.set(9, 2, -4);
+					d.omega.set(5, -2, 8);
+					java.util.Arrays.fill(d.propHealth, 0);
+				}
+				armed.armed = true;
+				DronePhysics a = new DronePhysics(6);
+				DronePhysics b = new DronePhysics(6);
+				for (int i = 0; i < 1000; i++) {
+					a.step(armed, in, p, Collider.NONE);
+					b.step(off, in, p, Collider.NONE);
+				}
+				assertEquals(off.rot, armed.rot, what + ": tumbles as if the motors were off");
+				assertEquals(off.pos, armed.pos, what + ": and falls like it");
+			}
+		}
+	}
+
+	@Test
+	void theStubOfOnePropDoesNotSpinIt() {
+		for (double left : new double[] {0.002, 0.02, 0.1}) {
+			for (double throttle : new double[] {0, 0.5, 1}) {
+				DroneState s = onTheFloor(profile(), left, 0, 0, 0);
+				Quaterniond before = new Quaterniond(s.rot);
+				tilt(s, new FlightInput().set(0, 0, 0, throttle), profile(), 5);
+				assertEquals(1, Math.abs(s.rot.dot(before)), 1e-9, left + " of a prop at throttle " + throttle + ": lies still");
+			}
+		}
+	}
+
+	/** Its weight holds it down: it only tips over once the throttle nearly lifts it, not as soon as it's armed. */
+	@Test
+	void aBrokenPropTipsItOverWithTheThrottleNotOnArming() {
+		for (Frame f : Frame.values()) {
+			DroneProfile p = f.defaultHardware();
+			for (double[] props : new double[][] {{0, 1, 1, 1}, {0, 0, 1, 1}, {0, 0, 0, 1}, {0.2, 1, 1, 1}}) {
+				String what = f.label + " with props " + java.util.Arrays.toString(props);
+				DroneState s = onTheFloor(p, props);
+				assertTrue(tilt(s, new FlightInput(), p, 5) < 0.1, what + ": lies still at idle");
+				double lift = GpsRescue.stickFor(Math.min(1, 1.6 * DronePhysics.hoverMotorFraction(p)), p);
+				assertTrue(tilt(s, new FlightInput().set(0, 0, 0, lift), p, 2) > 60, what + ": tips over with the throttle up");
+			}
+		}
 	}
 
 	@Test

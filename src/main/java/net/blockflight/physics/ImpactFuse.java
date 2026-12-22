@@ -11,6 +11,9 @@ import org.joml.Vector3dc;
  * a quad flies pitched far forward, and the uptilted camera is what points along the flight path, so whatever is in
  * the middle of the goggles is what sets it off. Level landings, backing or sliding sideways into something, and
  * glancing scrapes don't.
+ *
+ * <p>Left behind armed, the drone falls and tumbles instead of flying at something, so then a hit of {@link #MIN_SPEED} from
+ * any side does it (DroneEntity). Lying on the ground is far below that: gravity presses it down at 0.02 m/s.
  */
 public final class ImpactFuse {
 	/** Slowest hit, in m/s into the obstacle, that fires the fuse. */

@@ -95,7 +95,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / 0.8 / hitboxes: just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / 0.8 / hitboxes / kamikaze: just that part (quicker when working on it).
+			if ("kamikaze".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				kamikaze(ctx, world);
+				return;
+			}
 			if ("hitboxes".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				world.getServer().runCommand("give @a blockflight:radio");
 				ctx.waitTicks(5);
@@ -1204,6 +1208,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.takeScreenshot("23-kamikaze-crater");
 
 		armedLeftBehind(ctx, world, base);
+		armedLeftOnTheGround(ctx, world, base);
 
 		ctx.runOnClient(mc -> {
 			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
@@ -1256,6 +1261,65 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(drops == 0, "a kamikaze that went off must not drop as an item");
 		world.getServer().runCommand("kill @e[type=item]");
 		world.getServer().runCommand("fill " + padBox + " minecraft:air");
+	}
+
+	/**
+	 * Armed, but left sitting on a block: it doesn't go off by itself (it used to, as soon as the goggles came off). It stays
+	 * live, though, until the goggles are back on: with the block gone it falls and goes off where it lands, and so it does if
+	 * someone punches it.
+	 */
+	private void armedLeftOnTheGround(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos base) {
+		net.minecraft.core.BlockPos pad = base.offset(-6, 0, 0);
+		net.minecraft.core.BlockPos block = pad.above(4);
+		world.getServer().runCommand(fill(pad.offset(-1, 0, -1), pad.offset(1, 7, 1), "minecraft:air"));
+		world.getServer().runCommand(fill(pad.offset(-1, 0, -1), pad.offset(1, 0, 1), "minecraft:stone"));
+		world.getServer().runCommand(fill(block, block, "minecraft:stone"));
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnDrone(srv,
+			new net.minecraft.world.phys.Vec3(block.getX() + 0.5, block.getY() + 1, block.getZ() + 0.5), Frame.FIVE, true, Warhead.of(WarheadType.HE, 3), null));
+		java.util.function.Predicate<net.minecraft.server.MinecraftServer> sits = srv ->
+			srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d && d.isResting();
+		waitForServer(ctx, world, sits, 60, "the kamikaze should come to rest on the block");
+		for (int flight = 0; flight < 2; flight++) {
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitFor(mc -> FpvSession.get().active(), 60);
+			assertTrue(ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id), "should fly the kamikaze on the block");
+			assertTrue(!serverPayloadArmed(world, id), "with the goggles back on it's safe again");
+			ctx.getInput().pressKey(Bindings.key(Action.ARM_PAYLOAD));
+			for (int i = 0; i < 20 && !serverPayloadArmed(world, id); i++) {
+				ctx.waitTick();
+			}
+			assertTrue(serverPayloadArmed(world, id), "the server should learn that the payload is armed");
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+			ctx.waitTicks(60);
+			boolean sitting = world.getServer().computeOnServer(sits::test);
+			boolean live = serverPayloadArmed(world, id);
+			System.out.println("[blockflight-test] armed kamikaze left on the ground: after 3 s still there " + sitting + ", armed " + live);
+			assertTrue(sitting, "an armed kamikaze left on the ground must not go off by itself");
+			assertTrue(live, "it stays armed");
+		}
+		int stoneBefore = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
+		world.getServer().runCommand(fill(block, block, "minecraft:air"));
+		waitForServer(ctx, world, srv -> srv.overworld().getEntity(id) == null, 60, "once the block is gone it should fall and go off");
+		int stoneAfter = world.getServer().computeOnServer(srv -> countStoneAround(srv, pad));
+		System.out.println("[blockflight-test] ... and with the block under it gone: stone " + stoneBefore + " -> " + stoneAfter);
+		assertTrue(stoneAfter < stoneBefore, "the payload should go off where it lands");
+		world.getServer().runCommand(fill(pad.offset(-1, 0, -1), pad.offset(1, 0, 1), "minecraft:stone"));
+		int stonePunched = world.getServer().computeOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var level = srv.overworld();
+			var d = (net.blockflight.entity.DroneEntity) level.getEntity(spawnDrone(srv,
+				new net.minecraft.world.phys.Vec3(pad.getX() + 0.5, pad.getY() + 1, pad.getZ() + 0.5), Frame.FIVE, true, Warhead.of(WarheadType.HE, 3), null));
+			d.setPilot(player.getUUID());
+			d.setPayloadArmed(true);
+			d.setPilot(null);
+			d.hurtServer(level, level.damageSources().playerAttack(player), 1);
+			return countStoneAround(srv, pad);
+		});
+		System.out.println("[blockflight-test] ... and punched: stone 9 -> " + stonePunched);
+		assertTrue(stonePunched < 9, "a punch sets off an armed kamikaze on the ground");
+		world.getServer().runCommand("kill @e[type=item]");
+		world.getServer().runCommand(fill(pad.offset(-1, 0, -1), pad.offset(1, 0, 1), "minecraft:air"));
 	}
 
 	/** 0.8.0: the bug fixes, the collision box that tilts, blocks in a jammer's way, and the flight summary. */
@@ -1811,7 +1875,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * Shots straight down at a drone hovering in mid-air: an arrow breaks the prop it hits and nothing else, the next one goes
-	 * through where that prop was, a snowball chips another, and an arrow at the frame brings the drone down.
+	 * through where that prop was, a snowball chips another. With every prop shot off, nothing turns it when it's armed. An
+	 * arrow at the frame brings the drone down.
 	 */
 	private void shotAtTheProps(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		enterQuickDeploy(ctx);
@@ -1869,6 +1934,13 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		shootAt.accept("snowball", DroneState.REAR_RIGHT);
 		String snowball = props.get();
 		log.append(" -> snowball at the rear right: ").append(snowball);
+		for (int prop : new int[] {DroneState.FRONT_RIGHT, DroneState.REAR_LEFT, DroneState.REAR_RIGHT}) {
+			shootAt.accept("arrow", prop);
+		}
+		String none = props.get();
+		log.append(" -> arrows at the other three: ").append(none);
+		double[] still = armWithoutProps(ctx);
+		hold.accept(10); // back up in the air
 		shootAt.accept("arrow", net.blockflight.entity.DroneHitboxes.FRAME);
 		String gone = props.get();
 		log.append(" -> arrow at the frame: ").append(gone);
@@ -1876,9 +1948,49 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(afterArrow.equals("0.0 1.0 1.0 1.0, 4 boxes"), "an arrow breaks the prop it hits, and only that: " + afterArrow);
 		assertTrue(through.equals(afterArrow), "nothing to hit any more where it was: " + through);
 		assertTrue(snowball.equals("0.0 1.0 1.0 0.9, 4 boxes"), "a snowball chips a prop: " + snowball);
+		assertTrue(none.equals("0.0 0.0 0.0 0.0, 1 boxes"), "every prop shot off: " + none);
+		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] armed without props, sticks out: turned %.4f degrees, moved %.4f blocks, motors at %.2f%n",
+			still[0], still[1], still[2]);
+		assertTrue(still[2] > 0.4, "the motors do run without props: " + still[2]);
+		assertTrue(still[0] < 0.1 && still[1] < 0.01, "but they don't turn or move the drone: " + still[0] + " degrees, " + still[1] + " blocks");
 		assertTrue(gone.equals("gone"), "an arrow at the frame destroys the drone: " + gone);
 		assertTrue(droneItemsAround(world, hover) == 0, "and wrecks it");
 		ctx.waitTicks(5);
+	}
+
+	/**
+	 * Lets the drone we fly, which has no props left, fall to the ground, arms it, and holds the sticks out at half throttle for
+	 * two seconds. Returns how far that turned it (degrees) and moved it (blocks) at most, and how fast the motors ran (0..1).
+	 */
+	private static double[] armWithoutProps(ClientGameTestContext ctx) {
+		ctx.waitTicks(80); // it bounces, and the spin from that takes a while to die out
+		DroneState down = ctx.computeOnClient(mc -> new DroneState().copyFrom(FpvSession.get().state()));
+		assertTrue(down.onGround, "it should have fallen to the ground");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().armed), "a drone without props still arms");
+		ctx.runOnClient(mc -> {
+			JoystickManager.get().setTestAxes(sticks(0.8F, 0.6F, 0, 1));
+			ClientConfig.get().cameraView = ClientConfig.CameraView.CHASE;
+		});
+		double[] most = new double[3];
+		for (int i = 0; i < 40; i++) {
+			ctx.waitTick();
+			double[] now = ctx.computeOnClient(mc -> {
+				DroneState st = FpvSession.get().state();
+				double turned = 2 * Math.toDegrees(Math.acos(Math.min(1, Math.abs(st.rot.dot(down.rot)))));
+				return new double[] {turned, st.pos.distance(down.pos), st.motor};
+			});
+			for (int k = 0; k < 3; k++) most[k] = Math.max(most[k], now[k]);
+		}
+		ctx.takeScreenshot("64-armed-without-props");
+		ctx.runOnClient(mc -> {
+			JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0));
+			ClientConfig.get().cameraView = ClientConfig.CameraView.FPV;
+		});
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		return most;
 	}
 
 	/**
