@@ -3,6 +3,7 @@ package net.blockflight.forge;
 //? if forge {
 /*import net.blockflight.Blockflight;
 import net.blockflight.network.Net;
+import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
@@ -34,6 +35,7 @@ public class BlockflightForge {
 		// The registries are only open during their RegisterEvent. Loading a registry class registers its entries.
 		modBus.addListener((RegisterEvent event) -> {
 			if (event.getRegistryKey().equals(Registries.BLOCK)) ModBlocks.init();
+			else if (event.getRegistryKey().equals(Registries.BLOCK_ENTITY_TYPE)) ModBlockEntities.init();
 			else if (event.getRegistryKey().equals(Registries.ENTITY_TYPE)) ModEntities.init();
 			else if (event.getRegistryKey().equals(Registries.ITEM)) ModItems.init();
 			else if (event.getRegistryKey().equals(Registries.POINT_OF_INTEREST_TYPE)) ModBlocks.registerPoi();

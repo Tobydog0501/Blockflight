@@ -8,6 +8,8 @@ import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.item.HandheldJammerItem;
 import net.blockflight.item.HintItem;
 import net.blockflight.item.DroneItem;
+import net.blockflight.item.RadarLinkedBlockItem;
+import net.blockflight.item.RadarMapItem;
 import net.blockflight.item.RadioItem;
 import net.blockflight.item.WarheadItem;
 import net.blockflight.payload.Warhead;
@@ -77,6 +79,26 @@ public final class ModItems {
 		/*new Item.Properties().durability(600));
 		*///?}
 	public static final Item DRONE_JAMMER = register("drone_jammer", p -> new BlockItem(ModBlocks.DRONE_JAMMER, p),
+		//? if >=1.21.11 {
+		new Item.Properties().useBlockDescriptionPrefix());
+		//?} else {
+		/*new Item.Properties());
+		*///?}
+	public static final Item DRONE_RADAR = register("drone_radar", p -> new BlockItem(ModBlocks.DRONE_RADAR, p),
+		//? if >=1.21.11 {
+		new Item.Properties().useBlockDescriptionPrefix());
+		//?} else {
+		/*new Item.Properties());
+		*///?}
+	/** Linked to a radar by right-clicking it, it shows the radar's scope while held. */
+	public static final Item RADAR_MAP = register("radar_map", RadarMapItem::new, new Item.Properties().stacksTo(1));
+	public static final Item RADAR_SCREEN = register("radar_screen", p -> new RadarLinkedBlockItem(ModBlocks.RADAR_SCREEN, p, "tooltip.blockflight.radar_screen"),
+		//? if >=1.21.11 {
+		new Item.Properties().useBlockDescriptionPrefix());
+		//?} else {
+		/*new Item.Properties());
+		*///?}
+	public static final Item DRONE_ALARM = register("drone_alarm", p -> new RadarLinkedBlockItem(ModBlocks.DRONE_ALARM, p, "tooltip.blockflight.drone_alarm"),
 		//? if >=1.21.11 {
 		new Item.Properties().useBlockDescriptionPrefix());
 		//?} else {
@@ -183,5 +205,9 @@ public final class ModItems {
 		output.accept(new ItemStack(RADIO));
 		output.accept(new ItemStack(HANDHELD_JAMMER));
 		output.accept(new ItemStack(DRONE_JAMMER));
+		output.accept(new ItemStack(DRONE_RADAR));
+		output.accept(new ItemStack(RADAR_MAP));
+		output.accept(new ItemStack(RADAR_SCREEN));
+		output.accept(new ItemStack(DRONE_ALARM));
 	}
 }

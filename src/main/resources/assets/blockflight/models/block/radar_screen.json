@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "blockflight:block/radar_screen_side",
+    "front": "blockflight:block/radar_screen_front",
+    "side": "blockflight:block/radar_screen_side"
+  }
+}

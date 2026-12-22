@@ -37,6 +37,10 @@ public final class ServerConfig {
 	public static final int MAX_LIGHT_LEVEL = 15;
 	/** Largest jammer radius / handheld jammer range (blocks). */
 	public static final int MAX_JAMMER_RANGE = 256;
+	/** Largest radar range (blocks). */
+	public static final int MAX_RADAR_RANGE = 512;
+	public static final int MAX_RADAR_HEIGHT = 64;
+	public static final float MAX_RADAR_DELAY = 30;
 	private static final Gson COMPACT = new Gson();
 	private static ServerConfig instance = new ServerConfig();
 
@@ -97,6 +101,15 @@ public final class ServerConfig {
 	public int handheldJammerRange = 64;
 	/** Half-angle (degrees) of the Handheld Jammer's cone. */
 	public float handheldJammerAngle = 20;
+	/**
+	 * How far (blocks) a Drone Radar sees the biggest drone, the 10", with nothing in the way; smaller ones are seen
+	 * less far (3" 55 %, 5" 71 %, 7" 84 %). 0 = radars are off.
+	 */
+	public int radarRange = 160;
+	/** A radar only sees drones at least this many blocks above it. */
+	public int radarMinHeight = 3;
+	/** A drone has to stay in a radar's view for longer than this (seconds) before it's detected. */
+	public float radarDelaySeconds = 1;
 	/**
 	 * Hostile ranged mobs (skeletons, pillagers, witches, blazes, ghasts...) shoot at piloted drones they can see, before
 	 * their own target.
@@ -235,6 +248,9 @@ public final class ServerConfig {
 		cfg.handheldJammerRange = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.handheldJammerRange));
 		cfg.mobAccuracyPercent = Math.max(Accuracy.MIN_PERCENT, Math.min(Accuracy.MAX_PERCENT, cfg.mobAccuracyPercent));
 		cfg.waterSignalLossPercent = Math.max(0, Math.min(100, cfg.waterSignalLossPercent));
+		cfg.radarRange = Math.max(0, Math.min(MAX_RADAR_RANGE, cfg.radarRange));
+		cfg.radarMinHeight = Math.max(0, Math.min(MAX_RADAR_HEIGHT, cfg.radarMinHeight));
+		cfg.radarDelaySeconds = Float.isFinite(cfg.radarDelaySeconds) ? Math.max(0, Math.min(MAX_RADAR_DELAY, cfg.radarDelaySeconds)) : 1;
 		cfg.handheldJammerAngle = Float.isFinite(cfg.handheldJammerAngle) ? Math.max(1, Math.min(90, cfg.handheldJammerAngle)) : 20;
 		return cfg;
 	}

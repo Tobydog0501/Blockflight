@@ -2,7 +2,10 @@ package net.blockflight.registry;
 
 import java.util.function.Function;
 import net.blockflight.Blockflight;
+import net.blockflight.block.AlarmBlock;
 import net.blockflight.block.JammerBlock;
+import net.blockflight.block.RadarBlock;
+import net.blockflight.block.RadarScreenBlock;
 //? if fabric && >=26.1 {
 import java.util.Set;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
@@ -28,6 +31,29 @@ public final class ModBlocks {
 		.requiresCorrectToolForDrops()
 		.sound(SoundType.METAL)
 		.lightLevel(state -> state.getValue(JammerBlock.POWERED) ? 7 : 0));
+
+	/** Tracks the drones flying above it. */
+	public static final Block DRONE_RADAR = register("drone_radar", RadarBlock::new, BlockBehaviour.Properties.of()
+		.mapColor(MapColor.METAL)
+		.strength(3.0F, 6.0F)
+		.requiresCorrectToolForDrops()
+		.sound(SoundType.METAL)
+		.noOcclusion());
+	/** Shows a radar's scope on its front. */
+	public static final Block RADAR_SCREEN = register("radar_screen", RadarScreenBlock::new, BlockBehaviour.Properties.of()
+		.mapColor(MapColor.METAL)
+		.strength(3.0F, 6.0F)
+		.requiresCorrectToolForDrops()
+		.sound(SoundType.METAL)
+		.lightLevel(state -> 5));
+	/** A siren set off by redstone or by a radar. */
+	public static final Block DRONE_ALARM = register("drone_alarm", AlarmBlock::new, BlockBehaviour.Properties.of()
+		.mapColor(MapColor.COLOR_RED)
+		.strength(2.0F, 6.0F)
+		.requiresCorrectToolForDrops()
+		.sound(SoundType.METAL)
+		.noOcclusion()
+		.lightLevel(state -> state.getValue(AlarmBlock.POWERED) ? 12 : 0));
 
 	/** Jammers are points of interest, so the server can find the ones near a drone without scanning blocks. */
 	public static final ResourceKey<PoiType> JAMMER_POI = ResourceKey.create(Registries.POINT_OF_INTEREST_TYPE, Blockflight.id("drone_jammer"));

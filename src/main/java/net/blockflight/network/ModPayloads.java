@@ -1,6 +1,10 @@
 package net.blockflight.network;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.blockflight.Blockflight;
+import net.blockflight.radar.RadarTracks;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -410,6 +414,62 @@ public final class ModPayloads {
 		}
 	}
 
+	/**
+	 * What a radar display shows: the Portable Radar Map in the player's hand, or the Radar Screen at
+	 * {@code display}. Contacts are relative to the radar; {@code range} is the edge of the scope in blocks.
+	 */
+	public record RadarS2C(BlockPos display, boolean handheld, int status, BlockPos radar, int range, List<RadarTracks.Contact> contacts)
+		implements CustomPacketPayload {
+		public static final int OK = 0;
+		/** Not linked to a radar. */
+		public static final int NO_RADAR = 1;
+		/** Its radar can't be heard (gone, too far to be loaded, another dimension, radars are off). */
+		public static final int NO_SIGNAL = 2;
+		private static final int MAX_CONTACTS = 256;
+		public static final Type<RadarS2C> TYPE = new Type<>(Blockflight.id("radar"));
+		public static final StreamCodec<FriendlyByteBuf, RadarS2C> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeBlockPos(p.display);
+				buf.writeBoolean(p.handheld);
+				buf.writeByte(p.status);
+				buf.writeBlockPos(p.radar);
+				buf.writeVarInt(p.range);
+				int n = Math.min(MAX_CONTACTS, p.contacts.size());
+				buf.writeVarInt(n);
+				for (int i = 0; i < n; i++) {
+					RadarTracks.Contact c = p.contacts.get(i);
+					buf.writeFloat(c.dx());
+					buf.writeFloat(c.dz());
+					buf.writeVarInt(c.height());
+					buf.writeBoolean(c.friend());
+				}
+			},
+			buf -> {
+				BlockPos display = buf.readBlockPos();
+				boolean handheld = buf.readBoolean();
+				int status = buf.readByte();
+				BlockPos radar = buf.readBlockPos();
+				int range = buf.readVarInt();
+				int n = Math.min(MAX_CONTACTS, buf.readVarInt());
+				List<RadarTracks.Contact> contacts = new ArrayList<>(n);
+				for (int i = 0; i < n; i++) {
+					contacts.add(new RadarTracks.Contact(buf.readFloat(), buf.readFloat(), buf.readVarInt(), buf.readBoolean()));
+				}
+				return new RadarS2C(display, handheld, status, radar, range, contacts);
+			}
+		);
+
+		/** A display with no picture, and why. */
+		public static RadarS2C blank(BlockPos display, boolean handheld, int status, BlockPos radar) {
+			return new RadarS2C(display, handheld, status, radar, 0, List.of());
+		}
+
+		@Override
+		public Type<RadarS2C> type() {
+			return TYPE;
+		}
+	}
+
 	public static final int MAX_RULES_JSON = 8192;
 
 	private static void writeProps(FriendlyByteBuf buf, float[] props) {
@@ -452,5 +512,6 @@ public final class ModPayloads {
 		Net.toClient(VideoLostS2C.TYPE, VideoLostS2C.CODEC);
 		Net.toClient(FrameSpecsS2C.TYPE, FrameSpecsS2C.CODEC);
 		Net.toClient(SignalRulesS2C.TYPE, SignalRulesS2C.CODEC);
+		Net.toClient(RadarS2C.TYPE, RadarS2C.CODEC);
 	}
 }

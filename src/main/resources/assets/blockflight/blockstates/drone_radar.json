@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "powered=false": {
+      "model": "blockflight:block/drone_radar"
+    },
+    "powered=true": {
+      "model": "blockflight:block/drone_radar_on"
+    }
+  }
+}

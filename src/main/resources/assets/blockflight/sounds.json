@@ -138,5 +138,13 @@
         "attenuation_distance": 112
       }
     ]
+  },
+  "alarm": {
+    "subtitle": "subtitles.blockflight.alarm",
+    "sounds": [
+      {
+        "name": "minecraft:note/bit"
+      }
+    ]
   }
 }

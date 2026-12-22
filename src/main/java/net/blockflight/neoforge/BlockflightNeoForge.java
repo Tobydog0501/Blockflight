@@ -3,6 +3,7 @@ package net.blockflight.neoforge;
 //? if neoforge {
 /*import net.blockflight.Blockflight;
 import net.blockflight.network.Net;
+import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
@@ -32,6 +33,7 @@ public class BlockflightNeoForge {
 		modBus.addListener(RegisterEvent.class, event -> {
 			if (event.getRegistryKey().equals(Registries.DATA_COMPONENT_TYPE)) ModComponents.init();
 			else if (event.getRegistryKey().equals(Registries.BLOCK)) ModBlocks.init();
+			else if (event.getRegistryKey().equals(Registries.BLOCK_ENTITY_TYPE)) ModBlockEntities.init();
 			else if (event.getRegistryKey().equals(Registries.ENTITY_TYPE)) ModEntities.init();
 			else if (event.getRegistryKey().equals(Registries.ITEM)) ModItems.init();
 			else if (event.getRegistryKey().equals(Registries.POINT_OF_INTEREST_TYPE)) ModBlocks.registerPoi();

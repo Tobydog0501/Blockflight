@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generates the mod's pixel-art textures (no external dependencies). Run from the repo root."""
+import math
 import os
 import struct
 import zlib
@@ -424,3 +425,178 @@ for name, art, fin, fin2 in (("vtx_1w", VTX_1W, "9aa4b0", "5e6874"), ("vtx_1g3",
     pal = {".": T, "p": hexc("1f7a3a"), "H": hexc(fin), "h": hexc(fin2), "g": hexc("d6a531"), "a": hexc("1c1c1c"),
            "r": hexc("ff3030"), "k": hexc("2a2a2a")}
     write_png(os.path.join(ROOT, "textures", "item", name + ".png"), from_art(art, pal))
+
+# ---------------------------------------------------------------- radar (scope, dish, blocks, map item)
+# The scope and everything drawn on it: one 128x128 texture, laid out as client/radar/RadarScope expects.
+scope = [[T for _ in range(128)] for _ in range(128)]
+SCOPE_BG, RING, RIM = (6, 22, 12, 245), (32, 92, 54, 255), (70, 84, 78, 255)
+for y in range(96):
+    for x in range(96):
+        dx, dy = x + 0.5 - 48, y + 0.5 - 48
+        d = (dx * dx + dy * dy) ** 0.5
+        if d > 47.5:
+            continue
+        c = SCOPE_BG
+        if d <= 44.5 and (x == 48 or y == 48):
+            c = (18, 54, 32, 255)                     # cross hairs
+        if any(abs(d - r) < 0.5 for r in (11, 22, 33, 44)):
+            c = RING                                  # a ring per quarter of the range
+        if d > 46.2:
+            c = RIM
+        scope[y][x] = c
+
+FONT = {
+    "0": "111101101101111", "1": "010110010010111", "2": "111001111100111", "3": "111001111001111", "4": "101101111001001",
+    "5": "111100111001111", "6": "111100111101111", "7": "111001001010010", "8": "111101111101111", "9": "111101111001111",
+    "+": "000010111010000", "A": "010101111101101", "D": "110101101101110", "G": "011100101101011", "I": "111010010010111",
+    "L": "100100100100111", "N": "10011101101110011001", "O": "111101101101111", "R": "110101110101101", "S": "011100010001110",
+}
+
+
+def glyph(img, ch, x, y, color, size=1):
+    """Draws a 5 pixel high character (times size); returns its width."""
+    width = len(FONT[ch]) // 5
+    for i, bit in enumerate(FONT[ch]):
+        if bit == "1":
+            for yy in range(size):
+                for xx in range(size):
+                    img[y + (i // width) * size + yy][x + (i % width) * size + xx] = color
+    return width * size
+
+
+# North mark, on a clear patch of the outer ring.
+for y in range(1, 9):
+    for x in range(45, 53):
+        if scope[y][x] != T:
+            scope[y][x] = SCOPE_BG
+glyph(scope, "N", 47, 3, (150, 220, 170, 255))
+
+# The beam: pivots on its bottom right corner, bright on the leading (right) edge with a fading trail behind it.
+for y in range(44):
+    for x in range(24):
+        dx, dy = 24 - (x + 0.5), 44 - (y + 0.5)
+        if dx * dx + dy * dy > 44 * 44:
+            continue
+        behind = math.degrees(math.atan2(dx, dy))
+        if x == 23:
+            scope[y][96 + x] = (120, 255, 150, 230)
+        elif behind < 28:
+            scope[y][96 + x] = (70, 220, 110, int(110 * (1 - behind / 28)))
+
+# Dots: a drone (red, or green for a friend) just swept, then fading twice; and the map's reader.
+DOT = [".###.", "#####", "#####", "#####", ".###."]
+for row, shades in ((48, ("ff2a2a", "d42020", "a81818")), (54, ("5dff6a", "46cc52", "349a3e"))):
+    for i, shade in enumerate(shades):
+        for y in range(5):
+            for x in range(5):
+                if DOT[y][x] == "#":
+                    scope[row + y][96 + i * 6 + x] = hexc(shade)
+YOU = ["..#..", "..#..", ".###.", ".###.", "##.##"]
+for y in range(5):
+    for x in range(5):
+        if YOU[y][x] == "#":
+            scope[48 + y][114 + x] = hexc("ffffff")
+
+for i, ch in enumerate("0123456789+"):
+    glyph(scope, ch, i * 4, 100, hexc("ff8a8a"))
+    glyph(scope, ch, 48 + i * 4, 100, hexc("a8ffb0"))
+
+
+def message(text, y):
+    """Double size text; returns its width."""
+    x = 0
+    for ch in text:
+        x += (glyph(scope, ch, x, y, hexc("ffb040"), 2) if ch != " " else 6) + 2
+    return x - 2
+
+
+assert message("NO RADAR", 106) == 64 and message("NO SIGNAL", 117) == 74  # RadarScope's NO_..._W
+write_png(os.path.join(ROOT, "textures", "gui", "radar.png"), scope)
+
+# The turning antenna (32x32), laid out as client/radar/RadarRenderer expects.
+dish = [[hexc("8b9298") for _ in range(32)] for _ in range(32)]
+for y in range(7):
+    for x in range(14):
+        edge = x in (0, 13) or y in (0, 6)
+        dish[y][x] = hexc("9aa2a8") if edge else (hexc("d6dbdf") if (x + y) % 2 else hexc("c2c9ce"))   # the face
+        dish[8 + y][x] = hexc("70777d") if edge or x % 4 == 1 else hexc("858c92")                      # its back
+for y in range(8):
+    for x in range(8):
+        dish[16 + y][x] = hexc("4a5056")                                                              # drive
+        dish[16 + y][8 + x] = hexc("2b2f33")                                                          # feed
+write_png(os.path.join(ROOT, "textures", "entity", "radar_dish.png"), dish)
+
+
+def panel(base, dark, light):
+    """A 16x16 metal panel with a bevel."""
+    img = [[hexc(base) for _ in range(16)] for _ in range(16)]
+    for i in range(16):
+        img[0][i] = img[i][0] = hexc(light)
+        img[15][i] = img[i][15] = hexc(dark)
+    return img
+
+
+def radar_base(on):
+    img = panel("5a6167", "3f454a", "7a8288")
+    for x in range(3, 13):
+        img[13][x] = hexc("2b2f33")                   # a slot, on the side faces' visible strip
+    for x in (12, 13):
+        img[13][x] = hexc("ff3a3a") if on else hexc("5a1414")
+        img[14][x] = hexc("c02020") if on else hexc("401010")
+    return img
+
+
+write_png(os.path.join(ROOT, "textures", "block", "drone_radar_base.png"), radar_base(False))
+write_png(os.path.join(ROOT, "textures", "block", "drone_radar_base_on.png"), radar_base(True))
+write_png(os.path.join(ROOT, "textures", "block", "drone_radar_top.png"), panel("666e75", "474d52", "868f96"))
+
+front = panel("33383d", "202428", "4a5056")
+for y in range(1, 15):
+    for x in range(1, 15):
+        front[y][x] = hexc("0a0f0c")
+write_png(os.path.join(ROOT, "textures", "block", "radar_screen_front.png"), front)
+side = panel("3b4146", "262a2e", "535a60")
+for y in range(5, 12, 2):
+    for x in range(4, 12):
+        side[y][x] = hexc("23272a")                   # vents
+write_png(os.path.join(ROOT, "textures", "block", "radar_screen_side.png"), side)
+
+write_png(os.path.join(ROOT, "textures", "block", "drone_alarm_base.png"), panel("4a4f54", "33373b", "646b71"))
+
+
+def dome(bright):
+    img = [[hexc("ff4a3a" if bright else "8c1c14") for _ in range(16)] for _ in range(16)]
+    for y in range(16):
+        for x in range(16):
+            if x % 5 == 0:
+                img[y][x] = hexc("ffb0a0" if bright else "a83028")
+            if y % 8 == 7:
+                img[y][x] = hexc("c02a20" if bright else "5e120c")
+    return img
+
+
+write_png(os.path.join(ROOT, "textures", "block", "drone_alarm_dome.png"), dome(False))
+# Going off: two frames, flashing (drone_alarm_dome_on.png.mcmeta).
+write_png(os.path.join(ROOT, "textures", "block", "drone_alarm_dome_on.png"), dome(True) + dome(False))
+
+RADAR_MAP = [
+    "............a...",
+    "............a...",
+    "..HHHHHHHHHHHH..",
+    "..HBBBBBBBBBBH..",
+    "..HBSSSSSSSSBH..",
+    "..HBSSggggSSBH..",
+    "..HBSgSSlSgSBH..",
+    "..HBSgSSlRgSBH..",
+    "..HBSgSSlSgSBH..",
+    "..HBSgRSSSgSBH..",
+    "..HBSSggggSSBH..",
+    "..HBSSSSSSSSBH..",
+    "..HBBBBBBBBBBH..",
+    "..HBkBkBBBrBBH..",
+    "..HHHHHHHHHHHH..",
+    "................",
+]
+RADAR_MAP_PAL = {".": T, "a": hexc("9a9a9a"), "H": hexc("23272a"), "B": hexc("4a5a3a"), "S": hexc("06160c"), "g": hexc("2f7a48"),
+                 "l": hexc("78ff96"), "R": hexc("ff2a2a"), "k": hexc("1a1a1a"), "r": hexc("ff3a3a")}
+write_png(os.path.join(ROOT, "textures", "item", "radar_map.png"), from_art(RADAR_MAP, RADAR_MAP_PAL))

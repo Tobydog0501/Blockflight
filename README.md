@@ -15,6 +15,7 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 - **Multiplayer:** other players see your drone, can shoot it down (arrows, TaCZ guns...), and hostile ranged mobs
   shoot at it. A drone shot down or blown up is wrecked with everything on it; only a punch knocks it down as an
   item. Jammer block and handheld jammer.
+- **Drone radar:** a radar block with a portable map, a screen block and an alarm, so you know when one is coming.
 - **Freecam mode:** a client-only rig with the same physics that works on vanilla servers, and in
   [Replay Mod](https://www.replaymod.com/) replays (Fabric).
 - All items are in the creative inventory's **Blockflight** tab. Mod Menu / NeoForge *Config* opens the settings.
@@ -162,6 +163,36 @@ one; it falls with the drone's speed and goes off by type where it lands. The dr
 with the payload armed, all its warheads fall live.
 **Down camera** (**Z**) points the FPV camera straight down with an impact marker where a bomb would land now.
 
+## Radar
+
+| Item | Recipe | What it does |
+| --- | --- | --- |
+| Drone Radar | copper, ender eye, copper / lightning rod / iron, redstone block, iron | Tracks the drones flying above it. Gives a full redstone signal while it tracks a red one. |
+| Portable Radar Map | lightning rod / copper, glass pane, copper / iron, redstone, iron | Shows the radar's scope on your screen while you hold it. The white arrow is you. |
+| Radar Screen | 3 iron / 3 glass panes / copper, redstone, copper | Shows the scope on its front, for everyone within 64 blocks. |
+| Drone Alarm | red stained glass / iron, note block, iron / iron, redstone, iron | A siren (heard 64 blocks away) and a flashing light. |
+
+**Linking:** right-click the radar with the map, the screen or the alarm in your hand, then place it if it's a block.
+Sneak to place a block against the radar instead. To link a placed block to another radar, break it and link it again.
+A link works anywhere in the same dimension. The alarm goes off on redstone too, so one next to the radar needs no
+link, and the radar's redstone signal can switch on a Drone Jammer, lamps or dispensers.
+
+**What it sees.** A drone is detected once it has been at least 3 blocks above the radar, in range and in view, for
+more than a second (server rules *Radar minimum height*, *Radar detection time* and *Radar range*):
+
+- **Range** goes with the drone's size, as for a real radar: 88 blocks for a 3", 113 for a 5", 134 for a 7" and 160 for
+  a 10", in a straight line.
+- **Blocks in the way:** ground, stone, wood, water, metal and full glass blocks stop the beam. Leaves and glass panes only
+  shorten the range. Put the radar on a hill or a roof; a pilot can hide behind one.
+- **Movement:** it notices turning props or a moving drone, also one falling after its pilot left the goggles. One parked
+  on a roof with its motors off doesn't show.
+- **The scope** is north up, with a ring every quarter of the range. The antenna turns once a second, and each point is
+  where the drone was when the beam last passed, with its height above the radar. A drone that drops out of view keeps
+  its last point for 2 seconds.
+- **Red or green:** green points are drones that belong to whoever placed the radar. They don't set off the alarm or the
+  redstone signal. It goes by the drone, not the pilot, so a stolen drone still shows green.
+- **Freecam** can't be detected, or jammed: it's a camera, not a drone in the world.
+
 ## Keys
 
 Change keys in *Options › Controls › Key Binds › Blockflight*, and Hold/Toggle in *Switch Bindings*.
@@ -213,7 +244,7 @@ arrow keys pitch and roll.
   operators. Among them: `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
   `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
-  `handheldJammerRange`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
+  `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
   `5in`, `7in`, `10in`; a value left out keeps its default).
 
 **Upgrading to 0.6.0:** old Kamikaze Drones still work: placed ones, and old items when you place them, are a 5" with
@@ -223,6 +254,8 @@ a pack and an HE warhead of the same strength. Old FPV Drones and LiPos are the 
 
 - Collision uses an axis-aligned box that doesn't rotate with the quad.
 - Watching needs the pilot's drone to be loaded near you.
+- A radar only works while the game is running its chunk (a player is near enough, or it's force-loaded). Its maps show
+  NO SIGNAL otherwise.
 - If the server crashes while someone flies with the *Flashlight* on, up to three invisible light blocks can be left
   behind.
 

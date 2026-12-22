@@ -7,6 +7,7 @@ import java.util.UUID;
 import net.blockflight.payload.Loadout;
 import net.blockflight.payload.Warhead;
 import net.blockflight.payload.WarheadType;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.util.Unit;
 //? if >=1.20.5 {
@@ -164,6 +165,17 @@ public final class ModComponents {
 	);
 	//?} else {
 	/*public static final ItemComponent<String> VTX = new ItemComponent<>("blockflight:vtx", Codec.STRING);
+	*///?}
+
+	/** The Drone Radar a Portable Radar Map, Radar Screen or Drone Alarm item is linked to. */
+	//? if >=1.20.5 {
+	public static final DataComponentType<GlobalPos> LINKED_RADAR = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("linked_radar"),
+		DataComponentType.<GlobalPos>builder().persistent(GlobalPos.CODEC).networkSynchronized(GlobalPos.STREAM_CODEC).build()
+	);
+	//?} else {
+	/*public static final ItemComponent<GlobalPos> LINKED_RADAR = new ItemComponent<>("blockflight:linked_radar", GlobalPos.CODEC);
 	*///?}
 
 	private ModComponents() {

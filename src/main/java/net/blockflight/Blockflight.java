@@ -4,6 +4,7 @@ import net.blockflight.compat.TaczCompat;
 import net.blockflight.config.LegacyConfig;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.network.ModPayloads;
+import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
@@ -39,6 +40,7 @@ public final class Blockflight {
 		ModComponents.init();
 		ModBlocks.init();
 		ModBlocks.registerPoi();
+		ModBlockEntities.init();
 		ModEntities.init();
 		ModItems.init();
 		ModTabs.init();

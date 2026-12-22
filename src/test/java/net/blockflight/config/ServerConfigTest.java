@@ -112,6 +112,23 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void radarRulesDefaultAndAreClamped() {
+		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 6}");
+		assertEquals(160, cfg.radarRange);
+		assertEquals(3, cfg.radarMinHeight);
+		assertEquals(1F, cfg.radarDelaySeconds);
+		cfg = ServerConfig.parse("{\"radarRange\": 9999, \"radarMinHeight\": 500, \"radarDelaySeconds\": 1000}");
+		assertEquals(ServerConfig.MAX_RADAR_RANGE, cfg.radarRange);
+		assertEquals(ServerConfig.MAX_RADAR_HEIGHT, cfg.radarMinHeight);
+		assertEquals(ServerConfig.MAX_RADAR_DELAY, cfg.radarDelaySeconds);
+		cfg = ServerConfig.parse("{\"radarRange\": -5, \"radarMinHeight\": -5, \"radarDelaySeconds\": -1}");
+		assertEquals(0, cfg.radarRange);
+		assertEquals(0, cfg.radarMinHeight);
+		assertEquals(0F, cfg.radarDelaySeconds);
+		assertEquals(2.5F, ServerConfig.parse("{\"radarDelaySeconds\": 2.5}").radarDelaySeconds);
+	}
+
+	@Test
 	void rulesRoundTripThroughJson() {
 		// The Server Rules screen sends toJson() back; reading it must give the same rules.
 		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 6, \"persistentWear\": false, \"jammerRadius\": 12,"

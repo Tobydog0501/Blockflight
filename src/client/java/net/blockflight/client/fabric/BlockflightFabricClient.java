@@ -4,10 +4,14 @@ package net.blockflight.client.fabric;
 import net.blockflight.Blockflight;
 import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.binding.Bindings;
+import net.blockflight.client.radar.RadarHud;
+import net.blockflight.client.radar.RadarRenderer;
+import net.blockflight.client.radar.RadarScreenRenderer;
 import net.blockflight.client.render.DroneModel;
 import net.blockflight.client.render.DroneRenderer;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModEntities;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -17,6 +21,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.resources.Identifier;
 //? if >=26.1 {
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -61,7 +66,10 @@ public class BlockflightFabricClient implements ClientModInitializer {
 		EntityRendererRegistry.register(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
 		EntityRendererRegistry.register(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
 		EntityRendererRegistry.register(ModEntities.DROPPED_WARHEAD, net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+		BlockEntityRenderers.register(ModBlockEntities.RADAR, RadarRenderer::new);
+		BlockEntityRenderers.register(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);
 
+		HudElementRegistry.addLast(Blockflight.id("radar"), new RadarHud());
 		HudElementRegistry.addLast(Blockflight.id("osd"), new OsdRenderer());
 		for (Identifier id : HIDDEN_IN_FPV) {
 			HudElementRegistry.replaceElement(id, original -> (HudElement) (graphics, delta) -> {

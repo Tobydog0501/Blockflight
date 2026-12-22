@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "blockflight:block/radar_screen"
+    },
+    "facing=east": {
+      "model": "blockflight:block/radar_screen",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "blockflight:block/radar_screen",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "blockflight:block/radar_screen",
+      "y": 270
+    }
+  }
+}

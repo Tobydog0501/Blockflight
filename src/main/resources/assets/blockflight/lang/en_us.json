@@ -131,5 +131,16 @@
   "message.blockflight.drone_destroyed_released": "Drone hit! The dropper released its warheads.",
   "key.blockflight.drop": "Drop warhead (dropper)",
   "key.blockflight.camera_down": "Camera straight down",
-  "subtitles.blockflight.motor": "Drone buzzes"
+  "subtitles.blockflight.motor": "Drone buzzes",
+  "block.blockflight.drone_radar": "Drone Radar",
+  "block.blockflight.radar_screen": "Radar Screen",
+  "block.blockflight.drone_alarm": "Drone Alarm",
+  "item.blockflight.radar_map": "Portable Radar Map",
+  "tooltip.blockflight.radar.linked": "Linked to the radar at %s, %s, %s",
+  "tooltip.blockflight.radar.unlinked": "Right-click a Drone Radar to link it",
+  "tooltip.blockflight.radar_map": "Shows the radar's scope while you hold it",
+  "tooltip.blockflight.radar_screen": "Place it to show the radar's scope on its front",
+  "tooltip.blockflight.drone_alarm": "Goes off on redstone, or when its radar tracks a drone that isn't the radar owner's",
+  "message.blockflight.radar_linked": "Linked to the radar at %s, %s, %s.",
+  "subtitles.blockflight.alarm": "Drone alarm sounds"
 }

@@ -1,10 +1,15 @@
 package net.blockflight.server;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.blockflight.Blockflight;
+import net.blockflight.block.entity.RadarBlockEntity;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.item.CreativeWarheadItem;
@@ -76,6 +81,11 @@ public final class PilotSessions {
 	/** How far (blocks) a reported detonation point may be from where the server last saw the drone. */
 	private static final double DETONATE_SLACK = 16;
 
+	/** Drones let go of in the air, until they come to rest: a radar still sees them fall. */
+	private static final Set<UUID> FALLING = new HashSet<>();
+	/** A drone with its motors off that moves slower than this (blocks per tick, 1 m/s) isn't in the air. */
+	private static final double MOVING = 0.05;
+
 	private PilotSessions() {
 	}
 
@@ -110,6 +120,7 @@ public final class PilotSessions {
 	public static void onServerTick(MinecraftServer server) {
 		tick(server);
 		ThermobaricBlasts.tick(server);
+		RadarFeeds.tick(server);
 	}
 
 	/**
@@ -118,6 +129,7 @@ public final class PilotSessions {
 	 */
 	public static void onServerStarting(MinecraftServer server) {
 		FrameSpecs.set(ServerConfig.get().frames);
+		RadarBlockEntity.clearCache();
 	}
 
 	/** Lets go of every drone before the world is saved, so no flashlight is left behind in it. */
@@ -127,12 +139,51 @@ public final class PilotSessions {
 
 	public static void onServerStopped(MinecraftServer server) {
 		SESSIONS.clear();
+		FALLING.clear();
 		ThermobaricBlasts.clear();
 	}
 
 	/** Whether anyone on the server is flying a drone right now (cheap; mobs check it before looking for drones). */
 	public static boolean anyoneFlying() {
 		return !SESSIONS.isEmpty();
+	}
+
+	/**
+	 * The drones in the air in this level, as a radar would notice them: props turning, or moving. Flown ones, and ones
+	 * whose pilot left the goggles in mid-air until they come to rest. A Freecam rig is never one of them: it only
+	 * exists on its pilot's client.
+	 */
+	public static List<DroneEntity> airborneDrones(ServerLevel level) {
+		if (SESSIONS.isEmpty() && FALLING.isEmpty()) {
+			return List.of();
+		}
+		List<DroneEntity> drones = new ArrayList<>();
+		for (Session session : SESSIONS.values()) {
+			addAirborne(level, session.droneUuid, drones);
+		}
+		for (UUID id : FALLING) {
+			addAirborne(level, id, drones);
+		}
+		return drones;
+	}
+
+	private static void addAirborne(ServerLevel level, UUID id, List<DroneEntity> drones) {
+		if (level.getEntity(id) instanceof DroneEntity d && !d.isRemoved()
+			&& (d.isArmed() || d.getDeltaMovement().lengthSqr() > MOVING * MOVING)) {
+			drones.add(d);
+		}
+	}
+
+	/** Forgets the let-go drones that have come to rest, are being flown again, or are gone. */
+	private static void tickFalling(MinecraftServer server) {
+		FALLING.removeIf(id -> {
+			for (ServerLevel level : server.getAllLevels()) {
+				if (level.getEntity(id) instanceof DroneEntity d) {
+					return d.isRemoved() || d.getPilot() != null || d.isResting();
+				}
+			}
+			return true;
+		});
 	}
 
 	/** The rules clients need to know (every rule payload). */
@@ -528,6 +579,9 @@ public final class PilotSessions {
 	}
 
 	private static void tick(MinecraftServer server) {
+		if (!FALLING.isEmpty()) {
+			tickFalling(server);
+		}
 		Iterator<Map.Entry<UUID, Session>> it = SESSIONS.entrySet().iterator();
 		while (it.hasNext()) {
 			Map.Entry<UUID, Session> e = it.next();
@@ -614,6 +668,7 @@ public final class PilotSessions {
 		for (ServerLevel level : server.getAllLevels()) {
 			if (level.getEntity(session.droneUuid) instanceof DroneEntity drone) {
 				drone.setPilot(null);
+				FALLING.add(drone.getUUID());
 				return;
 			}
 		}

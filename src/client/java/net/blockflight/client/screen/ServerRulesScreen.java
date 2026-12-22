@@ -153,6 +153,15 @@ public class ServerRulesScreen extends SettingsScreen {
 			"0 = handheld jammers off.");
 		number(s, "Handheld jammer cone", () -> r.handheldJammerAngle, v -> r.handheldJammerAngle = (float) v, 1, 90, 1,
 			String.format("%.0f°", r.handheldJammerAngle), "%.0f°", "Half-angle of the cone it jams.");
+		s.add(new Setting.Header("Radar"));
+		number(s, "Radar range", () -> r.radarRange, v -> r.radarRange = (int) Math.round(v), 0, ServerConfig.MAX_RADAR_RANGE, 8,
+			r.radarRange == 0 ? "off" : r.radarRange + " blocks", "%.0f blocks",
+			"How far a radar sees a 10\" drone with nothing in the way. Smaller drones are seen less far: 3\" 55%, 5\" 71%, 7\" 84%. "
+				+ "0 = radars off.");
+		number(s, "Radar minimum height", () -> r.radarMinHeight, v -> r.radarMinHeight = (int) Math.round(v), 0, ServerConfig.MAX_RADAR_HEIGHT, 1,
+			r.radarMinHeight + " blocks", "%.0f blocks", "Radars only see drones at least this far above them.");
+		number(s, "Radar detection time", () -> r.radarDelaySeconds, v -> r.radarDelaySeconds = (float) v, 0, ServerConfig.MAX_RADAR_DELAY, 0.5,
+			String.format("%.1f s", r.radarDelaySeconds), "%.1f s", "A drone has to be in view for longer than this before it's detected.");
 		return s;
 	}
 

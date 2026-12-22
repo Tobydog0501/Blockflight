@@ -4,11 +4,15 @@ package net.blockflight.client.forge;
 /*import java.util.Set;
 import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.binding.Bindings;
+import net.blockflight.client.radar.RadarHud;
+import net.blockflight.client.radar.RadarRenderer;
+import net.blockflight.client.radar.RadarScreenRenderer;
 import net.blockflight.client.render.DroneModel;
 import net.blockflight.client.render.DroneRenderer;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModEntities;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -54,6 +58,8 @@ public final class BlockflightForgeClient {
 			event.registerEntityRenderer(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+			event.registerBlockEntityRenderer(ModBlockEntities.RADAR, RadarRenderer::new);
+			event.registerBlockEntityRenderer(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);
 		});
 
 		// The Mods list's Config button opens the Blockflight menu (the one on K).
@@ -62,9 +68,13 @@ public final class BlockflightForgeClient {
 
 		IEventBus game = MinecraftForge.EVENT_BUS;
 		OsdRenderer osd = new OsdRenderer();
+		RadarHud radar = new RadarHud();
 		// Drawn after all of the HUD, like Fabric's addLast.
 		game.addListener(EventPriority.LOWEST, false, RenderGuiEvent.Post.class,
-			event -> osd.render(event.getGuiGraphics(), event.getPartialTick()));
+			event -> {
+				radar.render(event.getGuiGraphics(), event.getPartialTick());
+				osd.render(event.getGuiGraphics(), event.getPartialTick());
+			});
 		game.addListener((RenderGuiOverlayEvent.Pre event) -> {
 			if (HIDDEN_IN_FPV.contains(event.getOverlay().id()) && FpvSession.lookingThroughGoggles()) {
 				event.setCanceled(true);

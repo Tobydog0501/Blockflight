@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "E": "minecraft:ender_eye",
+    "L": "minecraft:lightning_rod",
+    "I": "minecraft:iron_ingot",
+    "B": "minecraft:redstone_block"
+  },
+  "pattern": [
+    "CEC",
+    " L ",
+    "IBI"
+  ],
+  "result": {
+    "id": "blockflight:drone_radar"
+  }
+}

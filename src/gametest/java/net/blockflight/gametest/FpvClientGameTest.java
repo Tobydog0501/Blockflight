@@ -95,7 +95,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs: just the mobs-shoot-drones part (quicker when working on mob AI).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar: just that part (quicker when working on it).
+			if ("radar".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				radar(ctx, world);
+				return;
+			}
 			if ("mobs".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				world.getServer().runCommand("give @a blockflight:radio");
 				ctx.waitTicks(5);
@@ -2157,8 +2161,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	private void creativeTab() {
 		java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
 		net.blockflight.registry.ModItems.creativeTabItems(items::add);
-		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers.
-		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4, "the Blockflight tab should list 41 items, got " + items.size());
+		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers, radar, its map, screen and alarm.
+		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4, "the Blockflight tab should list 45 items, got " + items.size());
 		assertTrue(items.stream().noneMatch(i -> i.is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)
 			|| i.is(net.blockflight.registry.ModItems.CREATIVE_KAMIKAZE_DRONE)), "the old kamikaze items are hidden");
 		assertTrue(net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(net.blockflight.registry.ModTabs.MAIN_KEY),
@@ -2682,6 +2686,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		gpsRescue(ctx);
 		jammer(ctx, world);
 		spectating(ctx, world);
+		radar(ctx, world);
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
 	}
 
@@ -3070,7 +3075,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		String wrong = ctx.computeOnClient(mc -> {
 			StringBuilder sb = new StringBuilder();
 			java.util.function.BiConsumer<net.minecraft.world.level.block.Block, net.blockflight.physics.RfMaterial> is = (b, m) -> {
-				var got = net.blockflight.client.session.SignalBlocks.material(b.defaultBlockState());
+				var got = net.blockflight.block.RfBlocks.material(b.defaultBlockState());
 				if (got != m) sb.append(b).append(" is ").append(got).append(", not ").append(m).append("; ");
 			};
 			is.accept(net.minecraft.world.level.block.Blocks.IRON_BLOCK, net.blockflight.physics.RfMaterial.METAL);
@@ -3101,7 +3106,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			is.accept(net.minecraft.world.level.block.Blocks.GLASS_PANE, net.blockflight.physics.RfMaterial.GLASS);
 			is.accept(net.minecraft.world.level.block.Blocks.ICE, net.blockflight.physics.RfMaterial.GLASS);
 			java.util.function.BiConsumer<net.minecraft.world.level.block.Block, Double> fills = (b, f) -> {
-				double got = net.blockflight.client.session.SignalBlocks.fill(b.defaultBlockState());
+				double got = net.blockflight.block.RfBlocks.fill(b.defaultBlockState());
 				if (Math.abs(got - f) > 1e-6) sb.append(b).append(" fills ").append(got).append(", not ").append(f).append("; ");
 			};
 			fills.accept(net.minecraft.world.level.block.Blocks.STONE, 1.0);
@@ -3475,5 +3480,252 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			if (e != null) e.discard();
 		});
 		ctx.waitTicks(3);
+	}
+
+	// ------------------------------------------------------------------ radar
+
+	/** What the radar and the blocks linked to it say right now (server side). */
+	private record RadarNow(int contacts, boolean friend, int height, boolean powered, boolean wiredAlarm, boolean linkedAlarm) {
+	}
+
+	private static net.blockflight.block.entity.RadarBlockEntity radarAt(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos pos) {
+		return (net.blockflight.block.entity.RadarBlockEntity) srv.overworld().getBlockEntity(pos);
+	}
+
+	/** Right-clicks the top (or another side) of a block with an item, as the player would, on the server. */
+	private static void clickBlock(net.minecraft.server.level.ServerPlayer player, net.minecraft.world.item.ItemStack stack,
+		net.minecraft.core.BlockPos pos) {
+		var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+		player.setItemInHand(hand, stack);
+		player.gameMode.useItemOn(player, player.level(), stack, hand, new net.minecraft.world.phys.BlockHitResult(
+			net.minecraft.world.phys.Vec3.atCenterOf(pos).add(0, 0.5, 0), net.minecraft.core.Direction.UP, pos, false));
+	}
+
+	/** Keeps the flown drone hanging at a point for some ticks, motors running. */
+	private static void hang(ClientGameTestContext ctx, double x, double y, double z, int ticks) {
+		for (int i = 0; i < ticks; i++) {
+			ctx.runOnClient(mc -> {
+				DroneState st = FpvSession.get().state();
+				st.pos.set(x, y, z);
+				st.vel.zero();
+				st.omega.zero();
+			});
+			ctx.waitTicks(1);
+		}
+	}
+
+	/**
+	 * The Drone Radar with a Portable Radar Map, a Radar Screen and two Drone Alarms (one beside the radar on its redstone,
+	 * one linked): height, delay, terrain in the way, friend or foe, the rules, a drone let go of in the air, and Freecam.
+	 */
+	private void radar(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		var air = net.minecraft.world.level.block.Blocks.AIR;
+		double[] back = world.getServer().computeOnServer(srv -> {
+			var p = srv.getPlayerList().getPlayers().get(0);
+			return new double[] {p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()};
+		});
+		// A clean site: a stone floor with nothing above it, the player looking north.
+		world.getServer().runCommand("tp @a 700.5 0 700.5 180 0");
+		ctx.waitTicks(60);
+		net.minecraft.core.BlockPos feet = new net.minecraft.core.BlockPos(700, 0, 700);
+		world.getServer().runOnServer(srv -> {
+			setBox(srv.overworld(), feet.offset(-20, 0, -24), feet.offset(20, 14, 6), air);
+			setBox(srv.overworld(), feet.offset(-20, -1, -24), feet.offset(20, -1, 6), net.minecraft.world.level.block.Blocks.STONE);
+		});
+		world.getServer().runCommand("tp @a 700.5 0 700.5 180 0");
+		ctx.waitTicks(20);
+
+		net.minecraft.core.BlockPos radar = feet.offset(-1, 0, -6);
+		net.minecraft.core.BlockPos wired = radar.east();
+		net.minecraft.core.BlockPos linked = feet.offset(-4, 0, -5);
+		net.minecraft.core.BlockPos screen = feet.offset(1, 1, -3);
+		String problem = world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			var player = srv.getPlayerList().getPlayers().get(0);
+			// Placed by a command: nobody's radar.
+			level.setBlock(radar, net.blockflight.registry.ModBlocks.DRONE_RADAR.defaultBlockState(), 3);
+			level.setBlock(wired, net.blockflight.registry.ModBlocks.DRONE_ALARM.defaultBlockState(), 3);
+			level.setBlock(screen.below(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+			for (var item : new net.minecraft.world.item.Item[] {net.blockflight.registry.ModItems.RADAR_SCREEN, net.blockflight.registry.ModItems.DRONE_ALARM}) {
+				var stack = new net.minecraft.world.item.ItemStack(item);
+				clickBlock(player, stack, radar);
+				var link = net.blockflight.registry.ItemData.get(player.getMainHandItem(), net.blockflight.registry.ModComponents.LINKED_RADAR);
+				if (link == null || !link.pos().equals(radar)) return item + " should link to the clicked radar, got " + link;
+				if (!level.getBlockState(radar.above()).isAir()) return item + " should link, not be placed on the radar";
+				clickBlock(player, player.getMainHandItem(), item == net.blockflight.registry.ModItems.RADAR_SCREEN ? screen.below() : linked.below());
+			}
+			if (level.getBlockState(screen).getOptionalValue(net.blockflight.block.RadarScreenBlock.FACING).orElse(null) != net.minecraft.core.Direction.SOUTH) {
+				return "the screen should stand facing the player: " + level.getBlockState(screen);
+			}
+			for (var pos : new net.minecraft.core.BlockPos[] {screen, linked}) {
+				if (!(level.getBlockEntity(pos) instanceof net.blockflight.block.entity.RadarLinkedBlockEntity be) || be.link() == null || !be.link().pos().equals(radar)) {
+					return "the placed block at " + pos + " should keep the link: " + level.getBlockState(pos);
+				}
+			}
+			clickBlock(player, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.RADAR_MAP), radar);
+			return net.blockflight.registry.ItemData.has(player.getMainHandItem(), net.blockflight.registry.ModComponents.LINKED_RADAR) ? null : "the map should link";
+		});
+		assertTrue(problem == null, problem);
+		ctx.waitTicks(25);
+		assertTrue(ctx.computeOnClient(mc -> {
+			var p = net.blockflight.client.radar.RadarPictures.screen(screen);
+			return p != null && p.status() == net.blockflight.network.ModPayloads.RadarS2C.OK && p.contacts().isEmpty();
+		}), "the screen shows an empty scope");
+
+		java.util.function.Supplier<RadarNow> now = () -> world.getServer().computeOnServer(srv -> {
+			var r = radarAt(srv, radar);
+			var level = srv.overworld();
+			var c = r.contacts();
+			return new RadarNow(c.size(), !c.isEmpty() && c.get(0).friend(), c.isEmpty() ? 0 : c.get(0).height(),
+				level.getBlockState(radar).getValue(net.blockflight.block.RadarBlock.POWERED),
+				level.getBlockState(wired).getValue(net.blockflight.block.AlarmBlock.POWERED),
+				level.getBlockState(linked).getValue(net.blockflight.block.AlarmBlock.POWERED));
+		});
+		RadarNow quiet = new RadarNow(0, false, 0, false, false, false);
+
+		enterQuickDeploy(ctx);
+		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.LINE_OF_SIGHT);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		double x = radar.getX() + 9.5;
+		double z = radar.getZ() - 6.5;
+		hang(ctx, x, radar.getY() + 2, z, 60);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().armed), "the drone should be flying");
+		assertTrue(now.get().equals(quiet), "2 blocks above the radar is too low: " + now.get());
+		hang(ctx, x, radar.getY() + 8, z, 15);
+		assertTrue(now.get().equals(quiet), "not detected before a second is up: " + now.get());
+		int waited = 15;
+		while (now.get().contacts == 0 && waited < 80) {
+			hang(ctx, x, radar.getY() + 8, z, 1);
+			waited++;
+		}
+		hang(ctx, x, radar.getY() + 8, z, 12);
+		RadarNow seen = now.get();
+		System.out.println("[blockflight-test] radar: detected after " + waited + " ticks, " + seen);
+		assertTrue(waited > 20 && waited < 45, "detected just after a second, got " + waited + " ticks");
+		assertTrue(seen.equals(new RadarNow(1, false, 8, true, true, true)), "a foe: a red contact, redstone and both alarms, got " + seen);
+		for (boolean hand : new boolean[] {false, true}) {
+			String shown = ctx.computeOnClient(mc -> {
+				var p = hand ? net.blockflight.client.radar.RadarPictures.handheld(radar) : net.blockflight.client.radar.RadarPictures.screen(screen);
+				return p == null ? "nothing" : p.contacts().size() + (p.contacts().isEmpty() ? "" : " friend=" + p.contacts().get(0).friend()
+					+ " east=" + Math.round(p.contacts().get(0).dx()) + " south=" + Math.round(p.contacts().get(0).dz()));
+			});
+			assertTrue(shown.equals("1 friend=false east=9 south=-7"), (hand ? "the map" : "the screen") + " shows it: " + shown);
+		}
+		ctx.takeScreenshot("55-radar-foe");
+
+		// A stone wall in the beam: the track coasts for two seconds, then it's gone.
+		java.util.function.Consumer<net.minecraft.world.level.block.Block> wall = block -> world.getServer().runOnServer(srv ->
+			setBox(srv.overworld(), radar.offset(4, 0, -9), radar.offset(4, 9, 2), block));
+		wall.accept(net.minecraft.world.level.block.Blocks.STONE);
+		hang(ctx, x, radar.getY() + 8, z, 20);
+		assertTrue(now.get().contacts == 1, "the track coasts behind the wall");
+		hang(ctx, x, radar.getY() + 8, z, 35);
+		assertTrue(now.get().equals(quiet), "a stone wall hides the drone: " + now.get());
+		wall.accept(net.minecraft.world.level.block.Blocks.OAK_LEAVES);
+		hang(ctx, x, radar.getY() + 8, z, 45);
+		assertTrue(now.get().contacts == 1, "leaves don't: " + now.get());
+		wall.accept(air);
+
+		// The rules: higher than the drone, then too short a range, then a longer delay.
+		var cfg = net.blockflight.config.ServerConfig.get();
+		world.getServer().runOnServer(srv -> cfg.radarMinHeight = 10);
+		hang(ctx, x, radar.getY() + 8, z, 50);
+		assertTrue(now.get().equals(quiet), "below the minimum height rule: " + now.get());
+		world.getServer().runOnServer(srv -> {
+			cfg.radarMinHeight = 3;
+			cfg.radarRange = 18; // 12.7 for a 5"; the drone is 13.4 away
+		});
+		hang(ctx, x, radar.getY() + 8, z, 50);
+		assertTrue(now.get().equals(quiet), "out of the 5\"'s range: " + now.get());
+		world.getServer().runOnServer(srv -> {
+			cfg.radarRange = 160;
+			cfg.radarDelaySeconds = 3;
+		});
+		hang(ctx, x, radar.getY() + 8, z, 50);
+		assertTrue(now.get().equals(quiet), "not before the delay rule's 3 seconds: " + now.get());
+		hang(ctx, x, radar.getY() + 8, z, 35);
+		assertTrue(now.get().contacts == 1, "after 3 seconds: " + now.get());
+		world.getServer().runOnServer(srv -> cfg.radarDelaySeconds = 1);
+
+		// The pilot's own radar: green, no alarm.
+		world.getServer().runOnServer(srv -> {
+			var level = srv.overworld();
+			var player = srv.getPlayerList().getPlayers().get(0);
+			var map = player.getMainHandItem();
+			level.setBlock(radar, air.defaultBlockState(), 3);
+			clickBlock(player, new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.DRONE_RADAR), radar.below());
+			player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, map);
+		});
+		hang(ctx, x, radar.getY() + 8, z, 50);
+		RadarNow own = now.get();
+		assertTrue(own.equals(new RadarNow(1, true, 8, false, false, false)), "the owner's drone is a friend: green, no alarm, got " + own);
+		ctx.takeScreenshot("55b-radar-friend");
+
+		// Goggles off in the air: it falls out of sight, and the scope is empty once the track has coasted out.
+		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.FPV);
+		exitGoggles(ctx);
+		ctx.waitTicks(100);
+		assertTrue(now.get().equals(quiet), "a drone lying on the ground isn't seen: " + now.get());
+
+		// The map in hand, with a foe and a friend on it (sent here by the test: one player can't fly and look).
+		for (String shot : new String[] {"55c-radar-map", "55d-radar-map-unlinked"}) {
+			boolean unlinked = shot.endsWith("unlinked");
+			if (unlinked) {
+				world.getServer().runOnServer(srv -> srv.getPlayerList().getPlayers().get(0).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+					new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.RADAR_MAP)));
+				ctx.waitTicks(25);
+			} else {
+				ctx.runOnClient(mc -> {
+					var contacts = java.util.List.of(new net.blockflight.radar.RadarTracks.Contact(70, -60, 24, false),
+						new net.blockflight.radar.RadarTracks.Contact(-90, 30, 112, false), new net.blockflight.radar.RadarTracks.Contact(-20, -75, 9, true));
+					for (boolean hand : new boolean[] {true, false}) {
+						net.blockflight.client.radar.RadarPictures.receive(new net.blockflight.network.ModPayloads.RadarS2C(screen, hand,
+							net.blockflight.network.ModPayloads.RadarS2C.OK, radar, 160, contacts));
+					}
+				});
+			}
+			ctx.takeScreenshot(shot);
+		}
+
+		// Freecam right over the radar and beside a powered jammer: a camera, so nothing notices it and nothing jams it.
+		world.getServer().runOnServer(srv -> {
+			srv.overworld().setBlock(feet.offset(8, 0, -12), net.blockflight.registry.ModBlocks.DRONE_JAMMER.defaultBlockState(), 3);
+			srv.overworld().setBlock(feet.offset(8, 1, -12), net.minecraft.world.level.block.Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+		});
+		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> FpvSession.get().active() && FpvSession.get().kind() == FpvSession.Kind.FREECAM, 40);
+		ctx.waitTicks(5);
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		hang(ctx, x, radar.getY() + 8, z, 60);
+		boolean jammed = !ctx.computeOnClient(mc -> FpvSession.get().state().armed) || ctx.computeOnClient(mc -> FpvSession.get().linkLost());
+		assertTrue(now.get().equals(quiet), "a radar can't see Freecam: " + now.get());
+		assertTrue(!jammed, "a jammer can't touch Freecam");
+		exitGoggles(ctx);
+		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY);
+
+		// A lever's worth of redstone sets an alarm off too; the radar gone, its screen has no signal.
+		world.getServer().runOnServer(srv -> {
+			srv.overworld().setBlock(radar, air.defaultBlockState(), 3);
+			srv.overworld().setBlock(linked.west(), net.minecraft.world.level.block.Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+		});
+		ctx.waitTicks(25);
+		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getBlockState(linked).getValue(net.blockflight.block.AlarmBlock.POWERED)),
+			"redstone sets a linked alarm off");
+		assertTrue(ctx.computeOnClient(mc -> {
+			var p = net.blockflight.client.radar.RadarPictures.screen(screen);
+			return p != null && p.status() == net.blockflight.network.ModPayloads.RadarS2C.NO_SIGNAL;
+		}), "without its radar the screen shows NO SIGNAL");
+		ctx.takeScreenshot("55e-radar-no-signal");
+
+		world.getServer().runOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+			for (var d : net.blockflight.entity.DroneEntity.ownedBy(srv.overworld(), player.getUUID())) d.discard();
+		});
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.3f %.3f %.3f %.1f %.1f", back[0], back[1], back[2], back[3], back[4]));
+		ctx.waitTicks(40);
 	}
 }

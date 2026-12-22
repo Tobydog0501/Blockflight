@@ -5,6 +5,7 @@ import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.net.ClientNet;
+import net.blockflight.client.radar.RadarPictures;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.render.Gfx;
 import net.blockflight.client.screen.BlastPowerScreen;
@@ -66,6 +67,8 @@ public final class BlockflightClient {
 		ClientNet.receive(ModPayloads.SignalRulesS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) SignalBlocks.setWaterLossPercent(p.waterLossPercent());
 		});
+		// A replay shows the radar as it was recorded.
+		ClientNet.receive(ModPayloads.RadarS2C.TYPE, RadarPictures::receive);
 
 		Recorder.init();
 	}
@@ -90,6 +93,7 @@ public final class BlockflightClient {
 	/** Left a world or server. */
 	public static void onDisconnect() {
 		VideoReceiver.get().stop();
+		RadarPictures.clear();
 		FpvSession.get().onDisconnect();
 		// The next server may not send any (no mod, or older than 0.6.1).
 		FrameSpecs.reset();

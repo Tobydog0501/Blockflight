@@ -1,7 +1,8 @@
 package net.blockflight.client.render;
 
 //? if <1.21.11 {
-/*import com.mojang.math.Axis;
+/*import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.math.Axis;
 *///?}
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
@@ -13,8 +14,12 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?}
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
+//? if >=1.21.11 {
+import net.minecraft.client.renderer.RenderPipelines;
+//?}
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import org.jspecify.annotations.Nullable;
 
@@ -114,6 +119,23 @@ public final class Gfx {
 
 	public static void rotate(GuiGraphics g, float radians) {
 		g.pose().mulPose(Axis.ZP.rotation(radians));
+	}
+	*///?}
+
+	/** Draws the w x h piece at u, v of a texture that's textureWidth x textureHeight, one pixel to one. */
+	//? if >=26.1 {
+	public static void blit(GuiGraphicsExtractor g, Identifier texture, int x, int y, int u, int v, int w, int h, int textureWidth, int textureHeight) {
+		g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, w, h, textureWidth, textureHeight, -1);
+	}
+	//?} elif >=1.21.11 {
+	/*public static void blit(GuiGraphics g, Identifier texture, int x, int y, int u, int v, int w, int h, int textureWidth, int textureHeight) {
+		g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, w, h, textureWidth, textureHeight, -1);
+	}
+	*///?} else {
+	/*public static void blit(GuiGraphics g, Identifier texture, int x, int y, int u, int v, int w, int h, int textureWidth, int textureHeight) {
+		RenderSystem.enableBlend();
+		g.blit(texture, x, y, (float) u, (float) v, w, h, textureWidth, textureHeight);
+		RenderSystem.disableBlend();
 	}
 	*///?}
 
