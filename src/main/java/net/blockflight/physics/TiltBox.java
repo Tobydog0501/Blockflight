@@ -5,8 +5,8 @@ import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 
 /**
- * The box a quad collides with: the smallest one, lined up with the block grid, around a flat disc as wide as the hitbox
- * and as thick as its height, tilted like the quad. Level, that is the hitbox itself. On its side the quad is thin and
+ * The box a quad collides with blocks as: the smallest one, lined up with the block grid, around a flat disc that tilts with
+ * the quad ({@link DroneProfile#hitboxSize} wide, {@link DroneProfile#hitboxHeight} thick). On its side the quad is thin and
  * fits through a narrow gap; pitched over it is taller. Yaw makes no difference.
  *
  * <p>Turning changes the box, and that must never put it inside a block: sweeps ignore whatever a box already overlaps, so

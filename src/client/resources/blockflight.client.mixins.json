@@ -6,6 +6,7 @@
 	"client": [
 		"CameraMixin",
 		"GameRendererMixin",
+		"HitboxRendererMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"LevelExtractorMixin",

@@ -95,7 +95,14 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / 0.8: just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / 0.8 / hitboxes: just that part (quicker when working on it).
+			if ("hitboxes".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				world.getServer().runCommand("give @a blockflight:radio");
+				ctx.waitTicks(5);
+				hitboxes(ctx, world);
+				shootDown(ctx, world);
+				return;
+			}
 			if ("0.8".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				zeroEight(ctx, world);
 				collider(world);
@@ -208,6 +215,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			survival(ctx, world);
 			restingDroneFalls(ctx, world);
 			zeroEight(ctx, world);
+			hitboxes(ctx, world);
 			collider(world);
 		}
 
@@ -1516,6 +1524,363 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand(fill(base.offset(-2, -1, -2), base.offset(2, -1, 2), "minecraft:air"));
 	}
 
+	// ------------------------------------------------------------------ 0.8.1: hitboxes
+
+	/**
+	 * The five hitboxes: they fit the model that's drawn, a shot at a prop only takes that prop, the crosshair finds them, and
+	 * F3+B shows them. On a clean platform high above everything the other tests did.
+	 */
+	private void hitboxes(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		world.getServer().runCommand("gamemode creative @a");
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
+			ClientConfig.get().cameraView = ClientConfig.CameraView.FPV;
+		});
+		hitboxesFitTheModel(ctx);
+		net.minecraft.world.phys.Vec3 home = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).position());
+		net.minecraft.core.BlockPos stage = net.minecraft.core.BlockPos.containing(home).above(25);
+		world.getServer().runCommand(fill(stage.offset(-6, 0, -6), stage.offset(6, 6, 6), "minecraft:air"));
+		world.getServer().runCommand(fill(stage.offset(-6, -1, -6), stage.offset(6, -1, 6), "minecraft:smooth_stone"));
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %d.5 %d %d.5 0 0", stage.getX(), stage.getY(), stage.getZ()));
+		ctx.waitTicks(10);
+		crosshairFindsTheParts(ctx, world, stage);
+		bulletThatHurtsTwice(ctx, world, stage);
+		shotsForTheWholeDrone(ctx, world, stage);
+		hitboxesOnScreen(ctx, world, stage);
+		shotAtTheProps(ctx, world);
+		world.getServer().runCommand("kill @e[type=#minecraft:arrows]");
+		world.getServer().runCommand("kill @e[type=blockflight:drone]");
+		world.getServer().runCommand(fill(stage.offset(-6, -1, -6), stage.offset(6, -1, 6), "minecraft:air"));
+		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.3f %.3f %.3f 0 0", home.x, home.y, home.z));
+		ctx.waitTicks(10);
+	}
+
+	/** Every frame with every payload: the frame's box is exactly around the model's body and payload, the props' around theirs. */
+	private void hitboxesFitTheModel(ClientGameTestContext ctx) {
+		String bad = ctx.computeOnClient(mc -> {
+			StringBuilder sb = new StringBuilder();
+			var root = mc.getEntityModels().bakeLayer(net.blockflight.client.render.DroneModel.LAYER);
+			var model = new net.blockflight.client.render.DroneModel(root);
+			java.util.List<Object> loads = new java.util.ArrayList<>(java.util.List.of("bare", java.util.List.of(),
+				java.util.Collections.nCopies(5, Warhead.of(WarheadType.HE, 1))));
+			for (WarheadType type : WarheadType.values()) {
+				loads.add(Warhead.of(type, 1));
+				loads.add(Warhead.of(type, 8));
+			}
+			java.util.List<String> motors = java.util.List.of("motor_fl", "motor_fr", "motor_rl", "motor_rr");
+			for (Frame frame : Frame.values()) {
+				for (Object load : loads) {
+					var drone = new net.blockflight.entity.DroneEntity(net.blockflight.registry.ModEntities.DRONE, mc.level);
+					drone.setFrame(frame);
+					if (load instanceof Warhead w) drone.setWarhead(w);
+					if (load instanceof java.util.List<?> bombs) drone.setDropper(bombs.stream().map(b -> (Warhead) b).toList());
+					@SuppressWarnings("unchecked")
+					var renderer = (net.blockflight.client.render.DroneRenderer<net.blockflight.entity.DroneEntity>)
+						(Object) mc.getEntityRenderDispatcher().getRenderer(drone);
+					var state = renderer.createRenderState();
+					renderer.extractRenderState(drone, state, 1F);
+					model.setupAnim(state);
+					// What the model fills, by part, in blocks from the quad's centre.
+					java.util.Map<Integer, double[]> seen = new java.util.TreeMap<>();
+					root.visit(new com.mojang.blaze3d.vertex.PoseStack(), (pose, path, index, cube) -> {
+						String[] names = path.split("/"); // "/motor_fl/prop/blade0"
+						int part = motors.indexOf(names[1]);
+						boolean body = java.util.List.of("body", "battery", "camera").contains(names[1])
+							|| names[1].equals("payload") && state.warhead == 0 || names[1].equals("payload_thermal") && state.warhead == 1
+							|| names[1].equals("payload_ap") && state.warhead == 2 || names[1].equals("dropper") && state.dropper
+							&& (names.length == 2 || names[2].endsWith("_he") && names[2].charAt(4) - '0' < state.bombs.length);
+						if (part < 0 && !body) return; // the arms (under both), the thin antenna, and what isn't shown
+						double[] b = seen.computeIfAbsent(part, k -> new double[] {9, 9, 9, -9, -9, -9});
+						for (int c = 0; c < 8; c++) {
+							var v = pose.pose().transformPosition(new org.joml.Vector3f(((c & 1) == 0 ? cube.minX : cube.maxX) / 16,
+								((c & 2) == 0 ? cube.minY : cube.maxY) / 16, ((c & 4) == 0 ? cube.minZ : cube.maxZ) / 16)).mul(0.16F * state.frameScale);
+							for (int a = 0; a < 3; a++) {
+								b[a] = Math.min(b[a], v.get(a));
+								b[a + 3] = Math.max(b[a + 3], v.get(a));
+							}
+						}
+					});
+					for (var box : drone.hitboxes().boxes()) {
+						double[] want = {box.x0(), box.y0(), box.z0(), box.x1(), box.y1(), box.z1()};
+						double[] got = seen.get(box.part());
+						for (int a = 0; a < 6; a++) {
+							// A prop's box also holds the end of its arm (below the motor) and the blades' whole circle.
+							double inside = a < 3 ? got[a] - want[a] : want[a] - got[a];
+							double most = box.part() < 0 ? 1e-4 : a % 3 == 1 ? 0.0085 * frame.modelScale : 0.03 * frame.modelScale;
+							if (inside < (box.part() < 0 ? -1e-4 : -1e-3 * frame.modelScale) || inside > most) {
+								sb.append(String.format(java.util.Locale.ROOT, "%s %s part %d side %d: box %.4f, model %.4f; ", frame, load, box.part(), a, want[a], got[a]));
+							}
+						}
+					}
+					if (seen.size() != 5) sb.append(frame).append(": ").append(seen.keySet());
+				}
+			}
+			return sb.toString();
+		});
+		System.out.println("[blockflight-test] hitboxes vs the model: " + (bad.isEmpty() ? "all frames and payloads fit" : bad));
+		assertTrue(bad.isEmpty(), "the hitboxes must fit the model: " + bad);
+	}
+
+	/** Looking at a parked drone: the crosshair finds a prop, and a little beside it, but not further off. */
+	private void crosshairFindsTheParts(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos stage) {
+		// Nose to the east, so its prop tips are 0.148 east of its middle.
+		net.minecraft.world.phys.Vec3 at = new net.minecraft.world.phys.Vec3(stage.getX() + 0.5, stage.getY(), stage.getZ() + 2.5);
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnDrone(srv, at, Frame.FIVE, true, null, null));
+		waitForServer(ctx, world, srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).isResting(), 100, "it should come to rest");
+		ctx.waitTicks(3);
+		StringBuilder found = new StringBuilder();
+		for (double[] c : new double[][] {{0, 0}, {0.085, 0.085}, {0.148 + 0.07, 0.085}, {0.148 + 0.2, 0.085}}) {
+			ctx.runOnClient(mc -> {
+				var eye = mc.player.getEyePosition();
+				var to = at.add(c[0], net.blockflight.entity.DroneEntity.CENTER_OFFSET + 0.015, c[1]).subtract(eye);
+				mc.player.setYRot((float) Math.toDegrees(Math.atan2(-to.x, to.z)));
+				mc.player.setXRot((float) -Math.toDegrees(Math.atan2(to.y, Math.hypot(to.x, to.z))));
+			});
+			ctx.waitTicks(2);
+			boolean drone = ctx.computeOnClient(mc -> mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult e
+				&& e.getEntity().getUUID().equals(id));
+			found.append(drone ? "drone " : "miss ");
+		}
+		System.out.println("[blockflight-test] crosshair at the frame, a prop, 7 cm beside it, 20 cm beside it: " + found);
+		assertTrue(found.toString().equals("drone drone drone miss "), "what the crosshair finds: " + found);
+		world.getServer().runCommand("kill @e[type=blockflight:drone]");
+		ctx.waitTicks(3);
+	}
+
+	/**
+	 * A TaCZ bullet hurts twice, the second time with what goes through armour (maybe nothing). That's one shot at one part:
+	 * the damage adds up, and once the prop is gone the rest doesn't go on to the frame.
+	 */
+	private void bulletThatHurtsTwice(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos stage) {
+		net.minecraft.world.phys.Vec3 at = new net.minecraft.world.phys.Vec3(stage.getX() + 0.5, stage.getY(), stage.getZ() + 2.5);
+		java.util.UUID id = world.getServer().computeOnServer(srv -> spawnDrone(srv, at, Frame.FIVE, true, null, null));
+		waitForServer(ctx, world, srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).isResting(), 100, "it should come to rest");
+		String left = world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			var drone = (net.blockflight.entity.DroneEntity) level.getEntity(id);
+			StringBuilder sb = new StringBuilder();
+			for (float[] damage : new float[][] {{5, 0}, {5, 2}, {0, 0}, {9, 9}}) {
+				drone.setWear(1, new float[] {1, 1, 1, 1}, 25);
+				//? if >=26.1 {
+				var bullet = net.minecraft.world.entity.EntityTypes.SNOWBALL.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+				//?} else {
+				/*var bullet = net.minecraft.world.entity.EntityType.SNOWBALL.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+				*///?}
+				// Straight down at the prop to the south-east (nose to the east: the front right one).
+				bullet.setPos(drone.getX() + 0.085, drone.getY() + 1, drone.getZ() + 0.085);
+				bullet.setDeltaMovement(0, -3, 0);
+				for (float d : damage) {
+					drone.hurtServer(level, level.damageSources().thrown(bullet, null), d);
+				}
+				float[] h = drone.propHealth();
+				sb.append(drone.isRemoved() ? "gone" : String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f %.1f", h[0], h[1], h[2], h[3])).append("; ");
+			}
+			drone.discard();
+			return sb.toString();
+		});
+		System.out.println("[blockflight-test] bullets that hurt twice (5+0, 5+2, 0+0, 9+9): " + left);
+		assertTrue(left.equals("1.0 0.5 1.0 1.0; 1.0 0.3 1.0 1.0; 1.0 0.9 1.0 1.0; 1.0 0.0 1.0 1.0; "), "each is one shot at one prop: " + left);
+	}
+
+	/** At a prop, but they take the whole drone down: any shot when the frame's props can't be damaged, and wind charges always. */
+	private void shotsForTheWholeDrone(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos stage) {
+		String what = world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			StringBuilder sb = new StringBuilder();
+			for (String shot : new String[] {"snowball", "snowball, props can't be damaged", "snowball, invincible", "wind charge"}) {
+				var rules = net.blockflight.physics.FrameSpecs.defaults();
+				rules.get(Frame.FIVE.id).propDamage = !shot.contains("can't");
+				rules.get(Frame.FIVE.id).invincible = shot.contains("invincible");
+				net.blockflight.physics.FrameSpecs.set(rules);
+				var at = new net.minecraft.world.phys.Vec3(stage.getX() + 0.5, stage.getY() + 0.01, stage.getZ() + 2.5);
+				var drone = (net.blockflight.entity.DroneEntity) level.getEntity(spawnDrone(srv, at, Frame.FIVE, true, null, null));
+				//? if >=26.1 {
+				var type = shot.startsWith("wind") ? net.minecraft.world.entity.EntityTypes.WIND_CHARGE : net.minecraft.world.entity.EntityTypes.SNOWBALL;
+				//?} else {
+				/*var type = shot.startsWith("wind") ? net.minecraft.world.entity.EntityType.WIND_CHARGE : net.minecraft.world.entity.EntityType.SNOWBALL;
+				*///?}
+				net.minecraft.world.entity.Entity thrown = type.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+				thrown.setPos(drone.getX() + 0.085, drone.getY() + 1, drone.getZ() + 0.085);
+				thrown.setDeltaMovement(0, -3, 0);
+				drone.hurtServer(level, shot.startsWith("wind") ? level.damageSources().windCharge(thrown, null) : level.damageSources().thrown(thrown, null), 1);
+				sb.append(shot).append(": ").append(drone.isRemoved() ? "gone" : "still there").append("; ");
+				drone.discard();
+			}
+			net.blockflight.physics.FrameSpecs.set(net.blockflight.config.ServerConfig.get().frames);
+			return sb.toString();
+		});
+		System.out.println("[blockflight-test] at a prop: " + what);
+		assertTrue(what.equals("snowball: still there; snowball, props can't be damaged: gone; snowball, invincible: gone; wind charge: gone; "),
+			"what takes the whole drone down: " + what);
+		ctx.waitTicks(2);
+	}
+
+	/** F3+B: a level drone, a tilted one with a prop missing, and a 7" with a warhead (screenshot). */
+	private void hitboxesOnScreen(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos stage) {
+		java.util.List<java.util.UUID> ids = world.getServer().computeOnServer(srv -> {
+			var in = new net.minecraft.world.phys.Vec3(stage.getX() + 0.5, stage.getY() + 1.3, stage.getZ() + 1.7);
+			return java.util.List.of(spawnDrone(srv, in.add(0.6, 0, 0), Frame.FIVE, true, null, null), spawnDrone(srv, in, Frame.FIVE, true, null, null),
+				spawnDrone(srv, in.add(-0.65, 0, 0), Frame.SEVEN, true, Warhead.of(WarheadType.HE, 5), null));
+		});
+		var attitudes = new org.joml.Quaterniond[] {new org.joml.Quaterniond().rotateY(Math.PI),
+			new org.joml.Quaterniond().rotateY(Math.toRadians(150)).rotateX(Math.toRadians(-35)).rotateZ(Math.toRadians(-30)),
+			new org.joml.Quaterniond().rotateY(Math.toRadians(215)).rotateX(Math.toRadians(-40))};
+		ctx.runOnClient(mc -> {
+			mc.player.setYRot(0);
+			mc.player.setXRot(12);
+			mc.debugEntries.setStatus(net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES,
+				net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.ALWAYS_ON);
+		});
+		// Held in the air from the server, where nobody flies them: they fall a centimetre a tick.
+		java.nio.file.Path shot = null;
+		for (int i = 0; i < 12; i++) {
+			world.getServer().runOnServer(srv -> {
+				for (int d = 0; d < 3; d++) {
+					var drone = (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(ids.get(d));
+					if (d == 1) drone.setWear(1, new float[] {1, 0, 1, 1}, 25);
+					drone.applyState(stage.getX() + 0.5 + (d == 0 ? 0.6 : d == 1 ? 0 : -0.65), stage.getY() + 1.3, stage.getZ() + 1.7, 0, 0, 0, attitudes[d], 0, false);
+				}
+			});
+			ctx.waitTick();
+			if (i == 11) shot = lastFrame(ctx, "62-hitboxes");
+		}
+		int red = countColor(shot, 0xFF4040);
+		int yellow = countColor(shot, 0xFFE040);
+		ctx.runOnClient(mc -> mc.debugEntries.setStatus(net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES,
+			net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.NEVER));
+		String client = ctx.computeOnClient(mc -> {
+			StringBuilder sb = new StringBuilder();
+			for (var e : mc.level.entitiesForRendering()) {
+				if (e instanceof net.blockflight.entity.DroneEntity d && ids.contains(d.getUUID())) sb.append(d.hitboxes().boxes().size()).append(' ');
+			}
+			return sb.toString();
+		});
+		System.out.println("[blockflight-test] F3+B: " + red + " red and " + yellow + " yellow pixels, boxes per drone " + client);
+		assertTrue(red > 100 && yellow > 300, "F3+B should show the frame (red) and the props (yellow): " + red + ", " + yellow);
+		assertTrue(client.replace("5", "").replace(" ", "").equals("4"), "a missing prop has no hitbox: " + client);
+		world.getServer().runCommand("kill @e[type=blockflight:drone]");
+		ctx.waitTicks(3);
+	}
+
+	/**
+	 * Saves the last frame the game drew, like F2. takeScreenshot draws a frame of its own in the middle of a tick, and F3+B's
+	 * shapes would be missing in it: Minecraft puts those off to the frames after that tick.
+	 */
+	private static java.nio.file.Path lastFrame(ClientGameTestContext ctx, String name) {
+		java.nio.file.Path file = ctx.computeOnClient(mc -> {
+			java.nio.file.Path f = mc.gameDirectory.toPath().resolve("screenshots").resolve(name + ".png");
+			//? if >=26.1 {
+			var target = mc.gameRenderer.mainRenderTarget();
+			//?} else {
+			/*var target = mc.getMainRenderTarget();
+			*///?}
+			net.minecraft.client.Screenshot.takeScreenshot(target, image -> {
+				try (image) {
+					java.nio.file.Files.createDirectories(f.getParent());
+					image.writeToFile(f);
+				} catch (java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+			});
+			return f;
+		});
+		for (int i = 0; i < 40 && !java.nio.file.Files.exists(file); i++) {
+			ctx.waitTick(); // the picture comes back from the graphics card a frame or two later
+		}
+		assertTrue(java.nio.file.Files.exists(file), "the last frame should be saved as " + file);
+		return file;
+	}
+
+	/** Pixels of about this colour in a screenshot. */
+	private static int countColor(java.nio.file.Path png, int rgb) {
+		try {
+			java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+			int n = 0;
+			for (int y = 0; y < img.getHeight(); y++) {
+				for (int x = 0; x < img.getWidth(); x++) {
+					int c = img.getRGB(x, y);
+					int off = Math.abs((c >> 16 & 0xFF) - (rgb >> 16 & 0xFF)) + Math.abs((c >> 8 & 0xFF) - (rgb >> 8 & 0xFF)) + Math.abs((c & 0xFF) - (rgb & 0xFF));
+					if (off < 40) n++;
+				}
+			}
+			return n;
+		} catch (java.io.IOException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	/**
+	 * Shots straight down at a drone hovering in mid-air: an arrow breaks the prop it hits and nothing else, the next one goes
+	 * through where that prop was, a snowball chips another, and an arrow at the frame brings the drone down.
+	 */
+	private void shotAtTheProps(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		enterQuickDeploy(ctx);
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		net.minecraft.world.phys.Vec3 hover = ctx.computeOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			return new net.minecraft.world.phys.Vec3(st.pos.x, st.pos.y + 2, st.pos.z);
+		});
+		ctx.waitTicks(5);
+		Runnable pin = () -> ctx.runOnClient(mc -> {
+			if (FpvSession.get().active()) FpvSession.get().state().resetAt(hover.x, hover.y, hover.z, 30);
+		});
+		java.util.function.IntConsumer hold = ticks -> {
+			for (int i = 0; i < ticks; i++) {
+				pin.run();
+				ctx.waitTick();
+			}
+		};
+		hold.accept(10);
+		// Its props as the server has them, the pilot's game has them, and how many hitboxes are left on both sides.
+		java.util.function.Supplier<String> props = () -> {
+			String server = world.getServer().computeOnServer(srv -> {
+				if (!(srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d)) return "gone";
+				float[] h = d.propHealth();
+				return String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f %.1f, %d boxes", h[0], h[1], h[2], h[3], d.hitboxes().boxes().size());
+			});
+			String client = ctx.computeOnClient(mc -> {
+				if (!FpvSession.get().active()) return "gone";
+				double[] h = FpvSession.get().state().propHealth;
+				return String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f %.1f, %d boxes", h[0], h[1], h[2], h[3], FpvSession.get().drone().hitboxes().boxes().size());
+			});
+			return server.equals(client) ? server : "server " + server + " / pilot " + client;
+		};
+		java.util.function.BiConsumer<String, Integer> shootAt = (what, part) -> {
+			net.minecraft.world.phys.Vec3 from = world.getServer().computeOnServer(srv -> {
+				var d = (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id);
+				var box = net.blockflight.entity.DroneHitboxes.of(Frame.FIVE, null, 0, -1, 0).boxes().get(part + 1);
+				var q = d.syncedRotation();
+				var v = new org.joml.Quaterniond(q.x(), q.y(), q.z(), q.w()).transform(
+					new org.joml.Vector3d((box.x0() + box.x1()) / 2, 0, (box.z0() + box.z1()) / 2));
+				return d.position().add(v.x, v.y + 4, v.z);
+			});
+			world.getServer().runCommand(String.format(java.util.Locale.ROOT, "summon minecraft:%s %.4f %.4f %.4f {Motion:[0.0d,-3.0d,0.0d]}",
+				what, from.x, from.y, from.z));
+			hold.accept(8);
+		};
+		StringBuilder log = new StringBuilder(props.get());
+		shootAt.accept("arrow", DroneState.FRONT_LEFT);
+		String afterArrow = props.get();
+		log.append(" -> arrow at the front left prop: ").append(afterArrow);
+		ctx.takeScreenshot("63-prop-shot-off");
+		shootAt.accept("arrow", DroneState.FRONT_LEFT);
+		String through = props.get();
+		log.append(" -> again: ").append(through);
+		shootAt.accept("snowball", DroneState.REAR_RIGHT);
+		String snowball = props.get();
+		log.append(" -> snowball at the rear right: ").append(snowball);
+		shootAt.accept("arrow", net.blockflight.entity.DroneHitboxes.FRAME);
+		String gone = props.get();
+		log.append(" -> arrow at the frame: ").append(gone);
+		System.out.println("[blockflight-test] props of a flying drone: " + log);
+		assertTrue(afterArrow.equals("0.0 1.0 1.0 1.0, 4 boxes"), "an arrow breaks the prop it hits, and only that: " + afterArrow);
+		assertTrue(through.equals(afterArrow), "nothing to hit any more where it was: " + through);
+		assertTrue(snowball.equals("0.0 1.0 1.0 0.9, 4 boxes"), "a snowball chips a prop: " + snowball);
+		assertTrue(gone.equals("gone"), "an arrow at the frame destroys the drone: " + gone);
+		assertTrue(droneItemsAround(world, hover) == 0, "and wrecks it");
+		ctx.waitTicks(5);
+	}
+
 	/**
 	 * Flying fast at a wall and leaving the goggles just before it: the drone flies on by itself, hits the wall, and its
 	 * props are chipped as if the pilot had stayed (they used to come out of it like new). Quick deploy then brings back
@@ -1841,6 +2206,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.waitTicks(20);
 		String difficulty = world.getServer().computeOnServer(srv -> srv.overworld().getDifficulty().getSerializedName());
 		world.getServer().runCommand("difficulty hard");
+		// No spread: from behind, a shot at the middle goes between the props and hits the frame, which brings the drone down.
+		world.getServer().runOnServer(srv -> net.blockflight.config.ServerConfig.get().mobAccuracyPercent = 200);
 		String[][] mobs = {
 			// A helmet so it doesn't burn in the sun.
 			{"skeleton", "{equipment:{mainhand:{id:\"minecraft:bow\",count:1},head:{id:\"minecraft:leather_helmet\",count:1}}}"},
@@ -1865,7 +2232,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		System.out.println("[blockflight-test] a blaze fired at the drone after " + ticks + " ticks");
 		world.getServer().runOnServer(srv -> net.blockflight.config.ServerConfig.get().mobsShootDrones = false);
 		droneVersusMob(ctx, world, mobs[0][0], mobs[0][1], false);
-		world.getServer().runOnServer(srv -> net.blockflight.config.ServerConfig.get().mobsShootDrones = true);
+		world.getServer().runOnServer(srv -> {
+			net.blockflight.config.ServerConfig.get().mobsShootDrones = true;
+			net.blockflight.config.ServerConfig.get().mobAccuracyPercent = 100;
+		});
 		world.getServer().runCommand("difficulty " + difficulty);
 		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.3f %.3f %.3f", home.x, home.y, home.z));
 		ctx.waitTicks(20);

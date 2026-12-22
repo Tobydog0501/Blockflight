@@ -30,7 +30,7 @@ public final class DroneProfile {
 	public double airGrip = 1.5;
 	/** Drag multiplier for air flowing through the prop disks (body up/down). */
 	public double topDrag = 2.0;
-	/** Hitbox width in blocks. Height is 40% of this. */
+	/** How wide (blocks) it is when it touches blocks, and 40% of that high: the {@link TiltBox}. Not what can be shot. */
 	public double hitboxSize = 0.25;
 	/** Restitution when hitting blocks, 0..1. */
 	public double bounciness = 0.25;

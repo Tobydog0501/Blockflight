@@ -56,8 +56,8 @@ public class FrameRulesScreen extends SettingsScreen {
 		number(s, "Air grip", () -> p.airGrip, v -> p.airGrip = v, 0.5, 4, 0.05, "%.2f", "Resists sliding sideways, so the quad carves.");
 		number(s, "Top drag", () -> p.topDrag, v -> p.topDrag = v, 0.5, 5, 0.05, "%.2f", "Air pushing through the props (falling and dives).");
 		s.add(new Setting.Header("Collisions"));
-		number(s, "Hitbox size", () -> p.hitboxSize, v -> p.hitboxSize = v, 0.05, 1.0, 0.01, "%.2f m",
-			"The box that collides with blocks. The box arrows and bullets hit stays the frame's.");
+		number(s, "Collision size", () -> p.hitboxSize, v -> p.hitboxSize = v, 0.05, 1.0, 0.01, "%.2f m",
+			"How wide the drone is when it touches blocks. Arrows and bullets hit the drone you see, whatever this says.");
 		number(s, "Bounciness", () -> p.bounciness, v -> p.bounciness = v, 0, 0.9, 0.01, "%.2f", "");
 		number(s, "Crash threshold", () -> p.crashThreshold, v -> p.crashThreshold = v, 2, 60, 0.5, "%.1f m/s",
 			"Impacts faster than this disarm the quad.");
@@ -78,7 +78,8 @@ public class FrameRulesScreen extends SettingsScreen {
 			"Whole pack. Higher = more voltage sag when punching out.");
 		s.add(new Setting.Header("Props"));
 		toggle(s, "Prop damage", () -> p.propDamage, v -> p.propDamage = v,
-			"Hard hits break props: less thrust, shaking, and a pull to the broken side.");
+			"Hard hits and shots damage props: less thrust, shaking, and a pull to the broken side. Off: a shot that hits a prop "
+				+ "destroys the whole drone.");
 		number(s, "Prop toughness", () -> p.propToughness, v -> p.propToughness = v, 1, 40, 0.5, "%.1f m/s",
 			"Hits slower than this don't hurt the props.");
 		s.add(new Setting.Header("Video"));

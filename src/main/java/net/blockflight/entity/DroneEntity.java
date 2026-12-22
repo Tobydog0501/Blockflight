@@ -39,6 +39,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
@@ -46,6 +47,9 @@ import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+//? if >=1.21 {
+import net.minecraft.world.damagesource.DamageTypes;
+//?}
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
@@ -58,6 +62,12 @@ import net.minecraft.world.entity.LinearInterpolationHandler;
 //?}
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+//? if >=1.21.11 {
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
+//?} else {
+/*import net.minecraft.world.entity.projectile.ThrownPotion;
+*///?}
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -92,14 +102,15 @@ import org.jspecify.annotations.Nullable;
  */
 public class DroneEntity extends Entity {
 	/**
-	 * Hitbox for being hit, picked and shot at (blocks don't use it: they collide with the profile's physics box).
-	 * A bit larger than the quad itself so arrows and bullets can bring it down; it reaches above the frame, where the
-	 * props and camera are.
+	 * The room a 5" needs to be put down ({@link #room}). What can hit it are its parts, {@link DroneHitboxes}, and what it hits
+	 * itself is up to the physics ({@link TiltBox}).
 	 */
 	public static final float WIDTH = 0.5F;
 	public static final float HEIGHT = 0.25F;
 	/** The entity position is the bottom of the frame; the physics position is its center, this far above. */
 	public static final double CENTER_OFFSET = 0.06;
+	/** How far (blocks) beside a part a shot can pass and still hit it. Minecraft lets arrows pass up to 0.3 beside anything. */
+	private static final double SHOT_REACH = 0.35;
 
 	//? if >=1.21.2 {
 	private static final EntityDataAccessor<Quaternionfc> DATA_ROTATION = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.QUATERNION);
@@ -185,6 +196,15 @@ public class DroneEntity extends Entity {
 	private int lightMode = DroneLightC2S.OFF;
 	private final DroneFlashlight flashlight = new DroneFlashlight();
 
+	/** Where it can be hit, or null if that has to be worked out again. The Entity constructor asks for it already. */
+	private @Nullable DroneHitboxes hitboxes;
+	/** The last shot that hit it (its entity's id), when (our tickCount), the part it hit, its damage and what that took. */
+	private int shotBy = -1;
+	private int shotTick;
+	private int shotPart;
+	private float shotDamage;
+	private float shotLoss;
+
 	// Client-side render interpolation of the synced orientation.
 	public final Quaternionf rotO = new Quaternionf();
 	public final Quaternionf rot = new Quaternionf();
@@ -225,12 +245,64 @@ public class DroneEntity extends Entity {
 	@Override
 	public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
 		super.onSyncedDataUpdated(accessor);
+		boolean parts = DATA_FRAME.equals(accessor) || DATA_PROPS.equals(accessor) || DATA_PAYLOAD.equals(accessor)
+			|| DATA_WARHEAD.equals(accessor) || DATA_PAYLOAD_GRAMS.equals(accessor) || DATA_BOMBS.equals(accessor);
+		if (parts) {
+			hitboxes = null;
+		}
 		if (DATA_FRAME.equals(accessor)) {
-			refreshDimensions();
+			refreshDimensions(); // makes a new bounding box too
+		} else if (parts || DATA_ROTATION.equals(accessor)) {
+			setBoundingBox(makeBoundingBox());
 		}
 	}
 
-	/** The box it's hit and shot in grows with the frame. */
+	/** Where it can be hit: the frame and the props that are left (both sides). */
+	public DroneHitboxes hitboxes() {
+		DroneHitboxes h = hitboxes;
+		if (h == null) {
+			int broken = 0;
+			for (int i = 0; i < 4; i++) {
+				if (syncedPropHealth(i) <= 0) broken |= 1 << i;
+			}
+			h = DroneHitboxes.of(frame(), isKamikaze() ? warheadType() : null, payloadGrams(), hasDropper() ? bombCount() : -1, broken);
+			hitboxes = h;
+		}
+		return h;
+	}
+
+	/** Around all its parts, turned as it is ({@link DroneBox}). */
+	//? if >=1.21.2 {
+	@Override
+	protected AABB makeBoundingBox(Vec3 at) {
+		if (getEntityData() == null) {
+			return super.makeBoundingBox(at);
+		}
+	//?} else {
+	/*@Override
+	protected AABB makeBoundingBox() {
+		if (getEntityData() == null) {
+			return super.makeBoundingBox();
+		}
+		Vec3 at = position();
+	*///?}
+		Quaternionfc q = getEntityData().get(DATA_ROTATION);
+		return DroneBox.of(hitboxes(), at.add(0, CENTER_OFFSET, 0), new Quaterniond(q.x(), q.y(), q.z(), q.w()));
+	}
+
+	/** The room it needs to be put down, an upright box around it that's bigger than the drone. */
+	public AABB room() {
+		return getDimensions(Pose.STANDING).makeBoundingBox(position());
+	}
+
+	/** The crosshair finds it a little beside its parts too, so that it's easy to pick up and fix, however small it is. */
+	@Override
+	public float getPickRadius() {
+		Frame f = frame();
+		return (f.entityWidth - DroneHitboxes.width(f)) / 2;
+	}
+
+	/** The room it needs grows with the frame. */
 	@Override
 	public EntityDimensions getDimensions(Pose pose) {
 		// Called by the Entity constructor on some versions, before the synced data exists.
@@ -383,7 +455,7 @@ public class DroneEntity extends Entity {
 		DroneProfile hardware = frame().hardware();
 		if (fallProfile == null || hardware != fallHardware) {
 			if (fallHardware != null && hardware != fallHardware) {
-				simInitialized = false; // the server changed the frames: start again, out of the ground with a new hitbox
+				simInitialized = false; // the server changed the frames: start again, out of the ground with a new box
 			}
 			fallHardware = hardware;
 			fallProfile = hardware.withPayload(payloadGrams());
@@ -400,7 +472,7 @@ public class DroneEntity extends Entity {
 			sim.pos.set(getX(), getY() + CENTER_OFFSET, getZ());
 			Quaternionfc q = getEntityData().get(DATA_ROTATION);
 			sim.rot.set(q.x(), q.y(), q.z(), q.w()).normalize();
-			// The pilot's profile may have had a smaller hitbox than ours: don't start inside the ground.
+			// The pilot's profile may have had a smaller box than ours: don't start inside the ground.
 			collider.depenetrate(sim.pos, TiltBox.half(sim.rot, fallProfile, new Vector3d()));
 			Vec3 v = getDeltaMovement();
 			sim.vel.set(v.x * 20, v.y * 20, v.z * 20);
@@ -1236,10 +1308,11 @@ public class DroneEntity extends Entity {
 	*///?}
 
 	/**
-	 * Destroyed (see {@link #destroy}) by a player's hit, an explosion, or anything shot or thrown at it: arrows,
+	 * Destroyed (see {@link #destroy}) by a player's hit, an explosion, or anything shot or thrown at its frame: arrows,
 	 * tridents, snowballs, and other mods' bullets (e.g. TaCZ), whatever damage type they use, as long as they are
-	 * projectiles, by mobs and players alike. A piloted drone is shot down mid-air the same way; the pilot is told and
-	 * returns to their body. The pilot can't hit their own drone.
+	 * projectiles, by mobs and players alike. If a shot hits a prop, only that prop suffers ({@link #shootProp}). A piloted
+	 * drone is shot down mid-air the same way; the pilot is told and returns to their body. The pilot can't hit their own
+	 * drone.
 	 */
 	//? if >=1.21.2 {
 	@Override
@@ -1257,10 +1330,94 @@ public class DroneEntity extends Entity {
 		if (pilot != null && attacker != null && attacker.getUUID().equals(pilot)) {
 			return false;
 		}
+		if (shot && !source.is(DamageTypeTags.IS_EXPLOSION)) {
+			int prop = propShot(source);
+			if (prop >= 0 && shootProp(level, prop, source.getDirectEntity() instanceof AbstractArrow, damage)) {
+				return true;
+			}
+		}
 		UUID pilotId = pilot;
 		String reason = destroy(level, source, shot);
 		if (pilotId != null) {
 			PilotSessions.droneDestroyed(level, this, pilotId, reason);
+		}
+		return true;
+	}
+
+	/**
+	 * The prop (0..3) a shot hits, or something below 0 if it's for the whole drone: it hits the frame, it's a burst (a splash
+	 * potion, a wind charge), or the props of this frame can't be damaged (the server's rules), which would make most of the
+	 * drone bulletproof.
+	 */
+	private int propShot(DamageSource source) {
+		Entity by = source.getDirectEntity();
+		DroneProfile hardware = frame().hardware();
+		if (by == null || isBurst(source) || !hardware.propDamage || hardware.invincible || !(getBoundingBox() instanceof DroneBox box)) {
+			return DroneHitboxes.NONE;
+		}
+		if (by.getId() == shotBy && tickCount == shotTick) {
+			// A TaCZ bullet hurts twice, the second time with what goes through armour. It must not go on to the next part.
+			return shotPart;
+		}
+		// The line it came along, from a block behind it (it has a thickness) to where this step takes it and a block on. It
+		// waits at the start of its step or, since 1.21.2, already where it hit. A gun without a bullet: along the shooter's look.
+		boolean projectile = by instanceof Projectile;
+		Vec3 at = projectile ? by.position() : by.getEyePosition();
+		Vec3 way = projectile ? by.getDeltaMovement() : by.getLookAngle().scale(by.distanceTo(this));
+		double length = way.length();
+		if (!(length > 1e-6)) {
+			return DroneHitboxes.NONE;
+		}
+		Vec3 block = way.scale(1 / length);
+		shotPart = box.partOn(projectile ? at.subtract(block) : at, at.add(way).add(block), SHOT_REACH);
+		shotBy = by.getId();
+		shotTick = tickCount;
+		shotDamage = 0;
+		shotLoss = 0;
+		return shotPart;
+	}
+
+	private static boolean isBurst(DamageSource source) {
+		//? if >=1.21.11 {
+		if (source.getDirectEntity() instanceof AbstractThrownPotion) return true;
+		//?} else {
+		/*if (source.getDirectEntity() instanceof ThrownPotion) return true;
+		*///?}
+		//? if >=1.21 {
+		return source.is(DamageTypes.WIND_CHARGE);
+		//?} else {
+		/*return false;
+		*///?}
+	}
+
+	/**
+	 * The shot from {@link #propShot} damages a prop ({@link DroneHitboxes#propLoss}), and that's all: the drone stays. If
+	 * someone flies it, their game does the flying, so it has to be told. Returns false if it's too old for that (a mod from
+	 * before 0.4.0).
+	 */
+	private boolean shootProp(ServerLevel level, int prop, boolean arrow, float damage) {
+		ServerPlayer player = pilot != null ? level.getServer().getPlayerList().getPlayer(pilot) : null;
+		if (player != null && !PilotSessions.canTellWear(player)) {
+			return false;
+		}
+		// By all the damage this shot has done, in case it hurts more than once.
+		boolean first = shotLoss == 0;
+		shotDamage += damage;
+		float loss = DroneHitboxes.propLoss(arrow, shotDamage) - shotLoss;
+		if (loss <= 0) {
+			return true;
+		}
+		shotLoss += loss;
+		Vec3 at = getBoundingBox() instanceof DroneBox box ? box.middle(prop) : position();
+		propHealth[prop] = Math.max(0, propHealth[prop] - loss);
+		syncProps();
+		if (player != null) {
+			PilotSessions.tellWear(player, this);
+		}
+		if (first) {
+			level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 6, 0.04, 0.02, 0.04, 0.2);
+			// The pilot's game makes the noise itself.
+			level.playSound(player, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.7F, 1.9F);
 		}
 		return true;
 	}

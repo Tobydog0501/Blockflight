@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 
 //? if >=1.21.11 {
 public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, DroneRenderState> {
@@ -35,6 +36,16 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		super(context);
 		this.model = new DroneModel(context.bakeLayer(DroneModel.LAYER));
 		this.shadowRadius = 0.15F;
+	}
+
+	/** How the drone is turned in this frame: as our simulation has it if we fly it, else between the last two ticks. */
+	static Quaternionf attitude(DroneEntity drone, float partialTicks, Quaternionf dest) {
+		FpvSession session = FpvSession.get();
+		if (session.active() && session.drone() == drone) {
+			Quaterniond q = session.interpolatedRot(new Quaterniond());
+			return dest.set((float) q.x, (float) q.y, (float) q.z, (float) q.w);
+		}
+		return drone.rotO.slerp(drone.rot, partialTicks, dest);
 	}
 
 	//? if >=1.21.11 {
@@ -70,10 +81,9 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		for (int i = 0; i < n; i++) {
 			state.bombs[i] = entity.bombType(i).ordinal();
 		}
+		attitude(entity, partialTicks, state.rotation);
 		FpvSession session = FpvSession.get();
 		if (session.active() && session.drone() == entity) {
-			Quaterniond q = session.interpolatedRot(new Quaterniond());
-			state.rotation.set((float) q.x, (float) q.y, (float) q.z, (float) q.w);
 			// Spun per frame by the session: a freecam rig has no synced motor, and a paused replay doesn't tick.
 			state.propAngle = session.propAngle();
 			// The props as the pilot flies them, not as last told to the server.
@@ -81,7 +91,6 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 				state.propHealth[i] = (float) session.state().propHealth[i];
 			}
 		} else {
-			entity.rotO.slerp(entity.rot, partialTicks, state.rotation);
 			state.propAngle = Mth.lerp(partialTicks, entity.propAngleO, entity.propAngle);
 			for (int i = 0; i < 4; i++) {
 				state.propHealth[i] = entity.syncedPropHealth(i);

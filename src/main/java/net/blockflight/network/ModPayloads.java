@@ -313,7 +313,10 @@ public final class ModPayloads {
 		}
 	}
 
-	/** Right after SessionStartS2C: the drone's battery charge and prop health as the server has them. */
+	/**
+	 * Right after SessionStartS2C: the drone's battery charge and prop health as the server has them. Later in the flight (since
+	 * 0.8.1): a shot has hit a prop; the pilot's game takes over the props that are worse than it thought.
+	 */
 	public record DroneWearS2C(int droneId, float charge, float[] props) implements CustomPacketPayload {
 		public static final Type<DroneWearS2C> TYPE = new Type<>(Blockflight.id("drone_wear_start"));
 		public static final StreamCodec<FriendlyByteBuf, DroneWearS2C> CODEC = StreamCodec.of(

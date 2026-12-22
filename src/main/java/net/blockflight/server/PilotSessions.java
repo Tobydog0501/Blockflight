@@ -345,9 +345,19 @@ public final class PilotSessions {
 		Net.send(player, new SessionStartS2C(
 			drone.getId(), drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ(), drone.getYRot(), maxRange(level(player).getServer())
 		));
-		if (Net.canSend(player, DroneWearS2C.TYPE)) {
-			Net.send(player, new DroneWearS2C(drone.getId(), drone.batteryCharge(), drone.propHealth()));
+		if (canTellWear(player)) {
+			tellWear(player, drone);
 		}
+	}
+
+	/** Whether this player's game knows about a drone's wear (since 0.4.0). */
+	public static boolean canTellWear(ServerPlayer player) {
+		return Net.canSend(player, DroneWearS2C.TYPE);
+	}
+
+	/** Tells the pilot what shape their drone is in: when a flight starts, and when something has shot a prop. */
+	public static void tellWear(ServerPlayer pilot, DroneEntity drone) {
+		Net.send(pilot, new DroneWearS2C(drone.getId(), drone.batteryCharge(), drone.propHealth()));
 	}
 
 	private static void quickDeploy(ServerPlayer player) {
@@ -392,9 +402,9 @@ public final class PilotSessions {
 		// On the ground 1.5 blocks ahead, like setting it down on a launch pad.
 		Vec3 pos = player.position().add(flat.scale(1.5));
 		drone.setPos(pos);
-		if (!level(player).noCollision(drone, drone.getBoundingBox())) {
+		if (!level(player).noCollision(drone, drone.room())) {
 			drone.setPos(pos.add(0, 1.0, 0));
-			if (!level(player).noCollision(drone, drone.getBoundingBox())) {
+			if (!level(player).noCollision(drone, drone.room())) {
 				drone.setPos(player.position().add(0, player.getBbHeight() + 0.3, 0));
 			}
 		}

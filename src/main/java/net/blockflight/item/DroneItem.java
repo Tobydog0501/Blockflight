@@ -157,7 +157,7 @@ public class DroneItem extends Item {
 		drone.setPos(x, y, z);
 		float yaw = player != null ? player.getYRot() : 0;
 		drone.setInitialYaw(yaw);
-		if (!level.noCollision(drone, drone.getBoundingBox())) {
+		if (!level.noCollision(drone, drone.room())) {
 			return InteractionResult.FAIL;
 		}
 		if (player != null) {

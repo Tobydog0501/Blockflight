@@ -126,7 +126,7 @@ public final class ServerConfig {
 	 */
 	public int waterSignalLossPercent = RfMaterial.DEFAULT_WATER_LOSS_PERCENT;
 	/**
-	 * The hardware of each frame size, keyed by frame id ("3in", "5in", "7in", "10in"): weight, motors, drag, hitbox,
+	 * The hardware of each frame size, keyed by frame id ("3in", "5in", "7in", "10in"): weight, motors, drag, size,
 	 * crash behaviour, the LiPo, props and the payload limit. Every drone entity of that size flies it, with the pilot's
 	 * own rates, throttle and camera. A frame or value left out keeps its default (see Frame / Presets). Null only in
 	 * rules from a server older than 0.6.1 (the Server Rules screen hides the frames then).

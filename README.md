@@ -13,8 +13,7 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   you can watch, and full static when the drone is destroyed or the link is lost.
 - **DVR recording** to MP4 (ffmpeg, GPU encoder) or a built-in MOV.
 - **Multiplayer:** other players see your drone, can shoot it down (arrows, TaCZ guns...), and hostile ranged mobs
-  shoot at it. A drone shot down or blown up is wrecked with everything on it; only a punch knocks it down as an
-  item. Jammer block and handheld jammer.
+  shoot at it. The frame and each prop are hit separately (see *Being shot at*). Jammer block and handheld jammer.
 - **Drone radar:** a radar block with a portable map, a screen block and an alarm, so you know when one is coming.
 - **Freecam mode:** a client-only rig with the same physics that works on vanilla servers, and in
   [Replay Mod](https://www.replaymod.com/) replays (Fabric).
@@ -62,7 +61,7 @@ The frame fixes the hardware, the same for everyone. Your profile still sets rat
 The physics, collision and battery settings in the **K** menu only apply to Freecam.
 
 Server owners can change each frame's hardware in **K → Server Rules → Frames**: weight, thrust, responsiveness,
-drag, hitbox, crash speed, invincible/waterproof, the LiPo (or no drain at all), prop damage, the video transmitter
+drag, collision size, crash speed, invincible/waterproof, the LiPo (or no drain at all), prop damage, the video transmitter
 and the payload limit. The table shows the defaults.
 
 | | 3" | 5" | 7" | 10" |
@@ -90,6 +89,20 @@ Right-click a placed drone nobody is flying:
 A drone keeps its charge and prop damage between flights, including a crash after you've left the goggles (it flies
 on and hits what's ahead). In survival (`persistentWear`) only a LiPo and Spare Props fix them; in creative **R** gives a fresh pack and new props. Freecam starts every flight fresh. Damaged props show
 on the model (blades snap shorter) and in the OSD's *Props* element (green / yellow / red per prop).
+
+### Being shot at
+
+A drone has five hitboxes that fit what you see and turn with it: the main frame (with the battery, camera and payload) and
+the four props. **F3+B** shows them, the frame in red and the props in yellow.
+
+- **The frame:** the drone is wrecked with everything on it, and an armed warhead goes off.
+- **A prop:** only that prop suffers. An arrow, bolt or trident breaks it; anything else, like a TaCZ bullet, takes 10% per
+  point of damage. Down to about 50% the quad still flies, only shaky. Below that it drifts and spins, and without a prop it
+  falls, but you can pick it up and fit Spare Props.
+- **All of it at once:** explosions, splash potions and wind charges wreck the drone. A punch knocks it down whole, as an item.
+
+Shots at the props are most of the hits, as they surround the frame. If a frame's *Prop damage* is off in the server rules,
+they wreck the drone too.
 
 ### Video transmitters
 
@@ -275,8 +288,8 @@ a pack and an HE warhead of the same strength. Old FPV Drones and LiPos are the 
 
 ## Known limitations
 
-- The collision box tilts with the quad (on its side a drone fits through a gap half as wide), but stays lined up with the
-  block grid.
+- The box a drone touches blocks with tilts with the quad (on its side it fits through a gap half as wide), but stays lined
+  up with the block grid. What shots hit does turn with it.
 - Watching needs the pilot's drone to be loaded near you.
 - A radar only works while the game is running its chunk (a player is near enough, or it's force-loaded). Its maps show
   NO SIGNAL otherwise.

@@ -55,7 +55,7 @@ public final class BlockflightClient {
 		ClientNet.receive(ModPayloads.ServerRulesS2C.TYPE, p -> FpvSession.get().onServerRules(p));
 		ClientNet.receive(ModPayloads.ServerRules2S2C.TYPE, p -> FpvSession.get().onServerRules2(p));
 		ClientNet.receive(ModPayloads.DroneWearS2C.TYPE, p -> {
-			if (!ReplayModCompat.inReplay()) FpvSession.get().onWearStart(p);
+			if (!ReplayModCompat.inReplay()) FpvSession.get().onWear(p);
 		});
 		ClientNet.receive(ModPayloads.RulesS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) ServerRulesScreen.onRules(p);

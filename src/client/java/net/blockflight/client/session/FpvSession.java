@@ -123,7 +123,7 @@ public final class FpvSession {
 	private double accumulator;
 	private long lastFrameNanos;
 	private double alpha;
-	/** Hitbox size the drone was last lifted clear of the ground with (see {@link #unstick}). */
+	/** Collision size the drone was last moved clear of the ground with (see {@link #unstick}). */
 	private double unstuckHitbox = -1;
 
 	private boolean armSwitchPrev;
@@ -164,6 +164,10 @@ public final class FpvSession {
 	private boolean wearPersistent;
 	/** The server's wear for the drone we're about to fly, when it arrived before the entity did. */
 	private ModPayloads.@Nullable DroneWearS2C pendingWear;
+	/** The server has told us this flight's battery charge and props. */
+	private boolean wearStarted;
+	/** When a shot last cracked a prop (System.nanoTime). */
+	private long crackNanos = System.nanoTime() - 1_000_000_000L;
 	/** Wear last sent to the server, and ticks since. */
 	private float wearChargeSent = -1;
 	private final float[] wearPropsSent = new float[4];
@@ -299,13 +303,22 @@ public final class FpvSession {
 		return rules2;
 	}
 
-	/** The server's battery charge and prop health for the drone we just started flying: they carry over. */
-	public void onWearStart(ModPayloads.DroneWearS2C p) {
+	/**
+	 * The server's battery charge and prop health for the drone we just started flying: they carry over. After that, it tells
+	 * us when a shot has hit a prop.
+	 */
+	public void onWear(ModPayloads.DroneWearS2C p) {
 		if (!active() && pendingDroneId >= 0 && pendingDroneId == p.droneId()) {
 			pendingWear = p; // the entity isn't here yet: applied once we take over
 			return;
 		}
-		if (active() && kind == Kind.ENTITY && drone.getId() == p.droneId()) {
+		if (!active() || kind != Kind.ENTITY || drone.getId() != p.droneId()) {
+			return;
+		}
+		if (wearStarted) {
+			shotProps(p.props());
+		} else {
+			wearStarted = true;
 			Battery.setCharge(state, p.charge());
 			for (int i = 0; i < 4 && i < p.props().length; i++) {
 				state.propHealth[i] = Math.max(0, Math.min(1, p.props()[i]));
@@ -314,6 +327,25 @@ public final class FpvSession {
 			prev.copyFrom(state);
 			wearChargeSent = p.charge();
 			System.arraycopy(p.props(), 0, wearPropsSent, 0, 4);
+		}
+	}
+
+	/** A shot hit a prop: takes over the ones that are worse than we have them (ours may have hit something since). */
+	private void shotProps(float[] props) {
+		boolean worse = false;
+		for (int i = 0; i < 4 && i < props.length; i++) {
+			if (props[i] < state.propHealth[i] - 0.001) {
+				state.propHealth[i] = Math.max(0, props[i]);
+				worse = true;
+			}
+		}
+		if (worse) {
+			long now = System.nanoTime();
+			if (now - crackNanos > 50_000_000L) { // once for a shot that hurts twice
+				DroneSounds.playLocal(SoundEvents.ITEM_BREAK.value(), state.pos, 0.7F, 1.9F);
+				crackNanos = now;
+			}
+			lastWorstProp = state.worstPropHealth();
 		}
 	}
 
@@ -447,7 +479,8 @@ public final class FpvSession {
 		jammed = false;
 		interference = 0;
 		videoChannelSent = -2;
-		// A fresh pack and new props until the server's values arrive (onWearStart): a drone entity keeps its wear.
+		// A fresh pack and new props until the server's values arrive (onWear): a drone entity keeps its wear.
+		wearStarted = false;
 		wearPersistent = k == Kind.ENTITY && rules2 != null && rules2.persistentWear() && mc.player != null
 			&& !mc.player.isCreative() && !mc.player.isSpectator();
 		Battery.refill(state);
@@ -463,7 +496,7 @@ public final class FpvSession {
 		ModPayloads.DroneWearS2C wear = pendingWear;
 		pendingWear = null;
 		if (wear != null) {
-			onWearStart(wear);
+			onWear(wear);
 		}
 		if (k == Kind.FREECAM && ClientConfig.get().vision == ClientConfig.Vision.DRONE_LIGHT) {
 			//? if >=26.1 {
@@ -552,7 +585,7 @@ public final class FpvSession {
 		readSticks();
 		DroneProfile profile = flightProfile();
 		if (profile.hitboxSize != unstuckHitbox) {
-			unstick(); // the hitbox was edited mid-flight: a bigger box must not start inside the ground
+			unstick(); // the collision size was edited mid-flight: a bigger box must not start inside the ground
 		}
 		boolean ghost = isGhost();
 		Collider collider = ghost ? Collider.NONE : new LevelCollider(mc.level);
@@ -780,7 +813,7 @@ public final class FpvSession {
 
 	/**
 	 * Moves the drone out of any block its box starts inside. It can be a little inside the ground (a freshly placed 10", or a
-	 * bigger hitbox than the one it last rested with), and vanilla collision ignores blocks a box already overlaps, so the
+	 * bigger box than the one it last rested with), and vanilla collision ignores blocks a box already overlaps, so the
 	 * drone would sink straight through them.
 	 */
 	private void unstick() {

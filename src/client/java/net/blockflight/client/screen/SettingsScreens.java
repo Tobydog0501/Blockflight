@@ -95,7 +95,7 @@ public final class SettingsScreens {
 		s.add(new Setting.Number("Air grip", () -> p.airGrip, v -> p.airGrip = v, 0.5, 4, 0.05, "%.2f"));
 		s.add(new Setting.Number("Top drag", () -> p.topDrag, v -> p.topDrag = v, 0.5, 5, 0.05, "%.2f"));
 		s.add(new Setting.Header("Collisions (Freecam only)"));
-		s.add(new Setting.Number("Hitbox size", () -> p.hitboxSize, v -> p.hitboxSize = v, 0.05, 0.6, 0.01, "%.2f m"));
+		s.add(new Setting.Number("Collision size", () -> p.hitboxSize, v -> p.hitboxSize = v, 0.05, 0.6, 0.01, "%.2f m"));
 		s.add(new Setting.Number("Bounciness", () -> p.bounciness, v -> p.bounciness = v, 0, 0.9, 0.01, "%.2f"));
 		s.add(new Setting.Number("Crash threshold", () -> p.crashThreshold, v -> p.crashThreshold = v, 2, 60, 0.5, "%.1f m/s",
 			"Impacts faster than this disarm the quad."));
