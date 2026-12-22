@@ -1,6 +1,7 @@
 package net.blockflight.payload;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.blockflight.physics.VoxelWalk;
 
@@ -9,18 +10,24 @@ import net.blockflight.physics.VoxelWalk;
  * <ol>
  * <li>The charge's blast digs a shallow <b>bowl crater</b> where it hits ({@link #craterRadius}).</li>
  * <li>Its metal <b>jet</b> drills a narrow hole straight on along the axis: {@link #depth} blocks' worth of material,
- * each block using up {@link #cost 1 + blast resistance / 6} (2 for stone, about 1 for dirt or glass); anything as tough
- * as obsidian ({@link #STOP_RESISTANCE}) stops it.</li>
+ * each block using up {@link #cost 1 + toughness / 6} (4.3 for iron, 2 for stone, about 1 for dirt or glass); anything as
+ * tough as obsidian ({@link #STOP_RESISTANCE}) stops it.</li>
  * <li>Where the jet comes out of a wall it knocks a <b>scab</b> out of the back face.</li>
  * <li>Behind the wall a <b>cone of spall</b> ({@link #SPALL_HALF_ANGLE} either side of the axis) sprays on: it breaks
- * weaker blocks it hits (weaker ones further out) and hurts whatever is in it, most on the axis.</li>
+ * weaker blocks it hits (weaker ones further out) and hurts whatever is in it, most on the axis. Glass doesn't stop
+ * it.</li>
  * </ol>
- * Tougher blocks shrink the craters ({@link #craterRadius} / √cost).
+ * Tougher blocks shrink the craters and the hole ({@link #craterRadius} / √cost), and obsidian shields what's behind it.
+ *
+ * <p>How tough a block is comes from its blast resistance and its hardness ({@link #toughness}): by blast resistance
+ * alone, vanilla's iron blocks are no better than stone. The {@link BlastSpace} given to {@link #fire} answers with that.
  */
 public final class ApJet {
 	public static final double STOP_RESISTANCE = 600;
-	/** The deepest a jet goes, so huge creative warheads stay sane (blocks of cost 1). */
-	public static final double MAX_DEPTH = 48;
+	/** Up to this depth (blocks of cost 1) every power point adds the same; past it depth grows with the cube root. */
+	static final double LINEAR_DEPTH = 48;
+	/** Stone's hardness: harder blocks are tougher than their blast resistance says. */
+	static final double STONE_HARDNESS = 1.5;
 	/** How far (blocks) the jet still hurts behind the last block it pierced. */
 	public static final double REACH_PAST_EXIT = 4;
 	/** How close (blocks) to the jet's line something must be to be hit. */
@@ -39,16 +46,21 @@ public final class ApJet {
 	static final double SCAB = 1.0;
 	/** The jet's hole: this × cbrt(power) / √cost wide (radius) where it goes in, narrowing as the jet is used up. */
 	static final double CHANNEL = 0.95;
+	/** The hole is widened this far (blocks) along the axis either side of each block the jet went through. */
+	static final double CHANNEL_SLICE = 1;
 	/** How narrow the hole gets (share of its width) where the jet is spent. */
 	static final double CHANNEL_END = 0.7;
-	/** The widest the hole gets (radius), however big the charge. */
-	static final double MAX_CHANNEL = 2;
+	/** The widest the hole gets (radius, in material of cost 1), however big the charge. */
+	static final double MAX_CHANNEL = 6;
 	/** Each wall after the first gets this much of the spall the one before did. */
 	static final double SPALL_PER_WALL = 0.6;
-	static final double MAX_CRATER = 4.5;
+	/** The strongest crafted warhead (8 TNT). Bigger, creative charges dig craters that grow faster. */
+	static final double CRAFTED_POWER = 16;
+	static final double BIG_CRATER = 0.7;
 	static final double MAX_SPALL_LENGTH = 12;
 	/** Spall rays are at most this far apart at the end of the cone. */
 	static final double SPALL_SPACING = 0.4;
+	private static final double[] NO_PANES = {};
 	static final int MIN_SPALL_RAYS = 64;
 	static final int MAX_SPALL_RAYS = 800;
 
@@ -58,27 +70,40 @@ public final class ApJet {
 		left = depth(power);
 	}
 
-	/** Penetration for a blast power: 2 + 0.75 per power point (2 + 1.5 per TNT), at most {@link #MAX_DEPTH}. */
+	/**
+	 * Penetration for a blast power: 2 + 0.75 per power point (2 + 1.5 per TNT). Past {@link #LINEAR_DEPTH} (power 61) it
+	 * grows with the cube root of the charge, like a real one's: 97 at power 500.
+	 */
 	public static double depth(double power) {
-		return Math.min(MAX_DEPTH, 2 + 0.75 * Math.max(0, power));
+		double linear = 2 + 0.75 * Math.max(0, power);
+		if (linear <= LINEAR_DEPTH) return linear;
+		return LINEAR_DEPTH * Math.cbrt(power / ((LINEAR_DEPTH - 2) / 0.75));
 	}
 
-	/** How much depth a block of this blast resistance uses up. */
-	public static double cost(double resistance) {
-		return 1 + (resistance > 0 ? resistance : 0) / 6;
+	/**
+	 * How tough a block is against a jet: its blast resistance, times how much harder it is than stone (never less than
+	 * once). Stone 6, cobblestone 8, deepslate 12, iron and diamond blocks 20; dirt and glass as their blast resistance.
+	 */
+	public static float toughness(float resistance, float hardness) {
+		return resistance * (float) Math.max(1, hardness / STONE_HARDNESS);
 	}
 
-	public static boolean stops(double resistance) {
-		return resistance >= STOP_RESISTANCE;
+	/** How much depth a block of this {@link #toughness} uses up. */
+	public static double cost(double toughness) {
+		return 1 + (toughness > 0 ? toughness : 0) / 6;
+	}
+
+	public static boolean stops(double toughness) {
+		return toughness >= STOP_RESISTANCE;
 	}
 
 	/** Tries to go through a block: true (and the depth is used up) if it does; false stops the jet for good. */
-	public boolean pierce(double resistance) {
-		if (left <= 0 || stops(resistance)) {
+	public boolean pierce(double toughness) {
+		if (left <= 0 || stops(toughness)) {
 			left = 0;
 			return false;
 		}
-		double c = cost(resistance);
+		double c = cost(toughness);
 		if (c > left + 1e-9) {
 			left = 0;
 			return false;
@@ -97,9 +122,18 @@ public final class ApJet {
 		return 5 * power;
 	}
 
-	/** The entry crater's radius (blocks) in material of cost 1: 1.2 + cbrt(power) / 2, at most {@link #MAX_CRATER}. */
+	/**
+	 * The entry crater's radius (blocks) in material of cost 1: 1.2 + cbrt(power) / 2, and for charges bigger than any
+	 * crafted one more on top (9 at power 500).
+	 */
 	public static double craterRadius(double power) {
-		return Math.min(MAX_CRATER, 1.2 + 0.5 * Math.cbrt(Math.max(0, power)));
+		double c = Math.cbrt(Math.max(0, power));
+		return 1.2 + 0.5 * c + BIG_CRATER * Math.max(0, c - Math.cbrt(CRAFTED_POWER));
+	}
+
+	/** The hole's radius (blocks) where the jet goes in, in material of cost 1. */
+	public static double channelRadius(double power) {
+		return Math.min(MAX_CHANNEL, CHANNEL * Math.cbrt(Math.max(0, power)));
 	}
 
 	/** How far (blocks) the spall flies behind a wall: 3 + 1.5 × cbrt(power), at most {@link #MAX_SPALL_LENGTH}. */
@@ -121,7 +155,7 @@ public final class ApJet {
 		double lastExit = 0;
 		double end = -1;
 		boolean inside = false;
-		double maxTravel = MAX_DEPTH + 2 * REACH_PAST_EXIT + 8;
+		double maxTravel = start + 2 * REACH_PAST_EXIT + 8;
 		VoxelWalk w = new VoxelWalk(cx, cy, cz, ax, ay, az);
 		while (w.enter < maxTravel) {
 			// Done once it's this far past the last block (or never met one).
@@ -174,7 +208,7 @@ public final class ApJet {
 
 	/**
 	 * Adds the solid, breakable blocks whose centres are within {@code radius / √cost} of (x, y, z) and less than
-	 * {@code before} blocks on from it along the axis.
+	 * {@code before} blocks on from it along the axis, except those behind obsidian or the like.
 	 */
 	private static void bowl(BlastSpace space, double x, double y, double z, double ax, double ay, double az, double radius, double before,
 		BlockSet out) {
@@ -193,25 +227,42 @@ public final class ApJet {
 					if (d2 > radius * radius || space.open(i, j, k)) continue;
 					float r = space.resistance(i, j, k);
 					if (Float.isNaN(r) || stops(r)) continue;
-					if (d2 * cost(r) <= radius * radius) out.add(i, j, k);
+					if (d2 * cost(r) <= radius * radius && !shielded(space, x, y, z, i, j, k)) out.add(i, j, k);
 				}
 			}
 		}
 	}
 
+	/** Whether a block that stops jets lies between (x, y, z) and the middle of block (i, j, k). */
+	private static boolean shielded(BlastSpace space, double x, double y, double z, int i, int j, int k) {
+		double dx = i + 0.5 - x;
+		double dy = j + 0.5 - y;
+		double dz = k + 0.5 - z;
+		double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if (d < 1e-6) return false;
+		VoxelWalk w = new VoxelWalk(x, y, z, dx / d, dy / d, dz / d);
+		while (w.enter < d && !(w.x == i && w.y == j && w.z == k)) {
+			float r = space.resistance(w.x, w.y, w.z);
+			if (!Float.isNaN(r) && stops(r) && !space.open(w.x, w.y, w.z)) return true;
+			w.next();
+		}
+		return false;
+	}
+
 	/**
-	 * Widens the jet's hole around each block it went through: blocks whose centres are within the hole's radius of
-	 * the axis, and no further along it than the jet got. Softer blocks give a wider hole; it narrows as the jet is used
-	 * up.
+	 * Widens the jet's hole around each block it went through: blocks beside it (within {@link #CHANNEL_SLICE} along the
+	 * axis, so the floor in front of a wall stays) whose centres are within the hole's radius of the axis, and no further
+	 * along it than the jet got. Softer blocks give a wider hole; it narrows as the jet is used up.
 	 */
 	private static void channel(BlastSpace space, Shot shot, List<double[]> along, double cx, double cy, double cz, double ax, double ay,
 		double az) {
 		if (along.isEmpty()) return;
-		double width = Math.min(MAX_CHANNEL, CHANNEL * Math.cbrt(shot.power));
+		double width = channelRadius(shot.power);
 		double last = shot.lastExit;
 		for (double[] b : along) {
 			double radius = width * (CHANNEL_END + (1 - CHANNEL_END) * b[3]);
 			int reach = (int) Math.ceil(radius);
+			double at = (b[0] + 0.5 - cx) * ax + (b[1] + 0.5 - cy) * ay + (b[2] + 0.5 - cz) * az;
 			for (int i = (int) b[0] - reach; i <= (int) b[0] + reach; i++) {
 				for (int j = (int) b[1] - reach; j <= (int) b[1] + reach; j++) {
 					for (int k = (int) b[2] - reach; k <= (int) b[2] + reach; k++) {
@@ -219,22 +270,26 @@ public final class ApJet {
 						double dy = j + 0.5 - cy;
 						double dz = k + 0.5 - cz;
 						double t = dx * ax + dy * ay + dz * az;
-						if (t > last || shot.jet.contains(i, j, k)) continue;
+						if (t > last || Math.abs(t - at) > CHANNEL_SLICE) continue;
 						double ox = dx - ax * t;
 						double oy = dy - ay * t;
 						double oz = dz - az * t;
 						double off2 = ox * ox + oy * oy + oz * oz;
-						if (off2 > radius * radius || space.open(i, j, k)) continue;
+						if (off2 > radius * radius || shot.jet.contains(i, j, k) || shot.channel.contains(i, j, k)) continue;
+						if (space.open(i, j, k)) continue;
 						float r = space.resistance(i, j, k);
-						if (Float.isNaN(r) || stops(r)) continue;
-						if (off2 * cost(r) <= radius * radius) shot.channel.add(i, j, k);
+						if (Float.isNaN(r) || stops(r) || off2 * cost(r) > radius * radius) continue;
+						if (!shielded(space, cx + ax * t, cy + ay * t, cz + az * t, i, j, k)) shot.channel.add(i, j, k);
 					}
 				}
 			}
 		}
 	}
 
-	/** The spall cone from an exit: rays spread evenly over the cone, each stopping at the first block it meets. */
+	/**
+	 * The spall cone from an exit: rays spread evenly over the cone, each stopping at the first block it meets, except
+	 * glass and the like, which it breaks and flies on through ({@link HighExplosive#MAX_PANES}).
+	 */
 	private static void spall(BlastSpace space, Shot shot, Basis basis, double ox, double oy, double oz, double share) {
 		double length = shot.spallLength;
 		double cosMax = Math.cos(SPALL_HALF_ANGLE);
@@ -255,19 +310,25 @@ public final class ApJet {
 			double angle = Math.acos(Math.min(1, cos)) / SPALL_HALF_ANGLE;
 			double strength = (1 - 0.5 * angle * angle) * share;
 			double reach = length;
+			double[] panes = NO_PANES;
 			VoxelWalk w = new VoxelWalk(ox, oy, oz, dx, dy, dz);
 			while (w.enter < length) {
 				if (!space.open(w.x, w.y, w.z)) {
 					float r = space.resistance(w.x, w.y, w.z);
-					if (!Float.isNaN(r) && r < SPALL_MAX_RESISTANCE && r < breaks * strength * (1 - w.enter / length)) {
+					double here = strength * HighExplosive.pastPanes(panes.length) * (1 - w.enter / length);
+					if (!Float.isNaN(r) && r < SPALL_MAX_RESISTANCE && r < breaks * here) {
 						shot.spalled.add(w.x, w.y, w.z);
 					}
-					reach = w.enter;
-					break;
+					if (!(r <= HighExplosive.FRAGILE) || panes.length == HighExplosive.MAX_PANES) {
+						reach = w.enter;
+						break;
+					}
+					panes = Arrays.copyOf(panes, panes.length + 1);
+					panes[panes.length - 1] = w.enter;
 				}
 				w.next();
 			}
-			shot.spall.add(new Spall(ox, oy, oz, dx, dy, dz, reach, strength));
+			shot.spall.add(new Spall(ox, oy, oz, dx, dy, dz, reach, strength, panes));
 		}
 	}
 
@@ -297,12 +358,15 @@ public final class ApJet {
 
 	/**
 	 * One spall ray: from (x, y, z) along unit (dx, dy, dz), as far as {@code reach} (where it hit a block, or the end of
-	 * the cone). {@code strength} is 1 on the axis behind the first wall, less off it and behind later walls.
+	 * the cone). {@code strength} is 1 on the axis behind the first wall, less off it and behind later walls. {@code panes}
+	 * is how far along it went through each glass-weak block.
 	 */
-	public record Spall(double x, double y, double z, double dx, double dy, double dz, double reach, double strength) {
-		/** Its strength {@code d} blocks along: fading to nothing at the end of the cone. */
+	public record Spall(double x, double y, double z, double dx, double dy, double dz, double reach, double strength, double[] panes) {
+		/** Its strength {@code d} blocks along: fading to nothing at the end of the cone, and less behind glass. */
 		public double strengthAt(double d, double length) {
-			return strength * Math.max(0, 1 - d / length);
+			int behind = 0;
+			while (behind < panes.length && panes[behind] < d) behind++;
+			return strength * HighExplosive.pastPanes(behind) * Math.max(0, 1 - d / length);
 		}
 	}
 

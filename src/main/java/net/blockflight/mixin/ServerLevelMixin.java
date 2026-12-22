@@ -1,23 +1,66 @@
 package net.blockflight.mixin;
 
 import net.blockflight.server.PilotSessions;
+//? if >=1.21 {
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleOptions;
+//?}
+//? if >=1.21.11 {
+import net.minecraft.core.particles.ExplosionParticleInfo;
+import net.minecraft.util.random.WeightedList;
+//?} else {
+/*import net.minecraft.world.level.Explosion;
+*///?}
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+//? if >=1.21 {
+import net.minecraft.sounds.SoundEvent;
+//?}
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ExplosionDamageCalculator;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+//? if >=1.21.11 {
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//?}
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Explosions (sound, particles) and particles go only to players near them; a pilot also gets the ones near their
  * drone, since that's where they're looking and listening. The pilot isn't in the explosion's hit list, so no knockback.
+ * Drones' flashlights are taken out of the world before anything explodes near them.
  * Plain Mixin, no MixinExtras: on Forge 1.20.1 MixinExtras comes from a jar-in-jar, which may not be ready this early.
  */
 @Mixin(ServerLevel.class)
 public abstract class ServerLevelMixin {
+	//? if >=1.21.11 {
+	@Inject(method = "explode", at = @At("HEAD"))
+	private void blockflight$dropFlashlights(Entity source, DamageSource damage, ExplosionDamageCalculator calculator, double x, double y, double z,
+		float radius, boolean fire, Level.ExplosionInteraction interaction, ParticleOptions small, ParticleOptions large,
+		WeightedList<ExplosionParticleInfo> blockParticles, Holder<SoundEvent> sound, CallbackInfo ci) {
+		PilotSessions.beforeExplosion((ServerLevel) (Object) this, x, y, z, radius);
+	}
+	//?} elif >=1.21 {
+	/*@Inject(method = "explode", at = @At("HEAD"))
+	private void blockflight$dropFlashlights(Entity source, DamageSource damage, ExplosionDamageCalculator calculator, double x, double y, double z,
+		float radius, boolean fire, Level.ExplosionInteraction interaction, ParticleOptions small, ParticleOptions large, Holder<SoundEvent> sound,
+		CallbackInfoReturnable<Explosion> cir) {
+		PilotSessions.beforeExplosion((ServerLevel) (Object) this, x, y, z, radius);
+	}
+	*///?} else {
+	/*@Inject(method = "explode", at = @At("HEAD"))
+	private void blockflight$dropFlashlights(Entity source, DamageSource damage, ExplosionDamageCalculator calculator, double x, double y, double z,
+		float radius, boolean fire, Level.ExplosionInteraction interaction, CallbackInfoReturnable<Explosion> cir) {
+		PilotSessions.beforeExplosion((ServerLevel) (Object) this, x, y, z, radius);
+	}
+	*///?}
+
 	//? if >=1.21.11 {
 	@Redirect(method = "explode", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/server/level/ServerPlayer;distanceToSqr(Lnet/minecraft/world/phys/Vec3;)D"))

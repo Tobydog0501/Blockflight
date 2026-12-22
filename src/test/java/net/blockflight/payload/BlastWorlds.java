@@ -13,6 +13,8 @@ final class BlastWorlds {
 	static final float PLANKS = 3;
 	static final float STONE = 6;
 	static final float OBSIDIAN = 1200;
+	/** To an AP charge (vanilla: blast resistance 6 like stone, hardness 5). */
+	static final float IRON = ApJet.toughness(6, 5);
 	static final float WATER = Float.POSITIVE_INFINITY;
 
 	private BlastWorlds() {

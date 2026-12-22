@@ -184,6 +184,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 			freecam(ctx, world);
 			signalSettings(ctx);
+			fadingOsd(ctx);
 			osdEditor(ctx);
 			switchModes(ctx);
 			vision(ctx, world);
@@ -573,6 +574,35 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 	}
 
+	/** The video fading with distance: the snow covers the OSD too, more and more (screenshots at half and at 90 % static). */
+	private void fadingOsd(ClientGameTestContext ctx) {
+		ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
+		ctx.waitFor(mc -> FpvSession.get().active() && FpvSession.get().kind() == FpvSession.Kind.ENTITY, 100);
+		for (int percent : new int[] {50, 90}) {
+			for (int i = 0; i < 25; i++) {
+				ctx.runOnClient(mc -> {
+					FpvSession fpv = FpvSession.get();
+					var vtx = fpv.drone().effectiveVtx();
+					int range = fpv.signal().range();
+					double distance = 0;
+					while (distance < range && vtx.edgeLoss(distance, range) < percent / 100.0) distance += 0.1;
+					// High enough for a clear line to the pilot, looking back at them.
+					fpv.state().resetAt(mc.player.getX(), mc.player.getEyeY() + 15, mc.player.getZ() + distance, 180);
+				});
+				ctx.waitTick();
+			}
+			double level = ctx.computeOnClient(mc -> FpvSession.get().signal().staticLevel());
+			System.out.println("[blockflight-test] fading OSD: wanted " + percent + " % static, got " + level);
+			assertTrue(Math.abs(level - percent / 100.0) < 0.1 && !ctx.computeOnClient(mc -> FpvSession.get().linkLost()), "static level " + level);
+			ctx.takeScreenshot("05c-osd-static-" + percent);
+		}
+		// Back to the launch point, so the next quick deploy recalls it from nearby.
+		ctx.getInput().pressKey(Bindings.key(Action.RESET));
+		ctx.waitTicks(20);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+	}
+
 	/** Drags the timer in the layout editor and checks the saved placement moved. */
 	private void osdEditor(ClientGameTestContext ctx) {
 		ctx.setScreen(() -> new OsdEditorScreen(null));
@@ -625,9 +655,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * Vision. Full bright (client-only gamma 100) lights up a pitch-dark room on screen. Drone light (server) keeps one
-	 * light block at the drone that follows it, and goes away when switched off or when the pilot leaves. Freecam
-	 * never gets one.
+	 * Vision. Full bright (client-only gamma 100) lights up a pitch-dark room on screen. The flashlight (server) puts light
+	 * blocks where the camera looks: they follow it round and down, one at a time, get out of the way of explosions, and go
+	 * away when it's switched off or the pilot leaves. Freecam never gets one.
 	 */
 	private void vision(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
@@ -662,41 +692,107 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(!ctx.computeOnClient(mc -> FpvSession.get().fullBright()), "full bright is for the drone's camera, not line of sight");
 		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.FPV);
 
-		// Drone light: one light block in the drone's block, full brightness.
+		// Flashlight: the spot on whatever the camera looks at, no light at the drone itself.
 		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
 		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.DRONE_LIGHT);
-		waitForServer(ctx, world, srv -> lightOf(srv, id) != null, 40, "the drone light should appear");
-		String problem = world.getServer().computeOnServer(srv -> checkLight(srv, id, base));
-		assertTrue(problem == null, String.valueOf(problem));
+		waitForServer(ctx, world, srv -> lightOf(srv, id) != null, 40, "the flashlight should come on");
 		ctx.waitTicks(10);
-		double litLuma = meanLuma(ctx.takeScreenshot("30-vision-drone-light"));
-		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] vision luma: drone light %.1f%n", litLuma);
-		assertTrue(litLuma > darkLuma + 20, "the drone light should light up the room: " + darkLuma + " -> " + litLuma);
+		String problem = world.getServer().computeOnServer(srv -> checkBeam(srv, id, base));
+		assertTrue(problem == null, String.valueOf(problem));
+		double litLuma = meanLuma(ctx.takeScreenshot("30-vision-flashlight"));
+		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] vision luma: flashlight %.1f%n", litLuma);
+		assertTrue(litLuma > darkLuma + 20, "the flashlight should light up what's ahead: " + darkLuma + " -> " + litLuma);
 
-		// It follows the drone: lift it up 2 blocks, the light goes with it (and the old one is gone).
-		int lowY = world.getServer().computeOnServer(srv -> lightOf(srv, id).getY());
+		// Turn round: the spot goes to the other side.
+		double[] before = spotFromDrone(world, id);
 		ctx.runOnClient(mc -> {
 			DroneState st = FpvSession.get().state();
-			st.resetAt(st.pos.x, base.getY() + 2.5, st.pos.z, st.yawDegrees());
+			st.resetAt(st.pos.x, st.pos.y, st.pos.z, st.yawDegrees() + 180);
 		});
-		waitForServer(ctx, world, srv -> lightOf(srv, id) != null && lightOf(srv, id).getY() >= lowY + 2, 10, "the light should follow the drone up");
-		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base)) == 1, "the old light must go when the drone moves");
+		ctx.waitTicks(10);
+		problem = world.getServer().computeOnServer(srv -> checkBeam(srv, id, base));
+		assertTrue(problem == null, "after turning round: " + problem);
+		double[] after = spotFromDrone(world, id);
+		System.out.println("[blockflight-test] flashlight spot from the drone: " + java.util.Arrays.toString(before) + ", turned round "
+			+ java.util.Arrays.toString(after));
+		assertTrue(before[0] * after[0] + before[2] * after[2] < 0, "the spot should follow the camera to the other side");
+
+		// Something explodes right in the spot: the light block is out of the way (it would smother the blast), and back after.
+		int[] smothered = world.getServer().computeOnServer(srv -> {
+			var level = srv.overworld();
+			net.minecraft.core.BlockPos spot = lightOf(srv, id);
+			int stone = countRoom(srv, base);
+			level.explode(null, spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5, 2.5F, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+			return new int[] {stone - countRoom(srv, base), countLights(srv, base)};
+		});
+		System.out.println("[blockflight-test] explosion in the flashlight's spot: " + smothered[0] + " blocks broken, " + smothered[1] + " lights in it");
+		assertTrue(smothered[0] > 0, "an explosion in the spot should break blocks");
+		waitForServer(ctx, world, srv -> lightOf(srv, id) != null, 10, "the flashlight should come back after an explosion");
+		world.getServer().runCommand(fill(base.offset(-4, -1, -4), base.offset(4, 4, 4), "minecraft:stone outline"));
+		world.getServer().runCommand("kill @e[type=item]");
+
+		// The down camera takes the light with it: straight down.
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_DOWN));
+		ctx.runOnClient(mc -> {
+			DroneState st = FpvSession.get().state();
+			st.resetAt(st.pos.x, base.getY() + 3, st.pos.z, st.yawDegrees());
+		});
+		ctx.waitTicks(20);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().cameraDown()), "the down camera should be on");
+		double[] down = spotFromDrone(world, id);
+		assertTrue(Math.abs(down[0]) < 1 && Math.abs(down[2]) < 1 && down[1] < 1, "the spot should be under the drone: " + java.util.Arrays.toString(down));
+		ctx.getInput().pressKey(Bindings.key(Action.CAMERA_DOWN));
+
+		// Spinning as fast as it goes: never more than one light moved per server tick.
+		java.util.Set<net.minecraft.core.BlockPos> last = new java.util.HashSet<>();
+		int lastTick = 0;
+		int moved = 0;
+		int ticks = 0;
+		for (int i = 0; i < 60; i++) {
+			ctx.runOnClient(mc -> {
+				DroneState st = FpvSession.get().state();
+				st.resetAt(st.pos.x, base.getY() + 1.5, st.pos.z, st.yawDegrees() + 50);
+			});
+			ctx.waitTick();
+			java.util.List<net.minecraft.core.BlockPos> now = new java.util.ArrayList<>();
+			int tick = world.getServer().computeOnServer(srv -> {
+				now.addAll(((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).lights());
+				return srv.getTickCount();
+			});
+			int fresh = 0;
+			for (net.minecraft.core.BlockPos pos : now) {
+				if (!last.contains(pos)) fresh++;
+			}
+			if (i > 0) {
+				assertTrue(fresh <= tick - lastTick, fresh + " lights moved in " + (tick - lastTick) + " ticks");
+				moved += fresh;
+				ticks += tick - lastTick;
+			}
+			last = new java.util.HashSet<>(now);
+			lastTick = tick;
+		}
+		System.out.println("[blockflight-test] flashlight while spinning: " + moved + " lights moved in " + ticks + " ticks");
 		ctx.waitTicks(40); // falls back down
-		problem = world.getServer().computeOnServer(srv -> checkLight(srv, id, base));
+		problem = world.getServer().computeOnServer(srv -> checkBeam(srv, id, base));
 		assertTrue(problem == null, "after landing: " + problem);
+		// Sitting still, nothing moves.
+		var still = world.getServer().computeOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).lights());
+		ctx.waitTicks(20);
+		assertTrue(still.equals(world.getServer().computeOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).lights())),
+			"a resting drone's lights stay where they are");
 
 		// Switching it off takes the light away; switching it on again brings it back.
 		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.NORMAL);
 		waitForServer(ctx, world, srv -> lightOf(srv, id) == null && countLights(srv, base) == 0, 10, "switching the light off should remove it");
 		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.DRONE_LIGHT);
-		waitForServer(ctx, world, srv -> lightOf(srv, id) != null, 10, "the drone light should come back");
+		waitForServer(ctx, world, srv -> lightOf(srv, id) != null, 10, "the flashlight should come back");
 
 		// Taking the goggles off takes it away too.
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
 		waitForServer(ctx, world, srv -> lightOf(srv, id) == null && countLights(srv, base) == 0, 10, "leaving the goggles should remove the light");
 
-		// Freecam never talks to the server: no light, even with Drone light selected.
+		// Freecam never talks to the server: no light, even with the flashlight selected.
 		ctx.runOnClient(mc -> ClientConfig.get().droneType = ClientConfig.DroneType.FREECAM);
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> FpvSession.get().active(), 40);
@@ -712,6 +808,28 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 		world.getServer().runCommand(fill(base.offset(-4, 0, -4), base.offset(4, 4, 4), "minecraft:air"));
 		world.getServer().runCommand(fill(base.offset(-4, -1, -4), base.offset(4, -1, 4), "minecraft:grass_block"));
+
+		// Outside at midnight, 3 blocks up and level: the ground ahead is lit, not the ground around the drone.
+		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.DRONE_LIGHT);
+		ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
+		ctx.waitFor(mc -> FpvSession.get().active(), 60);
+		for (int i = 0; i < 30; i++) {
+			ctx.runOnClient(mc -> {
+				DroneState st = FpvSession.get().state();
+				st.resetAt(base.getX() + 0.5, base.getY() + 3, base.getZ() + 0.5, 0);
+				st.rot.rotateX(Math.toRadians(-FpvSession.get().drone().cameraAngle()));
+			});
+			ctx.waitTick();
+		}
+		ctx.takeScreenshot("30b-flashlight-night");
+		java.util.UUID night = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		System.out.println("[blockflight-test] flashlight outside, from the drone: spot " + java.util.Arrays.toString(spotFromDrone(world, night)) + ", lights "
+			+ world.getServer().computeOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(night)).lights()));
+		int ahead = world.getServer().computeOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(night)).lights().size());
+		assertTrue(ahead == 3, "in the open near the ground: a trail and a spot, got " + ahead);
+		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.NORMAL);
 		world.getServer().runCommand("time set day");
 		ctx.waitTicks(5);
 	}
@@ -885,21 +1003,51 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		return n;
 	}
 
-	/** Null if the drone has exactly one full-brightness light around, in its block (or the one above); else what's wrong. */
-	private static @org.jspecify.annotations.Nullable String checkLight(net.minecraft.server.MinecraftServer srv, java.util.UUID id, net.minecraft.core.BlockPos base) {
+	/** Stone in the vision room's walls. */
+	private static int countRoom(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base) {
+		int n = 0;
+		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(base.offset(-4, -1, -4), base.offset(4, 4, 4))) {
+			if (srv.overworld().getBlockState(p).is(net.minecraft.world.level.block.Blocks.STONE)) n++;
+		}
+		return n;
+	}
+
+	/** The flashlight's spot relative to the drone's centre: x, y, z (blocks). */
+	private static double[] spotFromDrone(TestSingleplayerContext world, java.util.UUID id) {
+		return world.getServer().computeOnServer(srv -> {
+			var d = srv.overworld().getEntity(id);
+			net.minecraft.core.BlockPos spot = lightOf(srv, id);
+			assertTrue(spot != null, "the flashlight has no spot");
+			return new double[] {spot.getX() + 0.5 - d.getX(), spot.getY() + 0.5 - d.getY() - net.blockflight.entity.DroneEntity.CENTER_OFFSET,
+				spot.getZ() + 0.5 - d.getZ()};
+		});
+	}
+
+	/** Null if the drone's lights are where they should be: its own 1 to 3, no others around, the spot by a block ahead; else what's wrong. */
+	private static @org.jspecify.annotations.Nullable String checkBeam(net.minecraft.server.MinecraftServer srv, java.util.UUID id, net.minecraft.core.BlockPos base) {
 		if (!(srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d) || d.lightPos() == null) {
-			return "no drone light";
+			return "no spot";
 		}
-		net.minecraft.core.BlockPos center = net.minecraft.core.BlockPos.containing(d.getX(), d.getY() + net.blockflight.entity.DroneEntity.CENTER_OFFSET, d.getZ());
-		if (!d.lightPos().equals(center) && !d.lightPos().equals(center.above())) {
-			return "light at " + d.lightPos() + " but the drone is in " + center;
-		}
-		var state = srv.overworld().getBlockState(d.lightPos());
-		if (!state.is(net.minecraft.world.level.block.Blocks.LIGHT) || state.getValue(net.minecraft.world.level.block.LightBlock.LEVEL) != 15) {
-			return "expected a level-15 light block, found " + state;
+		for (net.minecraft.core.BlockPos pos : d.lights()) {
+			if (!srv.overworld().getBlockState(pos).is(net.minecraft.world.level.block.Blocks.LIGHT)) {
+				return "expected a light block at " + pos + ", found " + srv.overworld().getBlockState(pos);
+			}
 		}
 		int n = countLights(srv, base);
-		return n == 1 ? null : n + " light blocks around, expected 1";
+		if (n != d.lights().size()) {
+			return n + " light blocks around, but the flashlight has " + d.lights();
+		}
+		net.minecraft.world.phys.Vec3 eye = new net.minecraft.world.phys.Vec3(d.getX(), d.getY() + net.blockflight.entity.DroneEntity.CENTER_OFFSET, d.getZ());
+		net.minecraft.world.phys.Vec3 toSpot = net.minecraft.world.phys.Vec3.atCenterOf(d.lightPos()).subtract(eye);
+		if (toSpot.length() > 1.5 && toSpot.normalize().dot(d.noseAxis()) < 0.5) {
+			return "the spot is not ahead: " + toSpot + ", looking " + d.noseAxis();
+		}
+		for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
+			for (int far = 1; far <= 2; far++) {
+				if (srv.overworld().getBlockState(d.lightPos().relative(side, far)).is(net.minecraft.world.level.block.Blocks.STONE)) return null;
+			}
+		}
+		return "no wall by the spot at " + d.lightPos();
 	}
 
 	/** Kamikaze drone: always the real entity (even with Freecam selected), payload switch, Detonate, impact fuse. */
@@ -950,7 +1098,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runOnServer(srv -> srv.overworld().getEntity(heavy).discard());
 		ctx.waitTicks(2);
 
-		// Detonate button, with the drone light on: the blast starts inside the light block, which must not smother it.
+		// Detonate button, with the flashlight on: its light blocks must not smother the blast, and must be gone after it.
 		ctx.runOnClient(mc -> ClientConfig.get().vision = ClientConfig.Vision.DRONE_LIGHT);
 		java.util.UUID first = world.getServer().computeOnServer(srv -> spawnKamikaze(srv, base, 3));
 		ctx.waitTicks(5);
@@ -975,7 +1123,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.waitTicks(2);
 		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().payloadArmed()), "payload should arm");
 		ctx.takeScreenshot("22-kamikaze-payload-armed");
-		waitForServer(ctx, world, srv -> lightOf(srv, first) != null, 20, "the kamikaze should carry the drone light");
+		waitForServer(ctx, world, srv -> lightOf(srv, first) != null, 20, "the kamikaze should shine its flashlight");
+		var shining = world.getServer().computeOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(first)).lights());
 		int groundBefore = world.getServer().computeOnServer(srv -> countGround(srv, base));
 		ctx.getInput().pressKey(Bindings.key(Action.DETONATE));
 		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
@@ -987,9 +1136,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			"after a second the goggles come off by themselves");
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(first) == null), "detonated drone must be gone");
 		int groundAfter = world.getServer().computeOnServer(srv -> countGround(srv, base));
-		System.out.println("[blockflight-test] kamikaze detonate with drone light: ground " + groundBefore + " -> " + groundAfter);
-		assertTrue(groundAfter < groundBefore, "the blast should make a crater even with the drone light on");
-		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base)) == 0, "no light may be left after the blast");
+		System.out.println("[blockflight-test] kamikaze detonate with the flashlight on: ground " + groundBefore + " -> " + groundAfter);
+		assertTrue(groundAfter < groundBefore, "the blast should make a crater even with the flashlight on");
+		assertTrue(world.getServer().computeOnServer(srv -> countLights(srv, base) == 0 && shining.stream().noneMatch(pos ->
+			srv.overworld().getBlockState(pos).is(net.minecraft.world.level.block.Blocks.LIGHT))), "no light may be left after the blast");
 		assertTrue(world.getServer().computeOnServer(srv -> {
 			var radio = net.blockflight.item.RadioItem.activeRadio(srv.getPlayerList().getPlayers().get(0));
 			return radio != null && !radio.has(net.blockflight.registry.ModComponents.LINKED_DRONE);
@@ -2156,6 +2306,20 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(heHurt[0] > 8 && heHurt[0] > 2 * heHurt[1], "HE should hurt the zombie in the open far more than the one behind cover");
 		assertTrue(heHurt[2] > 0 && heHurt[2] < 10, "3 TNT only scratches someone 8 blocks out in the open: " + heHurt[2]);
 
+		// HE 3 blocks from three zombies: right behind a glass wall, right behind a stone wall, and in the open. Glass is
+		// hardly any cover, whether or not warheads may break it.
+		net.minecraft.core.BlockPos pane = base.offset(-40, 0, 0);
+		for (boolean breaks : new boolean[] {false, true}) {
+			float[] h = blast(ctx, world, pane, breaks, level -> {
+				setBox(level, pane.offset(2, 0, -2), pane.offset(2, 3, 2), net.minecraft.world.level.block.Blocks.GLASS);
+				setBox(level, pane.offset(-2, 0, -2), pane.offset(-2, 3, 2), net.minecraft.world.level.block.Blocks.STONE);
+			}, Warhead.of(WarheadType.HE, 3), new net.minecraft.world.phys.Vec3(0.5, 1.0, 0.5), new net.minecraft.world.phys.Vec3(0, -1, 0),
+				new net.minecraft.world.phys.Vec3(3.5, 0, 0.5), new net.minecraft.world.phys.Vec3(-2.5, 0, 0.5), new net.minecraft.world.phys.Vec3(0.5, 0, 3.5)).hurt();
+			System.out.println("[blockflight-test] HE (breaks blocks: " + breaks + "): behind glass " + h[0] + ", behind stone " + h[1] + ", in the open " + h[2]);
+			assertTrue(h[0] > 0.7 * h[2] && h[0] < h[2], "glass should take only a little off the fragments and the blast");
+			assertTrue(h[1] < 0.2 * h[0], "stone is still cover");
+		}
+
 		// Thermobaric: a 9x3x9 stone room with a 1x2 window and a 2-wide pillar, the charge by the west wall; the same
 		// in the open. The zombies stand 6+ blocks away, past the weak side blast (power 3 reaches 6), so only the
 		// fireball reaches them.
@@ -2230,6 +2394,27 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(holes == 3, "and punch a hole through the wall");
 		assertTrue(obsHurt[0] < 1 && obsidianStands, "obsidian stops the jet");
 
+		// AP into 6-thick walls of stone and of iron (same blast resistance, but iron is harder): 3 TNT go 3 blocks deep into
+		// stone, 1 into iron.
+		int[][] walls = new int[2][];
+		for (int i = 0; i < 2; i++) {
+			boolean iron = i == 1;
+			net.minecraft.core.BlockPos thick = base.offset(-40, 0, iron ? 60 : 30);
+			blast(ctx, world, thick, true, level -> setBox(level, thick.offset(2, 0, -3), thick.offset(7, 4, 3),
+				iron ? net.minecraft.world.level.block.Blocks.IRON_BLOCK : net.minecraft.world.level.block.Blocks.STONE),
+				Warhead.of(WarheadType.AP, 3), new net.minecraft.world.phys.Vec3(1.85, 2.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0));
+			walls[i] = world.getServer().computeOnServer(srv -> {
+				int deep = 0;
+				while (deep < 6 && srv.overworld().getBlockState(thick.offset(2 + deep, 2, 0)).isAir()) deep++;
+				return new int[] {deep, 6 * 5 * 7 - countSolid(srv, thick.offset(2, 0, -3), thick.offset(7, 4, 3))};
+			});
+			screenshotFrom(ctx, world, thick.offset(-2, 0, -3), -50, 0, iron ? "29f-ap-iron" : "29e-ap-stone");
+		}
+		System.out.println("[blockflight-test] AP 3 TNT: stone " + walls[0][0] + " deep, " + walls[0][1] + " broken; iron " + walls[1][0] + " deep, "
+			+ walls[1][1] + " broken");
+		assertTrue(walls[0][0] == 3 && walls[1][0] == 1, "iron should hold better than stone");
+		assertTrue(walls[0][1] >= 3 * walls[1][1], "and lose far fewer blocks");
+
 		// HE into a 2-thick stone wall, with a glass wall 7 blocks behind the blast: the stone barely cracks, the
 		// fragments shatter some of the glass.
 		net.minecraft.core.BlockPos heWall = base.offset(0, 0, -64);
@@ -2254,6 +2439,15 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			System.out.println("[blockflight-test] " + type.id + " power 500 detonate: " + lastDetonateMs + " ms on the server thread");
 			assertTrue(lastDetonateMs < 1000, type.id + " power 500 took " + lastDetonateMs + " ms");
 		}
+		// The biggest hole there is: AP 500 into a hill of stone.
+		net.minecraft.core.BlockPos hill = base.offset(-80, 0, 70);
+		blast(ctx, world, hill, true, level -> setBox(level, hill.offset(2, 0, -11), hill.offset(41, 16, 11), net.minecraft.world.level.block.Blocks.STONE),
+			Warhead.creative(WarheadType.AP, 500), new net.minecraft.world.phys.Vec3(1.85, 8.5, 0.5), new net.minecraft.world.phys.Vec3(1, 0, 0));
+		int dug = 40 * 17 * 23 - world.getServer().computeOnServer(srv -> countSolid(srv, hill.offset(2, 0, -11), hill.offset(41, 16, 11)));
+		System.out.println("[blockflight-test] AP power 500 into a stone hill: " + dug + " blocks in " + lastDetonateMs + " ms on the server thread");
+		assertTrue(lastDetonateMs < 1000, "AP 500 into stone took " + lastDetonateMs + " ms");
+		assertTrue(dug > 1500, "AP 500 should dig a big hole, broke " + dug);
+		screenshotFrom(ctx, world, hill.offset(-14, 0, 6), -115, -15, "29g-ap-500-stone");
 	}
 
 	/** Takes a screenshot standing at {@code feet} facing yaw/pitch, then puts the player back where they were. */

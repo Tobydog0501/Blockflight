@@ -28,8 +28,8 @@ public final class ClientConfig {
 		NORMAL("Normal"),
 		/** Gamma 100: everything fully lit. Client-only, so it works on any server and in Freecam. */
 		FULL_BRIGHT("Full bright (gamma 100)"),
-		/** A real light that moves with the drone (invisible light blocks). Needs the mod on the server and a drone entity. */
-		DRONE_LIGHT("Drone light (server)");
+		/** Real light where the camera points (invisible light blocks). Needs the mod on the server and a drone entity. */
+		DRONE_LIGHT("Flashlight (server)");
 
 		public final String displayName;
 
@@ -62,7 +62,7 @@ public final class ClientConfig {
 	/** Freecam passes through blocks instead of colliding. */
 	public boolean freecamGhost = false;
 	public CameraView cameraView = CameraView.FPV;
-	/** Full bright, a light on the drone, or neither. */
+	/** Full bright, a flashlight on the drone, or neither. */
 	public Vision vision = Vision.NORMAL;
 	/** Hear the world from the drone or from your body while flying. */
 	public Hearing hearing = Hearing.DRONE;

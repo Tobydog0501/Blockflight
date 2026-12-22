@@ -15,13 +15,15 @@ import net.blockflight.physics.VoxelWalk;
  * stone only cracks where the warhead touches it.
  *
  * <p><b>Fragments.</b> {@link #fragments The casing's fragments} fly out in every direction and stop at the first solid
- * block, which they break if it's as weak as glass ({@link #FRAGILE}): glass, panes, leaves. There are only so many of
- * them, so windows close by go and further away only a few panes.
+ * block. Blocks as weak as glass ({@link #FRAGILE}: glass, panes, leaves) don't stop them: they shatter and the fragment
+ * flies on, through up to {@link #MAX_PANES}. There are only so many of them, so windows close by go and further away
+ * only a few panes.
  *
  * <p><b>People.</b> Like every explosive, the reach grows with the cube root of the charge, not the charge itself:
  * {@link #lethalRadius} is how far an unarmoured player in the open dies (4.5 blocks at 3 TNT, 6.2 at 8). The blast
  * falls with the cube of the distance and is cut by cover ({@link #blastDamage}, scaled by how much of the victim the
  * blast point sees); the fragments, with the square, but only reach those in plain sight ({@link #fragmentDamage}).
+ * Glass is hardly any cover from either ({@link #pastPanes}).
  */
 public final class HighExplosive {
 	/** The pressure (power / d³) it takes to break a block: K × (blast resistance + R0)^TOUGHNESS. */
@@ -40,6 +42,10 @@ public final class HighExplosive {
 	static final int MAX_RAYS = 8000;
 	/** Fragments break blocks at most this blast-resistant (glass and panes are 0.3, leaves 0.2). */
 	public static final float FRAGILE = 0.3F;
+	/** Fragments (and the blast) get through this many glass-weak blocks in a row, not more. */
+	public static final int MAX_PANES = 4;
+	/** What's left of a fragment's punch after each of them. */
+	static final double PANE_KEEP = 0.85;
 	/** How far fragments fly at most, whatever the power. */
 	public static final double MAX_FRAGMENT_RADIUS = 64;
 
@@ -78,6 +84,11 @@ public final class HighExplosive {
 		if (power <= 0 || distance >= hurtRadius(power)) return 0;
 		double r = lethalRadius(power) / Math.max(MIN_DISTANCE, distance);
 		return FRAGMENTS_AT_LETHAL * r * r;
+	}
+
+	/** The share (0..1) of the fragments' or the blast's punch left behind this many glass-weak blocks. */
+	public static double pastPanes(int panes) {
+		return panes > MAX_PANES ? 0 : Math.pow(PANE_KEEP, panes);
 	}
 
 	/** How hard the blast throws a victim at {@code distance} (blocks per tick, away from the blast point). */
@@ -177,11 +188,13 @@ public final class HighExplosive {
 	private static void fragment(BlastSpace space, double x, double y, double z, double dx, double dy, double dz, double range,
 		BlockSet crater, BlockSet shattered) {
 		VoxelWalk w = new VoxelWalk(x, y, z, dx, dy, dz);
+		int panes = 0;
 		while (w.enter < range) {
 			// Blocks the blast just took away don't stop them.
 			if (!space.open(w.x, w.y, w.z) && !crater.contains(w.x, w.y, w.z)) {
-				if (space.resistance(w.x, w.y, w.z) <= FRAGILE) shattered.add(w.x, w.y, w.z);
-				return;
+				if (!(space.resistance(w.x, w.y, w.z) <= FRAGILE)) return;
+				shattered.add(w.x, w.y, w.z);
+				if (++panes > MAX_PANES) return;
 			}
 			w.next();
 		}

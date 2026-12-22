@@ -85,7 +85,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.7.4 && git push origin v0.7.4`.
+  2. Tag the commit: `git tag v0.7.5 && git push origin v0.7.5`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -127,6 +127,11 @@ The game test covers:
   `30-flipped-on-the-ground`);
 - 0.7.4: each frame's motor sound loads from `assets/blockflight/sounds.json` with the bee loop files and the range
   in `MotorSound.range` (3" 40 blocks, growing with frame size);
+- 0.7.5: HE hurting a zombie right behind glass almost as much as one in the open, but not behind stone; AP 3 TNT going
+  3 deep into stone but 1 into iron, and AP 500 digging a big hole in a stone hill quickly (screenshots `29e`-`29g`);
+  the snow over the OSD at 50 % and 90 % static (`05c-*`); the flashlight's lights on what the camera looks at,
+  following it round and down, at most one moving per tick, none left behind, out of the way of explosions
+  (`30-vision-flashlight`, `30b-flashlight-night`);
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;

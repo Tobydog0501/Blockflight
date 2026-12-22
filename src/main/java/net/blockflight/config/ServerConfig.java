@@ -33,7 +33,7 @@ public final class ServerConfig {
 	private static final float OLD_DEFAULT_MAX_POWER_V4 = 50.0F;
 	/** The Creative Kamikaze Drone's strongest blast; also the highest cap. */
 	public static final float MAX_EXPLOSION_POWER = 500.0F;
-	/** The brightest drone light (a light block's highest level). */
+	/** The brightest flashlight (a light block's highest level). */
 	public static final int MAX_LIGHT_LEVEL = 15;
 	/** Largest jammer radius / handheld jammer range (blocks). */
 	public static final int MAX_JAMMER_RANGE = 256;
@@ -76,8 +76,9 @@ public final class ServerConfig {
 	 */
 	public boolean kamikazeBreaksBlocks = true;
 	/**
-	 * Brightness (1..15) of the light a pilot can switch on for their drone (vision "Drone light"), carried as an
-	 * invisible light block that moves with the drone. 0 = drone lights are off on this server.
+	 * Brightness (1..15) of the flashlight a pilot can switch on for their drone (vision "Flashlight"): up to three
+	 * invisible light blocks where its camera looks. 0 = off on this server. (The name is from before 0.7.5, when it was
+	 * one light at the drone, kept so existing files still apply.)
 	 */
 	public int droneLightLevel = MAX_LIGHT_LEVEL;
 	/**

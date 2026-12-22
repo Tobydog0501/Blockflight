@@ -138,8 +138,8 @@ public final class FpvSession {
 	private boolean payloadNeedsCycle;
 	private boolean detonationSent;
 	private int detonationTicks;
-	/** Whether the server was last asked to light the drone (it starts every flight unlit). */
-	private boolean lightSent;
+	/** The flashlight mode the server was last told (every flight starts unlit). */
+	private int lightSent = ModPayloads.DroneLightC2S.OFF;
 	// GPS Rescue.
 	private boolean rescuing;
 	/** Started by a failsafe (control comes back when the link does and the pilot moves a stick), not the switch. */
@@ -425,7 +425,7 @@ public final class FpvSession {
 		payloadArmedSent = false;
 		payloadNeedsCycle = Bindings.isOn(Action.ARM_PAYLOAD);
 		detonationSent = false;
-		lightSent = false;
+		lightSent = ModPayloads.DroneLightC2S.OFF;
 		stateSent = null;
 		stopRescue();
 		jammed = false;
@@ -483,7 +483,7 @@ public final class FpvSession {
 		payloadArmedSent = false;
 		payloadNeedsCycle = false;
 		detonationSent = false;
-		lightSent = false;
+		lightSent = ModPayloads.DroneLightC2S.OFF;
 		stateSent = null;
 		Bindings.clearToggle(Action.ARM_PAYLOAD);
 		if (was && mc.player != null) {
@@ -893,7 +893,8 @@ public final class FpvSession {
 			ClientNet.send(new ModPayloads.ArmPayloadC2S(drone.getId(), payloadArmed));
 			payloadArmedSent = payloadArmed;
 		}
-		boolean light = cfg.vision == ClientConfig.Vision.DRONE_LIGHT;
+		int light = cfg.vision != ClientConfig.Vision.DRONE_LIGHT ? ModPayloads.DroneLightC2S.OFF
+			: cameraDown() ? ModPayloads.DroneLightC2S.DOWN : ModPayloads.DroneLightC2S.AHEAD;
 		if (light != lightSent && ClientNet.canSend(ModPayloads.DroneLightC2S.TYPE)) {
 			ClientNet.send(new ModPayloads.DroneLightC2S(drone.getId(), light));
 			lightSent = light;

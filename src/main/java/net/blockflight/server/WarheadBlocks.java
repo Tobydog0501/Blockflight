@@ -2,6 +2,7 @@ package net.blockflight.server;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.blockflight.payload.ApJet;
 import net.blockflight.payload.BlastSpace;
 import net.blockflight.payload.BlockSet;
 import net.minecraft.core.BlockPos;
@@ -21,19 +22,23 @@ import org.jspecify.annotations.Nullable;
 final class WarheadBlocks {
 	/** Up to this many of a stack are merged into one dropped item, like vanilla explosions do. */
 	private static final int MERGE = 16;
+	/** At most this many of a blast's blocks show their break particles (a packet each, to everyone near). */
+	private static final int MAX_BREAK_EFFECTS = 200;
 
 	private WarheadBlocks() {
 	}
 
 	/**
 	 * Breaks these blocks, those that are still there and breakable. TNT among them is lit with a short fuse, like any
-	 * explosion does. {@code drops}: the rest drop their items (merged into stacks); {@code particles}: each shows its
-	 * break particles (only for a few blocks: they're a packet each).
+	 * explosion does. {@code drops}: the rest drop their items (merged into stacks); {@code particles}: they show their
+	 * break particles, or an even share of them if there are more than {@link #MAX_BREAK_EFFECTS}.
 	 */
 	static void destroy(ServerLevel level, BlockSet blocks, boolean drops, boolean particles, @Nullable Entity culprit) {
 		List<ItemStack> stacks = new ArrayList<>();
 		List<BlockPos> where = new ArrayList<>();
 		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+		int effectEvery = (blocks.size() + MAX_BREAK_EFFECTS - 1) / MAX_BREAK_EFFECTS;
+		int[] broken = {0};
 		blocks.forEach((x, y, z) -> {
 			cursor.set(x, y, z);
 			BlockState state = level.getBlockState(cursor);
@@ -53,7 +58,7 @@ final class WarheadBlocks {
 					collect(stacks, where, stack, pos);
 				}
 			}
-			if (particles) level.levelEvent(2001, pos, Block.getId(state));
+			if (particles && broken[0]++ % effectEvery == 0) level.levelEvent(2001, pos, Block.getId(state));
 			level.removeBlock(pos, false);
 		});
 		for (int i = 0; i < stacks.size(); i++) {
@@ -83,13 +88,14 @@ final class WarheadBlocks {
 	}
 
 	/**
-	 * The level as a warhead sees it. Open: nothing to collide with. Resistance: the block's blast resistance, infinity
-	 * for blocks nothing breaks (bedrock, barriers, light blocks). With {@code liquidsStop} (HE), any block with a liquid
-	 * in it is closed and unbreakable, so a blast under water leaves the blocks alone, as TNT does.
+	 * The level as a warhead sees it. Open: nothing to collide with. Resistance: infinity for blocks nothing breaks
+	 * (bedrock, barriers, light blocks), else for AP ({@code jet}) the block's {@link ApJet#toughness}, and for HE its blast
+	 * resistance. For HE any block with a liquid in it is closed and unbreakable, so a blast under water leaves the blocks
+	 * alone, as TNT does.
 	 */
 	static final class Space implements BlastSpace {
 		private final ServerLevel level;
-		private final boolean liquidsStop;
+		private final boolean jet;
 		private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 		// The last block read: rays ask about the same block twice in a row.
 		private int lastX;
@@ -97,9 +103,17 @@ final class WarheadBlocks {
 		private int lastZ;
 		private @Nullable BlockState last;
 
-		Space(ServerLevel level, boolean liquidsStop) {
+		private Space(ServerLevel level, boolean jet) {
 			this.level = level;
-			this.liquidsStop = liquidsStop;
+			this.jet = jet;
+		}
+
+		static Space forHe(ServerLevel level) {
+			return new Space(level, false);
+		}
+
+		static Space forAp(ServerLevel level) {
+			return new Space(level, true);
 		}
 
 		private BlockState state(int x, int y, int z) {
@@ -117,17 +131,19 @@ final class WarheadBlocks {
 		@Override
 		public boolean open(int x, int y, int z) {
 			BlockState state = state(x, y, z);
-			if (liquidsStop && !state.getFluidState().isEmpty()) return false;
+			if (!jet && !state.getFluidState().isEmpty()) return false;
 			return state.getCollisionShape(level, cursor).isEmpty();
 		}
 
 		@Override
 		public float resistance(int x, int y, int z) {
 			BlockState state = state(x, y, z);
-			if (liquidsStop && !state.getFluidState().isEmpty()) return Float.POSITIVE_INFINITY;
+			if (!jet && !state.getFluidState().isEmpty()) return Float.POSITIVE_INFINITY;
 			if (state.isAir()) return Float.NaN;
-			if (state.getDestroySpeed(level, cursor) < 0) return Float.POSITIVE_INFINITY;
-			return state.getBlock().getExplosionResistance();
+			float hardness = state.getDestroySpeed(level, cursor);
+			if (hardness < 0) return Float.POSITIVE_INFINITY;
+			float resistance = state.getBlock().getExplosionResistance();
+			return jet ? ApJet.toughness(resistance, hardness) : resistance;
 		}
 	}
 }

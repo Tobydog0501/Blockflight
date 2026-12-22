@@ -185,15 +185,21 @@ public final class ModPayloads {
 		}
 	}
 
-	/** Vision "Drone light": the pilot wants a light that moves with the drone (or no longer wants it). */
-	public record DroneLightC2S(int droneId, boolean on) implements CustomPacketPayload {
+	/**
+	 * Vision "Flashlight": off, shining where the camera looks, or straight down (the down camera is on). Before 0.7.5
+	 * {@code mode} was a boolean, on or off: the same byte, so older clients and servers still understand each other.
+	 */
+	public record DroneLightC2S(int droneId, int mode) implements CustomPacketPayload {
+		public static final int OFF = 0;
+		public static final int AHEAD = 1;
+		public static final int DOWN = 2;
 		public static final Type<DroneLightC2S> TYPE = new Type<>(Blockflight.id("drone_light"));
 		public static final StreamCodec<FriendlyByteBuf, DroneLightC2S> CODEC = StreamCodec.of(
 			(buf, p) -> {
 				buf.writeVarInt(p.droneId);
-				buf.writeBoolean(p.on);
+				buf.writeByte(p.mode);
 			},
-			buf -> new DroneLightC2S(buf.readVarInt(), buf.readBoolean())
+			buf -> new DroneLightC2S(buf.readVarInt(), buf.readByte())
 		);
 
 		@Override

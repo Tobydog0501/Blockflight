@@ -155,7 +155,7 @@ public class BlastPowerScreen extends FpvBaseScreen {
 			case HE -> "Crater radius ~" + Math.max(1, (int) net.blockflight.payload.HighExplosive.craterRadius(power, 0.5))
 				+ " in dirt; fragments reach " + (int) net.blockflight.payload.HighExplosive.fragmentRadius(power) + " in the open";
 			case THERMAL -> "Pressure wave reaches " + (int) net.blockflight.payload.Thermobaric.radius(power) + " blocks, deadlier indoors";
-			case AP -> "Holes " + apDepth(power, 6) + " blocks of stone (" + apDepth(power, 0.5) + " of dirt); spall flies "
+			case AP -> "Holes " + apDepth(power, 6, 1.5F) + " blocks of stone, " + apDepth(power, 6, 5) + " of iron; spall flies "
 				+ Math.round(net.blockflight.payload.ApJet.spallLength(power)) + " behind";
 		}, cx, y + 40, 0xFFB0B0B0);
 		if (power > 100) {
@@ -163,9 +163,10 @@ public class BlastPowerScreen extends FpvBaseScreen {
 		}
 	}
 
-	/** How many blocks of this blast resistance an AP charge of this power goes through. */
-	private static int apDepth(int power, double resistance) {
-		return (int) (net.blockflight.payload.ApJet.depth(power) / net.blockflight.payload.ApJet.cost(resistance) + 1e-9);
+	/** How many blocks of this blast resistance and hardness an AP charge of this power goes through. */
+	private static int apDepth(int power, float resistance, float hardness) {
+		double cost = net.blockflight.payload.ApJet.cost(net.blockflight.payload.ApJet.toughness(resistance, hardness));
+		return (int) (net.blockflight.payload.ApJet.depth(power) / cost + 1e-9);
 	}
 
 	//? if >=26.1 {

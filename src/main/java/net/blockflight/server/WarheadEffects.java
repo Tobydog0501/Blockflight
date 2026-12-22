@@ -11,6 +11,7 @@ import net.blockflight.payload.ApJet;
 import net.blockflight.payload.HighExplosive;
 import net.blockflight.payload.Thermobaric;
 import net.blockflight.payload.Warhead;
+import net.blockflight.physics.VoxelWalk;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -20,11 +21,11 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -37,7 +38,7 @@ import org.jspecify.annotations.Nullable;
  * <li><b>HE</b>: a blast plus fragments, its own (no vanilla explosion): the reach grows with the cube root of the
  * charge (3 TNT kills an unarmoured player in the open within 4.5 blocks, see {@link HighExplosive#lethalRadius}). The
  * blast hurts and throws by how much of the victim the blast point sees; the fragments only hit whoever it can see
- * (no cover between). Blocks: a small crater (stone only cracks where it touches) and the glass the fragments hit.</li>
+ * (no cover between). Glass and leaves are hardly any cover from either. Blocks: a small crater (stone only cracks where it touches) and the glass the fragments hit.</li>
  * <li><b>Thermal</b>: a pressure wave ({@link ThermobaricBlasts}) that flows through open blocks, around corners and
  * out of doors but not through walls, reflects off them and builds up where it's enclosed. It hurts by the pressure each
  * victim feels, once per echo, and pushes them the way the air goes. Glass, doors and other blocks weaker than stone
@@ -96,9 +97,9 @@ public final class WarheadEffects {
 			Vec3 middle = e.getBoundingBox().getCenter();
 			double d = middle.distanceTo(c);
 			if (d >= radius) continue;
-			double exposure = seenPercent(c, e);
-			boolean inSight = clear(level, source, c, middle) || clear(level, source, c, e.getEyePosition());
-			double amount = HighExplosive.blastDamage(power, d, exposure) + (inSight ? HighExplosive.fragmentDamage(power, d) : 0);
+			double exposure = exposure(level, c, e);
+			double fragments = Math.max(passes(level, c, middle), passes(level, c, e.getEyePosition()));
+			double amount = HighExplosive.blastDamage(power, d, exposure) + fragments * HighExplosive.fragmentDamage(power, d);
 			if (amount < 0.5) continue;
 			Vec3 away = middle.subtract(c);
 			away = away.lengthSqr() < 1e-6 ? new Vec3(0, 1, 0) : away.normalize();
@@ -107,7 +108,7 @@ public final class WarheadEffects {
 			pushes.add(away.scale(HighExplosive.knockback(power, d, exposure)));
 		}
 		HighExplosive.Result blocks = breakBlocks
-			? HighExplosive.blast(new WarheadBlocks.Space(level, true), c.x, c.y, c.z, power, level.getRandom().nextLong())
+			? HighExplosive.blast(WarheadBlocks.Space.forHe(level), c.x, c.y, c.z, power, level.getRandom().nextLong())
 			: null;
 		level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 4.0F,
 			(1.0F + (level.getRandom().nextFloat() - level.getRandom().nextFloat()) * 0.2F) * 0.7F);
@@ -133,7 +134,7 @@ public final class WarheadEffects {
 	private static void armorPiercing(ServerLevel level, Entity source, @Nullable Entity culprit, DamageSource damage, Vec3 c, Vec3 axis,
 		float power, boolean breakBlocks) {
 		// Worked out against the blocks as they are, whether or not it may break them: the jet still goes through.
-		ApJet.Shot shot = ApJet.fire(new WarheadBlocks.Space(level, false), c.x, c.y, c.z, axis.x, axis.y, axis.z, power);
+		ApJet.Shot shot = ApJet.fire(WarheadBlocks.Space.forAp(level), c.x, c.y, c.z, axis.x, axis.y, axis.z, power);
 		Map<Entity, Float> hits = new LinkedHashMap<>();
 		// The jet: everything on its line.
 		Vec3 jetEnd = c.add(axis.scale(shot.end));
@@ -204,13 +205,54 @@ public final class WarheadEffects {
 		return e != source && e.isAlive() && (e instanceof LivingEntity || e instanceof DroneEntity);
 	}
 
-	/** How much of {@code e} the blast point sees (0..1), as vanilla explosions work it out. */
-	private static double seenPercent(Vec3 c, Entity e) {
-		//? if >=1.21.2 {
-		return net.minecraft.world.level.ServerExplosion.getSeenPercent(c, e);
-		//?} else {
-		/*return net.minecraft.world.level.Explosion.getSeenPercent(c, e);
-		*///?}
+	/**
+	 * How much of {@code e} the blast gets to (0..1): the average of {@link #passes} over the points vanilla explosions
+	 * check (a grid about half a block apart over its bounding box).
+	 */
+	private static double exposure(ServerLevel level, Vec3 c, Entity e) {
+		AABB box = e.getBoundingBox();
+		double stepX = 1 / ((box.maxX - box.minX) * 2 + 1);
+		double stepY = 1 / ((box.maxY - box.minY) * 2 + 1);
+		double stepZ = 1 / ((box.maxZ - box.minZ) * 2 + 1);
+		double offsetX = (1 - Math.floor(1 / stepX) * stepX) / 2;
+		double offsetZ = (1 - Math.floor(1 / stepZ) * stepZ) / 2;
+		double sum = 0;
+		int points = 0;
+		for (double i = 0; i <= 1; i += stepX) {
+			for (double j = 0; j <= 1; j += stepY) {
+				for (double k = 0; k <= 1; k += stepZ) {
+					sum += passes(level, c, new Vec3(box.minX + (box.maxX - box.minX) * i + offsetX, box.minY + (box.maxY - box.minY) * j,
+						box.minZ + (box.maxZ - box.minZ) * k + offsetZ));
+					points++;
+				}
+			}
+		}
+		return points == 0 ? 0 : sum / points;
+	}
+
+	/**
+	 * How much of a blast's or a fragment's punch gets from one point to another (0..1): nothing past something solid,
+	 * a little less for each glass-weak block on the way (they shatter), see {@link HighExplosive#pastPanes}.
+	 */
+	private static double passes(ServerLevel level, Vec3 from, Vec3 to) {
+		Vec3 line = to.subtract(from);
+		double length = line.length();
+		if (length < 1e-6) return 1;
+		VoxelWalk w = new VoxelWalk(from.x, from.y, from.z, line.x / length, line.y / length, line.z / length);
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		int panes = 0;
+		while (w.enter < length) {
+			BlockState state = level.getBlockState(pos.set(w.x, w.y, w.z));
+			if (!state.isAir()) {
+				VoxelShape shape = state.getCollisionShape(level, pos);
+				if (!shape.isEmpty() && shape.clip(from, to, pos) != null
+					&& (state.getBlock().getExplosionResistance() > HighExplosive.FRAGILE || ++panes > HighExplosive.MAX_PANES)) {
+					return 0;
+				}
+			}
+			w.next();
+		}
+		return HighExplosive.pastPanes(panes);
 	}
 
 	/** Pushes {@code e} by {@code v} (blocks per tick, at most {@code max}), less for explosion-proof things; drones fly themselves. */
@@ -232,11 +274,6 @@ public final class WarheadEffects {
 		//?} else {
 		/*e.hurtMarked = true;
 		*///?}
-	}
-
-	/** Whether nothing solid is between two points. */
-	private static boolean clear(ServerLevel level, Entity source, Vec3 from, Vec3 to) {
-		return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, source)).getType() == HitResult.Type.MISS;
 	}
 
 	/** Whether a pressure wave passes freely: nothing to collide with. */

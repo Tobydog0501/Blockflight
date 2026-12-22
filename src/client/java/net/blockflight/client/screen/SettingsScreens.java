@@ -132,7 +132,9 @@ public final class SettingsScreens {
 				case LINE_OF_SIGHT -> "Line of sight";
 			}, false));
 		s.add(new Setting.Choice<>("Vision", List.of(ClientConfig.Vision.values()), () -> c.vision, v -> c.vision = v,
-			v -> v.displayName, false));
+			v -> v.displayName, false,
+			"Full bright: only you see it, works anywhere. Flashlight: real light where the camera points, which everyone "
+				+ "sees. It needs a drone entity on a server with Blockflight."));
 		s.add(new Setting.Choice<>("Hear from", List.of(ClientConfig.Hearing.values()), () -> c.hearing, v -> c.hearing = v,
 			v -> v.displayName, false,
 			"Where your ears are while looking through the goggles. Drone: you hear what the drone hears. Pilot: you hear "

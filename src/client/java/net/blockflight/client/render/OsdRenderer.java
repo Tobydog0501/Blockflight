@@ -94,26 +94,48 @@ public final class OsdRenderer implements HudElement {
 		OsdData data = OsdData.fromSession(session);
 		boolean fpv = ClientConfig.get().cameraView == ClientConfig.CameraView.FPV;
 
-		if (fpv && cfg.staticStrength > 0) {
+		if (cfg.enabled) {
+			if (fpv) {
+				drawCrosshair(g, cfg, w / 2, h / 2);
+				if (!data.cameraDown) {
+					drawHorizon(g, cfg, data, w, h);
+				}
+				if (data.dropPoint != null) {
+					drawDropMarker(g, cfg, data, w, h);
+				}
+			}
+			for (OsdElement e : OsdElement.values()) {
+				if (e != OsdElement.RECORDING && cfg.placement(e).enabled) {
+					drawElement(g, cfg, data, e, w, h, false, false);
+				}
+			}
+		}
+		finishPicture(g, cfg, data, w, h, fpv);
+	}
+
+	/**
+	 * The snow, over the OSD: on an analog link the flight controller draws the OSD into the camera's picture before the
+	 * VTX sends it, so noise buries both. The recording indicator is the goggles' own and stays clean on top.
+	 */
+	//? if >=26.1 {
+	private void finishPicture(GuiGraphicsExtractor g, OsdConfig cfg, OsdData data, int w, int h, boolean snow) {
+	//?} else {
+	/*private void finishPicture(GuiGraphics g, OsdConfig cfg, OsdData data, int w, int h, boolean snow) {
+	*///?}
+		//? if <1.21.11 {
+		/*// Text is drawn a little in front in depth here; what comes after it has to be further in front.
+		g.pose().pushPose();
+		g.pose().translate(0F, 0F, 10F);
+		*///?}
+		if (snow && cfg.staticStrength > 0) {
 			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength, false);
 		}
-		if (!cfg.enabled) {
-			return;
+		if (cfg.enabled && cfg.placement(OsdElement.RECORDING).enabled) {
+			drawElement(g, cfg, data, OsdElement.RECORDING, w, h, false, false);
 		}
-		if (fpv) {
-			drawCrosshair(g, cfg, w / 2, h / 2);
-			if (!data.cameraDown) {
-				drawHorizon(g, cfg, data, w, h);
-			}
-			if (data.dropPoint != null) {
-				drawDropMarker(g, cfg, data, w, h);
-			}
-		}
-		for (OsdElement e : OsdElement.values()) {
-			if (cfg.placement(e).enabled) {
-				drawElement(g, cfg, data, e, w, h, false, false);
-			}
-		}
+		//? if <1.21.11 {
+		/*g.pose().popPose();
+		*///?}
 	}
 
 	/** Someone else's video: their picture with what it can show of the OSD (no sticks, timer, home...). */
@@ -126,19 +148,16 @@ public final class OsdRenderer implements HudElement {
 		int w = g.guiWidth();
 		int h = g.guiHeight();
 		OsdData data = OsdData.fromWatched(watch);
-		if (cfg.staticStrength > 0) {
-			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength, false);
-		}
-		if (!cfg.enabled) {
-			return;
-		}
-		drawCrosshair(g, cfg, w / 2, h / 2);
-		drawHorizon(g, cfg, data, w, h);
-		for (OsdElement e : OsdElement.values()) {
-			if (cfg.placement(e).enabled && WATCHED_ELEMENTS.contains(e)) {
-				drawElement(g, cfg, data, e, w, h, false, false);
+		if (cfg.enabled) {
+			drawCrosshair(g, cfg, w / 2, h / 2);
+			drawHorizon(g, cfg, data, w, h);
+			for (OsdElement e : OsdElement.values()) {
+				if (e != OsdElement.RECORDING && cfg.placement(e).enabled && WATCHED_ELEMENTS.contains(e)) {
+					drawElement(g, cfg, data, e, w, h, false, false);
+				}
 			}
 		}
+		finishPicture(g, cfg, data, w, h, true);
 	}
 
 	/** What a spectator's OSD can show. */

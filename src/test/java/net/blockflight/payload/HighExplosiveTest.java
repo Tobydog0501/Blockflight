@@ -168,6 +168,37 @@ class HighExplosiveTest {
 	}
 
 	@Test
+	void fragmentsFlyOnThroughGlass() {
+		// Rows of full glass walls: fragments get through MAX_PANES of them and break the next one; stone stops them.
+		BlastWorlds.World rows = new BlastWorlds.World((x, y, z) -> x >= 5 && x <= 19 && x % 2 == 1, GLASS);
+		int[] broken = new int[20];
+		HighExplosive.blast(rows, 0.5, 0.5, 0.5, 16, 7).shattered().forEach((x, y, z) -> broken[x]++);
+		for (int i = 0; i <= HighExplosive.MAX_PANES; i++) {
+			assertTrue(broken[5 + 2 * i] > 0, "glass wall " + (i + 1) + " is hit");
+		}
+		assertEquals(0, broken[5 + 2 * (HighExplosive.MAX_PANES + 1)], "the next one isn't");
+		BlastWorlds.World stoneFirst = new BlastWorlds.World((x, y, z) -> x == 7, GLASS);
+		for (int y = -12; y <= 12; y++) {
+			for (int z = -12; z <= 12; z++) {
+				stoneFirst.set(5, y, z, STONE);
+			}
+		}
+		int[] behind = {0};
+		HighExplosive.blast(stoneFirst, 0.5, 0.5, 0.5, 6, 7).shattered().forEach((x, y, z) -> {
+			if (Math.abs(y) <= 12 && Math.abs(z) <= 12) behind[0]++;
+		});
+		assertEquals(0, behind[0], "glass behind stone is safe");
+	}
+
+	@Test
+	void glassIsHardlyCover() {
+		assertEquals(1, HighExplosive.pastPanes(0), 1e-9);
+		assertEquals(0.85, HighExplosive.pastPanes(1), 1e-9);
+		assertTrue(HighExplosive.pastPanes(HighExplosive.MAX_PANES) > 0.5);
+		assertEquals(0, HighExplosive.pastPanes(HighExplosive.MAX_PANES + 1), 1e-9);
+	}
+
+	@Test
 	void aBigChargeIsQuick() {
 		long t0 = System.nanoTime();
 		HighExplosive.Result r = onGround(DIRT, 500);

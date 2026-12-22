@@ -120,7 +120,7 @@ public final class PilotSessions {
 		FrameSpecs.set(ServerConfig.get().frames);
 	}
 
-	/** Lets go of every drone before the world is saved, so no drone light is left behind in it. */
+	/** Lets go of every drone before the world is saved, so no flashlight is left behind in it. */
 	public static void onServerStopping(MinecraftServer server) {
 		SESSIONS.values().forEach(s -> releaseDrone(server, s));
 	}
@@ -467,7 +467,7 @@ public final class PilotSessions {
 		}
 	}
 
-	/** The pilot switched the drone light (vision "Drone light") on or off. */
+	/** The pilot switched the flashlight (vision "Flashlight") on or off, or the down camera with it on. */
 	private static void droneLight(ServerPlayer player, DroneLightC2S p) {
 		Session session = SESSIONS.get(player.getUUID());
 		if (session == null || session.droneId != p.droneId()) {
@@ -477,10 +477,22 @@ public final class PilotSessions {
 			return;
 		}
 		boolean allowed = ServerConfig.get().droneLightLevel > 0;
-		if (p.on() && !allowed) {
+		if (p.mode() != DroneLightC2S.OFF && !allowed) {
 			Blockflight.overlay(player, Component.translatable("message.blockflight.light_disabled"));
 		}
-		drone.setLightWanted(p.on() && allowed);
+		drone.setLight(allowed ? p.mode() : DroneLightC2S.OFF);
+	}
+
+	/**
+	 * Something explodes: the flashlights' light blocks around it go first. They're as blast-proof as bedrock, so a
+	 * creeper or TNT going off in the light of a drone would break next to nothing.
+	 */
+	public static void beforeExplosion(ServerLevel level, double x, double y, double z, float radius) {
+		for (Session session : SESSIONS.values()) {
+			if (level.getEntity(session.droneUuid) instanceof DroneEntity drone) {
+				drone.dropLights(new Vec3(x, y, z), 2 * radius + 1); // vanilla's rays reach 1.73 x the radius in air
+			}
+		}
 	}
 
 	/**

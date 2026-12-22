@@ -9,8 +9,8 @@ public interface BlastSpace {
 	boolean open(int x, int y, int z);
 
 	/**
-	 * The block's blast resistance: {@link Float#NaN} where there's no block at all (air), infinity if nothing can break
-	 * it (bedrock, barriers).
+	 * How much the block resists: its blast resistance for an HE blast, its {@link ApJet#toughness} for an AP charge.
+	 * {@link Float#NaN} where there's no block at all (air), infinity if nothing can break it (bedrock, barriers).
 	 */
 	float resistance(int x, int y, int z);
 }

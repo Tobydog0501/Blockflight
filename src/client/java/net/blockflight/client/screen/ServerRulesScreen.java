@@ -121,8 +121,8 @@ public class ServerRulesScreen extends SettingsScreen {
 			Accuracy.MAX_PERCENT, 5, r.mobAccuracyPercent + "%", "%.0f%%",
 			"100% = vanilla spread with perfect leading. Lower: wider spread and worse leading (0% = 4x spread, no lead). "
 				+ "Higher: tighter (200% = no spread).");
-		number(s, "Drone light level", () -> r.droneLightLevel, v -> r.droneLightLevel = (int) Math.round(v), 0, ServerConfig.MAX_LIGHT_LEVEL,
-			1, r.droneLightLevel == 0 ? "off" : String.valueOf(r.droneLightLevel), "%.0f", "0 = drone lights off.");
+		number(s, "Flashlight brightness", () -> r.droneLightLevel, v -> r.droneLightLevel = (int) Math.round(v), 0, ServerConfig.MAX_LIGHT_LEVEL,
+			1, r.droneLightLevel == 0 ? "off" : String.valueOf(r.droneLightLevel), "%.0f", "The light drones shine where their camera points. 0 = no flashlights.");
 		number(s, "Water blocks signal", () -> r.waterSignalLossPercent, v -> r.waterSignalLossPercent = (int) Math.round(v), 0, 100, 5,
 			r.waterSignalLossPercent == 0 ? "off" : r.waterSignalLossPercent + "% / block", "%.0f%% / block",
 			"Video signal a 400 mW VTX loses per block of water between you and the drone (better VTXs lose less). "

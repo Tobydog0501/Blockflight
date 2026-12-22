@@ -49,11 +49,11 @@ class WarheadEffectsMathTest {
 		System.out.println("AP blocks broken (HE of the same power):");
 		for (double power : new double[] {2, 4, 6, 8, 10, 16, 50, 500}) {
 			StringBuilder line = new StringBuilder(String.format("  power %3.0f:", power));
-			for (float m : new float[] {BlastWorlds.DIRT, BlastWorlds.PLANKS, BlastWorlds.STONE}) {
+			for (float m : new float[] {BlastWorlds.DIRT, BlastWorlds.PLANKS, BlastWorlds.STONE, BlastWorlds.IRON}) {
 				ApJet.Shot shot = intoWall(BlastWorlds.wall(m, 0), power);
 				ApJet.Shot thin = intoWall(BlastWorlds.wall(m, 3), power);
 				line.append(String.format(" %s: endless %d (jet %d channel %d crater %d) (HE %d), 3 thick %d (scab %d spall rays %d);",
-					m == BlastWorlds.DIRT ? "dirt" : m == BlastWorlds.PLANKS ? "planks" : "stone", shot.broken().size(), shot.jet.size(), shot.channel.size(),
+					m == BlastWorlds.DIRT ? "dirt" : m == BlastWorlds.PLANKS ? "planks" : m == BlastWorlds.STONE ? "stone" : "iron", shot.broken().size(), shot.jet.size(), shot.channel.size(),
 					shot.crater.size(),
 					HighExplosiveTest.atWall(m, power).crater().size(), thin.broken().size(), thin.scab.size(), thin.spall.size()));
 			}
@@ -152,7 +152,116 @@ class WarheadEffectsMathTest {
 		int n = 0;
 		while (dirt.pierce(0.5)) n++;
 		assertEquals(3, n);
-		assertEquals(ApJet.MAX_DEPTH, ApJet.depth(500), 1e-9);
+	}
+
+	/** How many blocks deep the jet goes into an endless wall. */
+	static int deep(float toughness, double power) {
+		return intoWall(BlastWorlds.wall(toughness, 0), power).jet.size();
+	}
+
+	/** How many blocks of the wall's x-th layer a charge breaks. */
+	static int layer(ApJet.Shot shot, int layer) {
+		int[] n = {0};
+		shot.broken().forEach((x, y, z) -> {
+			if (x == layer) n[0]++;
+		});
+		return n[0];
+	}
+
+	@Test
+	void apToughness() {
+		assertEquals(6, ApJet.toughness(6, 1.5F), 1e-6, "stone");
+		assertEquals(20, ApJet.toughness(6, 5), 1e-4, "iron");
+		assertEquals(12, ApJet.toughness(6, 3), 1e-4, "deepslate");
+		assertEquals(0.5, ApJet.toughness(0.5F, 0.5F), 1e-6, "soft blocks are as tough as their blast resistance");
+		assertEquals(0.3, ApJet.toughness(0.3F, 0.3F), 1e-6, "glass");
+		assertTrue(ApJet.stops(ApJet.toughness(1200, 50)), "obsidian");
+	}
+
+	@Test
+	void apIronHoldsBetterThanStone() {
+		// 1, 3 and 8 TNT, and the strongest creative warhead: blocks of stone, of iron.
+		double[] powers = {2, 6, 16, 500};
+		int[] stone = {1, 3, 7, 48};
+		int[] iron = {0, 1, 3, 22};
+		for (int i = 0; i < powers.length; i++) {
+			assertEquals(stone[i], deep(BlastWorlds.STONE, powers[i]), "stone at " + powers[i]);
+			assertEquals(iron[i], deep(BlastWorlds.IRON, powers[i]), "iron at " + powers[i]);
+			int s = intoWall(BlastWorlds.wall(BlastWorlds.STONE, 0), powers[i]).broken().size();
+			int f = intoWall(BlastWorlds.wall(BlastWorlds.IRON, 0), powers[i]).broken().size();
+			assertTrue(s >= 3 * f, "power " + powers[i] + " breaks " + s + " stone, " + f + " iron");
+		}
+		assertEquals(0, intoWall(BlastWorlds.wall(BlastWorlds.IRON, 0), 2).broken().size(), "1 TNT doesn't get through iron");
+	}
+
+	@Test
+	void apBigChargesDigBigHoles() {
+		for (double p = 0.5; p < 500; p += 0.5) {
+			assertTrue(ApJet.depth(p + 0.5) > ApJet.depth(p) && ApJet.depth(p + 0.5) - ApJet.depth(p) < 0.4, "depth at " + p);
+			assertTrue(ApJet.craterRadius(p + 0.5) > ApJet.craterRadius(p) && ApJet.craterRadius(p + 0.5) - ApJet.craterRadius(p) < 0.5,
+				"crater at " + p);
+			assertTrue(ApJet.channelRadius(p + 0.5) >= ApJet.channelRadius(p), "hole at " + p);
+		}
+		ApJet.Shot shot = intoWall(BlastWorlds.wall(BlastWorlds.STONE, 0), 500);
+		int width = 0;
+		while (shot.broken().contains(20, 0, width + 1)) width++;
+		assertTrue(width >= 3, "20 blocks into stone the hole is still " + (2 * width + 1) + " wide");
+		assertTrue(layer(shot, 0) > 100, "crater " + layer(shot, 0));
+		assertTrue(layer(shot, 40) > 20, "hole 40 blocks in " + layer(shot, 40));
+	}
+
+	@Test
+	void apHoleStaysInTheWall() {
+		// A wall on a stone floor: the charge doesn't dig up the floor far in front of the wall, or the one behind it.
+		BlastWorlds.World w = new BlastWorlds.World((x, y, z) -> y < -4 || x >= 0 && x < 3, BlastWorlds.STONE);
+		int[] far = {0};
+		intoWall(w, 500).channel.forEach((x, y, z) -> {
+			if (x < -1 || x > 3) far[0]++;
+		});
+		assertEquals(0, far[0]);
+	}
+
+	@Test
+	void apObsidianShieldsWhatIsBehindIt() {
+		// Stone, with an obsidian layer 2 blocks beside the jet: what's behind the layer stays.
+		BlastWorlds.World w = new BlastWorlds.World((x, y, z) -> x >= 0, BlastWorlds.STONE);
+		for (int x = -1; x < 60; x++) {
+			for (int z = -12; z <= 12; z++) {
+				w.set(x, 2, z, BlastWorlds.OBSIDIAN);
+			}
+		}
+		ApJet.Shot shot = intoWall(w, 500);
+		int[] sides = {0, 0};
+		shot.broken().forEach((x, y, z) -> {
+			if (y >= 2) sides[0]++;
+			if (y <= -2) sides[1]++;
+		});
+		assertEquals(0, sides[0], "nothing from the obsidian on");
+		assertTrue(sides[1] > 100, "the other side goes: " + sides[1]);
+	}
+
+	@Test
+	void apSpallGoesThroughGlass() {
+		BlastWorlds.World w = BlastWorlds.wall(BlastWorlds.STONE, 1);
+		double open = spallOn(intoWall(w, 6), 4, 1, 0);
+		for (int y = -4; y <= 4; y++) {
+			for (int z = -4; z <= 4; z++) {
+				w.set(2, y, z, BlastWorlds.GLASS);
+			}
+		}
+		ApJet.Shot shot = intoWall(w, 6);
+		double behindGlass = spallOn(shot, 4, 1, 0);
+		assertTrue(shot.spalled.contains(2, 1, 0), "the glass breaks");
+		assertTrue(behindGlass > 0.7 * open && behindGlass < open, "behind glass " + behindGlass + ", in the open " + open);
+	}
+
+	@Test
+	void apBigChargeIsQuick() {
+		long t0 = System.nanoTime();
+		ApJet.Shot shot = intoWall(BlastWorlds.wall(BlastWorlds.DIRT, 0), 500);
+		long ms = (System.nanoTime() - t0) / 1_000_000;
+		System.out.println("AP power 500 in dirt: " + shot.broken().size() + " blocks in " + ms + " ms");
+		assertTrue(ms < 1000, ms + " ms");
 	}
 
 	@Test
