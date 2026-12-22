@@ -72,7 +72,7 @@ import org.jspecify.annotations.Nullable;
 
 /** Server-side bookkeeping of who is flying which drone, plus validation of pilot packets. */
 public final class PilotSessions {
-	private record Session(UUID droneUuid, int droneId) {
+	private record Session(UUID droneUuid, int droneId, Jamming.Nearby jammers) {
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -130,6 +130,7 @@ public final class PilotSessions {
 	public static void onServerStarting(MinecraftServer server) {
 		FrameSpecs.set(ServerConfig.get().frames);
 		RadarBlockEntity.clearCache();
+		Jamming.clearCache();
 	}
 
 	/** Lets go of every drone before the world is saved, so no flashlight is left behind in it. */
@@ -146,6 +147,17 @@ public final class PilotSessions {
 	/** Whether anyone on the server is flying a drone right now (cheap; mobs check it before looking for drones). */
 	public static boolean anyoneFlying() {
 		return !SESSIONS.isEmpty();
+	}
+
+	/** The drones someone is flying in this level. */
+	public static List<DroneEntity> flownDrones(ServerLevel level) {
+		List<DroneEntity> drones = new ArrayList<>(SESSIONS.size());
+		for (Session session : SESSIONS.values()) {
+			if (level.getEntity(session.droneUuid) instanceof DroneEntity d && d.isPiloted() && !d.isRemoved()) {
+				drones.add(d);
+			}
+		}
+		return drones;
 	}
 
 	/**
@@ -329,7 +341,7 @@ public final class PilotSessions {
 	private static void start(ServerPlayer player, DroneEntity drone) {
 		drone.setPilot(player.getUUID());
 		drone.setPilotName(player.getName().getString());
-		SESSIONS.put(player.getUUID(), new Session(drone.getUUID(), drone.getId()));
+		SESSIONS.put(player.getUUID(), new Session(drone.getUUID(), drone.getId(), new Jamming.Nearby()));
 		Net.send(player, new SessionStartS2C(
 			drone.getId(), drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ(), drone.getYRot(), maxRange(level(player).getServer())
 		));
@@ -607,7 +619,7 @@ public final class PilotSessions {
 				it.remove();
 				Net.send(player, new SessionEndS2C("message.blockflight.drone_lost"));
 			} else {
-				Jamming.update(level(player), drone);
+				Jamming.update(level(player), drone, e.getValue().jammers);
 			}
 		}
 	}

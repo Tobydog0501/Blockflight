@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import net.blockflight.Blockflight;
 import net.blockflight.physics.DroneProfile;
@@ -14,6 +16,8 @@ import net.blockflight.physics.Presets;
 /** Drone profiles in config/blockflight/profiles/*.json. The built-in presets are written on first run. */
 public final class ProfileStore {
 	private static final List<DroneProfile> PROFILES = new ArrayList<>();
+	/** The file each profile is in. Different names can make the same file name (e.g. any two in Chinese). */
+	private static final Map<DroneProfile, Path> FILES = new IdentityHashMap<>();
 	private static DroneProfile active = Presets.freestyle5();
 
 	private ProfileStore() {
@@ -25,6 +29,7 @@ public final class ProfileStore {
 
 	public static void load() {
 		PROFILES.clear();
+		FILES.clear();
 		Path dir = dir();
 		boolean firstRun = !Files.isDirectory(dir);
 		if (Files.isDirectory(dir)) {
@@ -32,6 +37,7 @@ public final class ProfileStore {
 				files.filter(f -> f.toString().endsWith(".json")).forEach(f -> {
 					DroneProfile p = Json.read(f, DroneProfile.class);
 					if (p != null) {
+						FILES.put(p, f);
 						if (Presets.upgrade(p)) save(p);
 						PROFILES.add(p.sanitize());
 					}
@@ -73,7 +79,17 @@ public final class ProfileStore {
 	}
 
 	public static void save(DroneProfile p) {
-		Json.write(dir().resolve(Json.fileName(p.name) + ".json"), p);
+		Json.write(FILES.computeIfAbsent(p, ProfileStore::freeFile), p);
+	}
+
+	/** A file for a new profile, after its name, that no other profile is in. */
+	private static Path freeFile(DroneProfile p) {
+		String name = Json.fileName(p.name);
+		Path file = dir().resolve(name + ".json");
+		for (int i = 2; FILES.containsValue(file) || Files.exists(file); i++) {
+			file = dir().resolve(name + "_" + i + ".json");
+		}
+		return file;
 	}
 
 	public static void saveActive() {
@@ -103,8 +119,9 @@ public final class ProfileStore {
 	}
 
 	public static void delete(DroneProfile p, boolean reselect) {
+		Path file = FILES.remove(p);
 		try {
-			Files.deleteIfExists(dir().resolve(Json.fileName(p.name) + ".json"));
+			if (file != null) Files.deleteIfExists(file);
 		} catch (IOException e) {
 			Blockflight.LOGGER.warn("Could not delete profile {}", p.name, e);
 		}

@@ -10,9 +10,12 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Collides the drone's physics box against Minecraft block shapes, the same way as
@@ -25,10 +28,13 @@ import org.joml.Vector3d;
  * plus at most a few whose bounds overlap but whose shape doesn't, which can't limit the movement.
  */
 public final class LevelCollider implements Collider {
-	/** Farthest (blocks) {@link #depenetrate} lifts a box before deciding it is buried and leaving it alone. */
-	private static final double MAX_LIFT = 1.5;
-	/** Gap left under a lifted box, well above vanilla's 1e-7 collision tolerance. */
-	private static final double LIFT_GAP = 1e-6;
+	/** Farthest (blocks) {@link #depenetrate} moves a box before deciding it is buried and leaving it alone. */
+	private static final double MAX_WAY_OUT = 1.5;
+	/** Gap left around a freed box, well above vanilla's 1e-7 collision tolerance. */
+	private static final double FREE_GAP = 1e-6;
+	/** {@link #wayOut} gives up after this many pushes, and overlaps smaller than this don't count. */
+	private static final int WAY_OUT_PUSHES = 6;
+	private static final double WAY_OUT_TOLERANCE = 1e-9;
 	/** How far (blocks) past a step's swept box the cached region reaches... */
 	private static final double CACHE_MARGIN = 0.25;
 	/** ...plus this many more steps of the same movement, up to {@link #CACHE_MAX_LOOKAHEAD} blocks. */
@@ -55,13 +61,13 @@ public final class LevelCollider implements Collider {
 	}
 
 	@Override
-	public Vector3d collide(Vector3d c, double hw, double hh, Vector3d d, Vector3d out) {
-		double x0 = c.x - hw;
-		double y0 = c.y - hh;
-		double z0 = c.z - hw;
-		double x1 = c.x + hw;
-		double y1 = c.y + hh;
-		double z1 = c.z + hw;
+	public Vector3d collide(Vector3d c, Vector3dc half, Vector3d d, Vector3d out) {
+		double x0 = c.x - half.x();
+		double y0 = c.y - half.y();
+		double z0 = c.z - half.z();
+		double x1 = c.x + half.x();
+		double y1 = c.y + half.y();
+		double z1 = c.z + half.z();
 		// The swept box (AABB.expandTowards), which is what vanilla collects the shapes in.
 		double sx0 = x0 + Math.min(0, d.x);
 		double sy0 = y0 + Math.min(0, d.y);
@@ -124,38 +130,63 @@ public final class LevelCollider implements Collider {
 	}
 
 	@Override
-	public boolean inWater(Vector3d c, double hw, double hh) {
+	public boolean inWater(Vector3d c) {
 		BlockPos pos = waterPos.set(c.x, c.y, c.z);
 		FluidState fluid = level.getFluidState(pos);
 		return fluid.is(FluidTags.WATER) && c.y < pos.getY() + fluid.getHeight(level, pos);
 	}
 
 	@Override
-	public boolean depenetrate(Vector3d c, double hw, double hh) {
-		double startY = c.y;
-		for (int i = 0; i < 3; i++) {
-			AABB box = box(c, hw, hh);
-			double top = Double.NEGATIVE_INFINITY;
-			for (VoxelShape shape : level.getBlockCollisions(null, box)) {
+	public boolean depenetrate(Vector3d c, Vector3dc half) {
+		AABB box = new AABB(c.x - half.x(), c.y - half.y(), c.z - half.z(), c.x + half.x(), c.y + half.y(), c.z + half.z());
+		Vec3 way = wayOut(level, box.inflate(FREE_GAP), MAX_WAY_OUT);
+		if (way == null || way.equals(Vec3.ZERO)) {
+			return false; // free, or buried: moving it far would only teleport it somewhere odd
+		}
+		c.add(way.x, way.y, way.z);
+		return true;
+	}
+
+	/**
+	 * How to move a box that overlaps blocks so that it's free: out of each block shape by the shortest way, the deepest
+	 * overlap first (for floors and walls that is exact). Zero if it is free already, null if it would have to move more
+	 * than {@code max} blocks or doesn't come free.
+	 */
+	public static @Nullable Vec3 wayOut(Level level, AABB box, double max) {
+		Vec3 way = Vec3.ZERO;
+		for (int push = 0; push <= WAY_OUT_PUSHES; push++) {
+			AABB at = box.move(way);
+			// The overlap that needs the longest way out, and that way (its shortest one).
+			Vec3 next = null;
+			double deepest = WAY_OUT_TOLERANCE;
+			for (VoxelShape shape : level.getBlockCollisions(null, at)) {
 				for (AABB part : shape.toAabbs()) {
-					if (part.intersects(box)) {
-						top = Math.max(top, part.maxY);
+					if (!part.intersects(at)) continue;
+					double[] ways = {
+						part.maxX - at.minX, part.minX - at.maxX,
+						part.maxY - at.minY, part.minY - at.maxY,
+						part.maxZ - at.minZ, part.minZ - at.maxZ,
+					};
+					int shortest = 0;
+					for (int w = 1; w < 6; w++) {
+						if (Math.abs(ways[w]) < Math.abs(ways[shortest])) shortest = w;
+					}
+					double length = Math.abs(ways[shortest]);
+					if (length > deepest) {
+						deepest = length;
+						next = new Vec3(shortest / 2 == 0 ? ways[shortest] : 0, shortest / 2 == 1 ? ways[shortest] : 0,
+							shortest / 2 == 2 ? ways[shortest] : 0);
 					}
 				}
 			}
-			if (top == Double.NEGATIVE_INFINITY) {
-				return c.y != startY;
+			if (next == null) {
+				return way;
 			}
-			c.y = top + hh + LIFT_GAP;
-			if (c.y - startY > MAX_LIFT) {
-				break;
+			way = way.add(next);
+			if (way.lengthSqr() > max * max) {
+				return null;
 			}
 		}
-		c.y = startY; // buried, or wedged under a ceiling: lifting would only teleport it somewhere odd
-		return false;
-	}
-
-	private static AABB box(Vector3d c, double hw, double hh) {
-		return new AABB(c.x - hw, c.y - hh, c.z - hw, c.x + hw, c.y + hh, c.z + hw);
+		return null;
 	}
 }

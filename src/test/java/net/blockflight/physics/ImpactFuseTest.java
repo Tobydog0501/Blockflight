@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.junit.jupiter.api.Test;
 
 class ImpactFuseTest {
@@ -75,15 +76,15 @@ class ImpactFuseTest {
 		double wallZ = 3;
 		Collider wall = new Collider() {
 			@Override
-			public Vector3d collide(Vector3d c, double hw, double hh, Vector3d d, Vector3d out) {
+			public Vector3d collide(Vector3d c, Vector3dc half, Vector3d d, Vector3d out) {
 				out.set(d);
-				double front = c.z + hw;
+				double front = c.z + half.z();
 				if (front + d.z > wallZ) out.z = Math.max(0, wallZ - front);
 				return out;
 			}
 
 			@Override
-			public boolean inWater(Vector3d c, double hw, double hh) {
+			public boolean inWater(Vector3d c) {
 				return false;
 			}
 		};
@@ -108,15 +109,15 @@ class ImpactFuseTest {
 	void restingOnTheGroundNeverFires() {
 		Collider floor = new Collider() {
 			@Override
-			public Vector3d collide(Vector3d c, double hw, double hh, Vector3d d, Vector3d out) {
+			public Vector3d collide(Vector3d c, Vector3dc half, Vector3d d, Vector3d out) {
 				out.set(d);
-				double bottom = c.y - hh;
+				double bottom = c.y - half.y();
 				if (bottom + d.y < 0) out.y = -bottom;
 				return out;
 			}
 
 			@Override
-			public boolean inWater(Vector3d c, double hw, double hh) {
+			public boolean inWater(Vector3d c) {
 				return false;
 			}
 		};

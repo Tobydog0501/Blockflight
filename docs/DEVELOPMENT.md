@@ -55,7 +55,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar or mobs)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, mobs or 0.8)
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
@@ -90,7 +90,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.7.7 && git push origin v0.7.7`.
+  2. Tag the commit: `git tag v0.8.0 && git push origin v0.8.0`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -143,6 +143,11 @@ The game test covers:
   the scope, Freecam neither detected nor jammed, NO SIGNAL without the radar (screenshots `55-*`);
 - 0.7.7, the radar beam by block shape: a low drone seen over the alarm beside the radar but not over a full block, and
   through iron bars; how long one look at a drone takes (printed);
+- 0.8.0: profiles with Chinese names surviving a reload; quick deploy bringing a drone back from 45 blocks away, with the
+  flight starting in front of the pilot; the flight summary (`60-flight-summary`); static in the goggles but not in line of
+  sight when the video is lost (`61*`); a jammer 19 blocks away in the open, behind ten blocks of stone and behind iron; a
+  thermobaric charge lighting TNT, leaving its debris in stacks and setting off another armed thermobaric drone (that
+  used to crash the server); a drone dropped on its side or let go of on its edge coming to rest flat.
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;

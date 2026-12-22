@@ -31,7 +31,9 @@ public enum OsdElement {
 	/** Video channel (R1..R8). */
 	VIDEO_CHANNEL("Video channel", 0.98, 0.18, Align.RIGHT, false),
 	/** The four props as squares, nose up, coloured by health; shown once one is damaged. */
-	PROPS("Props", 0.02, 0.70, Align.LEFT, true);
+	PROPS("Props", 0.02, 0.70, Align.LEFT, true),
+	/** The last flight in numbers ({@link FlightStats}), from disarming until the next arming. */
+	STATS("Flight summary", 0.02, 0.28, Align.LEFT, true);
 
 	public enum Align { LEFT, CENTER, RIGHT }
 

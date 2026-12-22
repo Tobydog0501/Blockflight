@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.junit.jupiter.api.Test;
 
 import net.blockflight.payload.Warhead;
@@ -139,15 +140,15 @@ class DronePhysicsTest {
 		DroneProfile p = calm();
 		Collider floor = new Collider() {
 			@Override
-			public Vector3d collide(Vector3d c, double hw, double hh, Vector3d d, Vector3d out) {
+			public Vector3d collide(Vector3d c, Vector3dc half, Vector3d d, Vector3d out) {
 				out.set(d);
-				double bottom = c.y - hh;
+				double bottom = c.y - half.y();
 				if (bottom + d.y < 0) out.y = -bottom;
 				return out;
 			}
 
 			@Override
-			public boolean inWater(Vector3d c, double hw, double hh) {
+			public boolean inWater(Vector3d c) {
 				return false;
 			}
 		};

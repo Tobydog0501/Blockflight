@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.junit.jupiter.api.Test;
 
 class PropDamageTest {
@@ -17,17 +18,17 @@ class PropDamageTest {
 	/** A floor at y = 0 and a wall at x = 3. */
 	private static final Collider WALLS = new Collider() {
 		@Override
-		public Vector3d collide(Vector3d c, double hw, double hh, Vector3d d, Vector3d out) {
+		public Vector3d collide(Vector3d c, Vector3dc half, Vector3d d, Vector3d out) {
 			out.set(d);
-			double bottom = c.y - hh;
+			double bottom = c.y - half.y();
 			if (d.y < 0 && bottom + d.y < 0) out.y = Math.min(0, -bottom);
-			double right = c.x + hw;
+			double right = c.x + half.x();
 			if (d.x > 0 && right + d.x > 3) out.x = Math.max(0, 3 - right);
 			return out;
 		}
 
 		@Override
-		public boolean inWater(Vector3d c, double hw, double hh) {
+		public boolean inWater(Vector3d c) {
 			return false;
 		}
 	};

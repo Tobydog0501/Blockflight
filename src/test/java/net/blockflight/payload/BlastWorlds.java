@@ -20,6 +20,11 @@ final class BlastWorlds {
 	private BlastWorlds() {
 	}
 
+	/** CPU time of this thread, to check that something is quick: other programs and tests running don't count. */
+	static long cpuNanos() {
+		return java.lang.management.ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime();
+	}
+
 	/** A world of blocks, each with its blast resistance; open ones are listed separately (plants). Air elsewhere. */
 	static class World implements BlastSpace {
 		final Map<Long, Float> blocks = new HashMap<>();

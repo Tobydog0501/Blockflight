@@ -95,7 +95,12 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar: just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / 0.8: just that part (quicker when working on it).
+			if ("0.8".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				zeroEight(ctx, world);
+				collider(world);
+				return;
+			}
 			if ("radar".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				radar(ctx, world);
 				return;
@@ -202,6 +207,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			zeroFour(ctx, world);
 			survival(ctx, world);
 			restingDroneFalls(ctx, world);
+			zeroEight(ctx, world);
 			collider(world);
 		}
 
@@ -904,10 +910,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 					o.getZ() - 1 + r.nextDouble() * (size + 2));
 				org.joml.Vector3d d = new org.joml.Vector3d(r.nextDouble() * 3 - 1.5, r.nextDouble() * 3 - 1.5, r.nextDouble() * 3 - 1.5);
 				if (r.nextInt(4) == 0) d.setComponent(r.nextInt(3), 0);
-				double hw = hws[r.nextInt(3)];
-				double hh = hhs[r.nextInt(3)];
-				new net.blockflight.entity.LevelCollider(level).collide(c, hw, hh, d, out);
-				String bad = compareCollision(level, c, hw, hh, d, out, "move " + i);
+				// The tilted quad's box has three different sizes.
+				org.joml.Vector3d half = new org.joml.Vector3d(hws[r.nextInt(3)], hhs[r.nextInt(3)], hws[r.nextInt(3)]);
+				new net.blockflight.entity.LevelCollider(level).collide(c, half, d, out);
+				String bad = compareCollision(level, c, half, d, out, "move " + i);
 				if (bad != null) return bad;
 			}
 			// Flights: sequences of 120 steps on one collider each, like a frame or tick of physics steps. Through the
@@ -940,19 +946,18 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		org.joml.Vector3d out = new org.joml.Vector3d();
 		for (int seq = 0; seq < 300; seq++) {
 			net.blockflight.entity.LevelCollider collider = new net.blockflight.entity.LevelCollider(level);
-			double hw = hws[r.nextInt(3)];
-			double hh = hhs[r.nextInt(3)];
-			org.joml.Vector3d c = new org.joml.Vector3d(x + r.nextDouble() * span, y + hh + r.nextDouble() * spanY, z + r.nextDouble() * span);
+			org.joml.Vector3d half = new org.joml.Vector3d(hws[r.nextInt(3)], hhs[r.nextInt(3)], hws[r.nextInt(3)]);
+			org.joml.Vector3d c = new org.joml.Vector3d(x + r.nextDouble() * span, y + half.y + r.nextDouble() * spanY, z + r.nextDouble() * span);
 			org.joml.Vector3d v = new org.joml.Vector3d((r.nextDouble() * 2 - 1) * speed, -r.nextDouble() * speed / 2, (r.nextDouble() * 2 - 1) * speed);
 			for (int k = 0; k < 120; k++) {
 				v.y -= 9.81 * 0.002;
 				v.add(r.nextGaussian() * 0.3, r.nextGaussian() * 0.3, r.nextGaussian() * 0.3);
 				org.joml.Vector3d d = new org.joml.Vector3d(v).mul(0.002 * (1 + r.nextInt(5)));
 				long t0 = System.nanoTime();
-				collider.collide(c, hw, hh, d, out);
+				collider.collide(c, half, d, out);
 				long t1 = System.nanoTime();
 				net.minecraft.world.phys.Vec3 res = net.minecraft.world.entity.Entity.collideBoundingBox((net.minecraft.world.entity.Entity) null,
-					new net.minecraft.world.phys.Vec3(d.x, d.y, d.z), box(c, hw, hh), level, java.util.List.of());
+					new net.minecraft.world.phys.Vec3(d.x, d.y, d.z), box(c, half), level, java.util.List.of());
 				long t2 = System.nanoTime();
 				nanos[0] += t2 - t1;
 				nanos[1] += t1 - t0;
@@ -969,18 +974,18 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		return null;
 	}
 
-	private static String compareCollision(net.minecraft.server.level.ServerLevel level, org.joml.Vector3d c, double hw, double hh,
+	private static String compareCollision(net.minecraft.server.level.ServerLevel level, org.joml.Vector3d c, org.joml.Vector3d half,
 		org.joml.Vector3d d, org.joml.Vector3d got, String what) {
 		net.minecraft.world.phys.Vec3 res = net.minecraft.world.entity.Entity.collideBoundingBox((net.minecraft.world.entity.Entity) null,
-			new net.minecraft.world.phys.Vec3(d.x, d.y, d.z), box(c, hw, hh), level, java.util.List.of());
+			new net.minecraft.world.phys.Vec3(d.x, d.y, d.z), box(c, half), level, java.util.List.of());
 		if (Math.abs(res.x - got.x) > 1e-6 || Math.abs(res.y - got.y) > 1e-6 || Math.abs(res.z - got.z) > 1e-6) {
-			return what + ": box at " + c + " (" + hw + "x" + hh + ") moving " + d + ": vanilla " + res + ", collider " + got;
+			return what + ": box at " + c + " (half " + half + ") moving " + d + ": vanilla " + res + ", collider " + got;
 		}
 		return null;
 	}
 
-	private static net.minecraft.world.phys.AABB box(org.joml.Vector3d c, double hw, double hh) {
-		return new net.minecraft.world.phys.AABB(c.x - hw, c.y - hh, c.z - hw, c.x + hw, c.y + hh, c.z + hw);
+	private static net.minecraft.world.phys.AABB box(org.joml.Vector3d c, org.joml.Vector3d half) {
+		return new net.minecraft.world.phys.AABB(c.x - half.x, c.y - half.y, c.z - half.z, c.x + half.x, c.y + half.y, c.z + half.z);
 	}
 
 	private static void waitForServer(ClientGameTestContext ctx, TestSingleplayerContext world,
@@ -1243,6 +1248,272 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(drops == 0, "a kamikaze that went off must not drop as an item");
 		world.getServer().runCommand("kill @e[type=item]");
 		world.getServer().runCommand("fill " + padBox + " minecraft:air");
+	}
+
+	/** 0.8.0: the bug fixes, the collision box that tilts, blocks in a jammer's way, and the flight summary. */
+	private void zeroEight(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		world.getServer().runCommand("gamemode creative @a");
+		world.getServer().runCommand("time set day");
+		ctx.runOnClient(mc -> {
+			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
+			ClientConfig.get().cameraView = ClientConfig.CameraView.FPV;
+			ClientConfig.get().rangeEdge = ClientConfig.RangeEdge.FAILSAFE;
+			ClientConfig.get().failsafe = ClientConfig.FailsafeProcedure.DROP;
+		});
+		// Only the drones made here, so quick deploy recalls the one we left.
+		world.getServer().runOnServer(srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			net.blockflight.entity.DroneEntity.ownedBy(player.level(), player.getUUID()).forEach(net.minecraft.world.entity.Entity::discard);
+		});
+		ctx.waitTicks(5);
+		profileFiles(ctx);
+		quickDeployRecalls(ctx, world);
+		flightSummary(ctx);
+		lostVideoInLineOfSight(ctx, world);
+		jammerBehindBlocks(ctx, world);
+		thermobaricChain(ctx, world);
+		tippedOver(ctx, world);
+	}
+
+	/** Profiles whose names make the same file name (any two in Chinese, or without the inch mark) each keep their own file. */
+	private void profileFiles(ClientGameTestContext ctx) {
+		String bad = ctx.computeOnClient(mc -> {
+			StringBuilder sb = new StringBuilder();
+			String active = ProfileStore.active().name;
+			String[] names = {"競速", "自由式", "5 Freestyle"};
+			for (int i = 0; i < names.length; i++) {
+				var p = ProfileStore.duplicate(ProfileStore.active());
+				ProfileStore.rename(p, names[i]);
+				p.massGrams = 401 + i;
+				ProfileStore.save(p);
+			}
+			ProfileStore.load();
+			for (int i = 0; i < names.length; i++) {
+				String name = names[i];
+				var found = ProfileStore.all().stream().filter(p -> p.name.equals(name)).toList();
+				if (found.size() != 1 || found.get(0).massGrams != 401 + i) sb.append(name).append(" x").append(found.size()).append("; ");
+				found.forEach(p -> ProfileStore.delete(p, true));
+			}
+			ProfileStore.load();
+			for (String name : names) {
+				if (ProfileStore.all().stream().anyMatch(p -> p.name.equals(name))) sb.append(name).append(" still there; ");
+			}
+			if (ProfileStore.all().stream().noneMatch(p -> p.name.equals("5\" Freestyle"))) sb.append("the 5\" preset is gone; ");
+			ProfileStore.select(active);
+			return sb.toString();
+		});
+		System.out.println("[blockflight-test] profile files: " + (bad.isEmpty() ? "ok" : bad));
+		assertTrue(bad.isEmpty(), "profiles must survive a reload: " + bad);
+	}
+
+	/** Quick deploy brings a drone left far away back in front of the pilot, and the flight starts there. */
+	private void quickDeployRecalls(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		enterQuickDeploy(ctx);
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		for (int i = 0; i < 10; i++) {
+			ctx.runOnClient(mc -> FpvSession.get().state().resetAt(mc.player.getX() + 45, mc.player.getY() + 2, mc.player.getZ(), 0));
+			ctx.waitTick();
+		}
+		exitGoggles(ctx);
+		java.util.function.ToDoubleFunction<net.minecraft.server.MinecraftServer> away = srv -> {
+			var player = srv.getPlayerList().getPlayers().get(0);
+			return srv.overworld().getEntity(id) instanceof net.blockflight.entity.DroneEntity d ? d.distanceTo(player) : -1;
+		};
+		waitForServer(ctx, world, srv -> away.applyAsDouble(srv) > 40 && ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).isResting(),
+			100, "the drone should be left 45 blocks away");
+		enterQuickDeploy(ctx);
+		boolean same = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID()).equals(id);
+		double client = ctx.computeOnClient(mc -> FpvSession.get().state().pos.distance(mc.player.getX(), mc.player.getY(), mc.player.getZ()));
+		double server = world.getServer().computeOnServer(away::applyAsDouble);
+		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] quick deploy from 45 blocks away: same drone %s, now %.1f away (server %.1f)%n",
+			same, client, server);
+		assertTrue(same, "quick deploy recalls the drone we left");
+		assertTrue(client < 4 && server < 4, "and the flight starts in front of the pilot");
+		exitGoggles(ctx);
+	}
+
+	/** After a flight the OSD sums it up, and not before or during one. */
+	private void flightSummary(ClientGameTestContext ctx) {
+		enterQuickDeploy(ctx);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().lastFlight() == null), "no summary before the first flight");
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(2);
+		float hover = hoverStick(ctx);
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0.05F, hover + 0.1F, 0)));
+		ctx.waitTicks(80);
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().state().armed && FpvSession.get().lastFlight() == null), "none while flying");
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		ctx.getInput().pressKey(Bindings.key(Action.ARM));
+		ctx.waitTicks(4);
+		String lines = ctx.computeOnClient(mc -> {
+			var flight = FpvSession.get().lastFlight();
+			return flight == null ? "none" : String.join(" | ", flight.lines(true, false));
+		});
+		System.out.println("[blockflight-test] flight summary: " + lines);
+		ctx.takeScreenshot("60-flight-summary");
+		assertTrue(lines.startsWith("LAST FLIGHT 00:0") && lines.contains("MAX SPEED") && lines.contains("USED"), "the flight summed up: " + lines);
+		ctx.getInput().pressKey(Bindings.key(Action.RESET));
+		ctx.waitTicks(3);
+		exitGoggles(ctx);
+	}
+
+	/** Losing the video fills the goggles with static, but not the view in line of sight: those are the pilot's own eyes. */
+	private void lostVideoInLineOfSight(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		enterQuickDeploy(ctx);
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		Runnable pastTheEdge = () -> {
+			for (int i = 0; i < 12; i++) {
+				ctx.runOnClient(mc -> FpvSession.get().state().resetAt(mc.player.getX(), mc.player.getEyeY() + 8,
+					mc.player.getZ() + FpvSession.get().signal().range() + 6, 180));
+				ctx.waitTick();
+			}
+		};
+		pastTheEdge.run();
+		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().linkLost()), "past the range limit the link is lost");
+		double goggles = meanLuma(ctx.takeScreenshot("61-lost-video"));
+		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.LINE_OF_SIGHT);
+		pastTheEdge.run();
+		boolean lost = ctx.computeOnClient(mc -> FpvSession.get().linkLost());
+		double eyes = meanLuma(ctx.takeScreenshot("61b-lost-video-line-of-sight"));
+		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] lost video: brightness %.0f in the goggles, %.0f in line of sight%n", goggles, eyes);
+		assertTrue(lost && eyes > goggles + 25, "no static in line of sight");
+		// The drone is destroyed: back in the pilot's body at once, no second of static.
+		world.getServer().runOnServer(srv -> {
+			var d = (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id);
+			d.hurtServer(srv.overworld(), srv.overworld().damageSources().explosion(null, null), 10);
+		});
+		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+		assertTrue(!ctx.computeOnClient(mc -> LostVideo.showing() || FpvSession.lookingThroughGoggles()), "no lost-video static in line of sight");
+		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.FPV);
+		ctx.waitTicks(3);
+	}
+
+	/** A jammer 19 blocks away jams fully in the open, less behind ten blocks of stone, and not at all behind iron. */
+	private void jammerBehindBlocks(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		net.minecraft.core.BlockPos j = world.getServer().computeOnServer(srv -> {
+			var p = srv.getPlayerList().getPlayers().get(0).blockPosition();
+			return new net.minecraft.core.BlockPos(p.getX() + 6, srv.overworld().getMinY() + 9, p.getZ() + 24);
+		});
+		world.getServer().runCommand(fill(j.offset(-2, -2, -3), j.offset(22, 3, 3), "minecraft:air"));
+		world.getServer().runCommand(fill(j, j, "blockflight:drone_jammer"));
+		world.getServer().runCommand(fill(j.offset(-1, 0, 0), j.offset(-1, 0, 0), "minecraft:redstone_block"));
+		enterQuickDeploy(ctx);
+		java.util.UUID id = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
+		java.util.function.DoubleSupplier jam = () -> {
+			for (int i = 0; i < 20; i++) {
+				ctx.runOnClient(mc -> FpvSession.get().state().resetAt(j.getX() + 19.5, j.getY() + 0.5, j.getZ() + 0.5, 0));
+				ctx.waitTick();
+			}
+			return world.getServer().computeOnServer(srv -> (double) ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).jam());
+		};
+		double open = jam.getAsDouble();
+		world.getServer().runCommand(fill(j.offset(4, -1, -1), j.offset(13, 1, 1), "minecraft:stone"));
+		double stone = jam.getAsDouble();
+		world.getServer().runCommand(fill(j.offset(4, -1, -1), j.offset(13, 1, 1), "minecraft:air"));
+		world.getServer().runCommand(fill(j.offset(3, -1, -1), j.offset(3, 1, 1), "minecraft:iron_block"));
+		double iron = jam.getAsDouble();
+		world.getServer().runCommand(fill(j.offset(3, -1, -1), j.offset(3, 1, 1), "minecraft:air"));
+		double again = jam.getAsDouble();
+		world.getServer().runCommand(fill(j.offset(-1, 0, 0), j.offset(-1, 0, 0), "minecraft:air"));
+		double off = jam.getAsDouble();
+		world.getServer().runCommand(fill(j, j, "minecraft:air"));
+		System.out.printf(java.util.Locale.ROOT, "[blockflight-test] jammer 19 blocks away: open %.2f, 10 stone %.2f, iron %.2f, open again %.2f, off %.2f%n",
+			open, stone, iron, again, off);
+		assertTrue(open > 0.99 && again > 0.99, "fully jammed with nothing in the way");
+		assertTrue(stone > 0.3 && stone < 0.99, "stone shortens its reach");
+		assertTrue(iron == 0, "metal stops it");
+		assertTrue(off == 0, "a jammer without power does nothing");
+		ctx.getInput().pressKey(Bindings.key(Action.RESET));
+		ctx.waitTicks(3);
+		exitGoggles(ctx);
+	}
+
+	/**
+	 * A thermobaric charge lights TNT instead of dropping it, leaves its debris in stacks, and may set off another armed
+	 * thermobaric drone (which used to crash the server).
+	 */
+	private void thermobaricChain(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> {
+			var p = srv.getPlayerList().getPlayers().get(0).blockPosition();
+			return new net.minecraft.core.BlockPos(p.getX() - 20, srv.overworld().getMinY() + 4, p.getZ() + 34);
+		});
+		world.getServer().runCommand(fill(base.offset(-9, 0, -9), base.offset(9, 6, 9), "minecraft:air"));
+		world.getServer().runCommand(fill(base.offset(-9, -3, -9), base.offset(9, -1, 9), "minecraft:dirt"));
+		world.getServer().runCommand(fill(base.offset(-3, 0, 0), base.offset(-3, 0, 1), "minecraft:tnt"));
+		net.minecraft.world.phys.AABB area = new net.minecraft.world.phys.AABB(base).inflate(24);
+		java.util.UUID[] ids = world.getServer().computeOnServer(srv -> {
+			var a = spawnDrone(srv, new net.minecraft.world.phys.Vec3(base.getX() + 0.5, base.getY() + 1, base.getZ() + 0.5), Frame.FIVE, true,
+				Warhead.of(WarheadType.THERMAL, 3), null);
+			var b = spawnDrone(srv, new net.minecraft.world.phys.Vec3(base.getX() + 4.5, base.getY() + 1.5, base.getZ() + 0.5), Frame.FIVE, true,
+				Warhead.of(WarheadType.THERMAL, 1), null);
+			for (java.util.UUID id : new java.util.UUID[] {a, b}) {
+				// "Flown" by nobody here, so they hang in the air, armed.
+				var d = (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id);
+				d.setPilot(java.util.UUID.randomUUID());
+				d.setPayloadArmed(true);
+			}
+			return new java.util.UUID[] {a, b};
+		});
+		int groundBefore = world.getServer().computeOnServer(srv -> countSolid(srv, base.offset(-9, -3, -9), base.offset(9, -1, 9)));
+		world.getServer().runOnServer(srv -> {
+			var a = (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(ids[0]);
+			a.detonate(srv.overworld(), null, a.getX(), a.getY() + 0.06, a.getZ());
+		});
+		int lit = 0;
+		int items = 0;
+		int broken = 0;
+		for (int i = 0; i < 9; i++) {
+			ctx.waitTick();
+			lit = Math.max(lit, world.getServer().computeOnServer(srv ->
+				srv.overworld().getEntitiesOfClass(net.minecraft.world.entity.item.PrimedTnt.class, area).size()));
+			items = Math.max(items, world.getServer().computeOnServer(srv ->
+				srv.overworld().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).size()));
+			broken = groundBefore - world.getServer().computeOnServer(srv -> countSolid(srv, base.offset(-9, -3, -9), base.offset(9, -1, 9)));
+		}
+		boolean chained = world.getServer().computeOnServer(srv -> srv.overworld().getEntity(ids[1]) == null);
+		System.out.println("[blockflight-test] thermobaric on dirt: " + broken + " blocks broken, " + items + " item entities, " + lit
+			+ " TNT lit, second armed drone set off " + chained);
+		assertTrue(chained, "the wave sets off the other armed drone");
+		assertTrue(lit == 2, "and lights both TNT blocks: " + lit);
+		assertTrue(broken > 60 && items > 0 && items * 4 < broken, "the debris is merged into stacks: " + items + " for " + broken + " blocks");
+		ctx.waitTicks(40); // the TNT goes off
+		world.getServer().runOnServer(srv -> srv.overworld().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area)
+			.forEach(net.minecraft.world.entity.Entity::discard));
+	}
+
+	/** Nobody flies it: dropped on its side, or let go of leaning on its edge, a drone ends up flat on the ground. */
+	private void tippedOver(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> {
+			var p = srv.getPlayerList().getPlayers().get(0).blockPosition();
+			return new net.minecraft.core.BlockPos(p.getX() + 12, srv.overworld().getMinY() + 12, p.getZ() - 12);
+		});
+		world.getServer().runCommand(fill(base.offset(-2, 0, -2), base.offset(2, 4, 2), "minecraft:air"));
+		world.getServer().runCommand(fill(base.offset(-2, -1, -2), base.offset(2, -1, 2), "minecraft:stone"));
+		for (double[] c : new double[][] {{90, 1.5}, {45, -1}}) {
+			java.util.UUID id = world.getServer().computeOnServer(srv -> {
+				java.util.UUID made = spawnDrone(srv, new net.minecraft.world.phys.Vec3(base.getX() + 0.5, base.getY() + 1, base.getZ() + 0.5), Frame.FIVE,
+					true, null, null);
+				var d = (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(made);
+				var q = new org.joml.Quaterniond().rotateZ(Math.toRadians(c[0]));
+				double half = net.blockflight.physics.TiltBox.half(q, Frame.FIVE.hardware(), new org.joml.Vector3d()).y;
+				d.applyState(base.getX() + 0.5, base.getY() + (c[1] > 0 ? c[1] : half), base.getZ() + 0.5, 0, 0, 0, q, 0, false);
+				return made;
+			});
+			java.util.function.Function<net.minecraft.server.MinecraftServer, net.blockflight.entity.DroneEntity> drone =
+				srv -> (net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id);
+			waitForServer(ctx, world, srv -> drone.apply(srv).isResting(), 100, "the drone should come to rest");
+			double[] r = world.getServer().computeOnServer(srv -> {
+				var q = drone.apply(srv).syncedRotation();
+				double up = new org.joml.Quaterniond(q.x(), q.y(), q.z(), q.w()).transform(new org.joml.Vector3d(0, 1, 0)).y;
+				double bottom = drone.apply(srv).getY() + net.blockflight.entity.DroneEntity.CENTER_OFFSET - Frame.FIVE.hardware().hitboxHeight() / 2;
+				drone.apply(srv).discard();
+				return new double[] {up, bottom - base.getY()};
+			});
+			System.out.printf(java.util.Locale.ROOT, "[blockflight-test] drone tipped %.0f degrees: rests with up.y %.5f, %.5f above the ground%n", c[0], r[0], r[1]);
+			assertTrue(Math.abs(r[0]) > 0.9999, "it should lie flat, up.y " + r[0]);
+			assertTrue(Math.abs(r[1]) < 1e-3, "right on the ground: " + r[1]);
+		}
+		world.getServer().runCommand(fill(base.offset(-2, -1, -2), base.offset(2, -1, 2), "minecraft:air"));
 	}
 
 	/**

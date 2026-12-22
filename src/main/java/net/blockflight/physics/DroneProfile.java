@@ -75,7 +75,7 @@ public final class DroneProfile {
 	// --- Camera ---
 	/** Camera uptilt in degrees. */
 	public double cameraAngle = 30;
-	/** Vertical field of view in degrees. */
+	/** Horizontal field of view in degrees. */
 	public double fov = 110;
 	/** Throttle-dependent camera vibration, 0..1. */
 	public double cameraShake = 0.15;

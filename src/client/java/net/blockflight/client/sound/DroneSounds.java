@@ -14,6 +14,9 @@ import org.joml.Vector3d;
 /** Starts and stops motor sounds for drones near the listener. */
 public final class DroneSounds {
 	private static final Map<Integer, MotorSound> PLAYING = new HashMap<>();
+	/** How often (ticks) sounds that the sound engine dropped, or couldn't start, are tried again. */
+	private static final int RETRY_TICKS = 20;
+	private static int retryIn;
 
 	private DroneSounds() {
 	}
@@ -24,7 +27,12 @@ public final class DroneSounds {
 			PLAYING.clear();
 			return;
 		}
-		PLAYING.values().removeIf(s -> s.isStopped() || s.drone().isRemoved());
+		// Drones of another level aren't marked removed when we leave it.
+		PLAYING.values().removeIf(s -> s.isStopped() || s.drone().isRemoved() || s.drone().level() != mc.level);
+		// The engine forgets every sound when it restarts (another audio device, F3+T) without telling them.
+		if (--retryIn <= 0 && PLAYING.values().removeIf(s -> !mc.getSoundManager().isActive(s))) {
+			retryIn = RETRY_TICKS;
+		}
 		FpvSession session = FpvSession.get();
 		for (var entity : mc.level.entitiesForRendering()) {
 			if (!(entity instanceof DroneEntity drone)) continue;

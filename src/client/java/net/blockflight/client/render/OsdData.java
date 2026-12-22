@@ -8,6 +8,7 @@ import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.DroppedWarheadEntity;
+import net.blockflight.osd.FlightStats;
 import net.blockflight.payload.DropPredictor;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
@@ -80,8 +81,15 @@ public final class OsdData {
 	public final double[] props = {1, 1, 1, 1};
 	/** The props can be damaged in this flight (the Props element hides otherwise). */
 	public boolean propDamage;
+	/** The last flight, while there's a summary to show. */
+	public @org.jspecify.annotations.Nullable FlightStats lastFlight;
 
 	public static OsdData fromSession(FpvSession session) {
+		return fromSession(session, true);
+	}
+
+	/** @param dropMarker also work out where a warhead dropped now would land (it traces the whole fall) */
+	public static OsdData fromSession(FpvSession session, boolean dropMarker) {
 		OsdData d = new OsdData();
 		DroneState s = session.state();
 		d.mode = session.modeName();
@@ -123,6 +131,7 @@ public final class OsdData {
 		Vector3d home = session.home();
 		d.altitude = s.pos.y - home.y;
 		d.armedSeconds = session.armedSeconds();
+		d.lastFlight = session.lastFlight();
 		d.homeDx = home.x - s.pos.x;
 		d.homeDz = home.z - s.pos.z;
 
@@ -133,7 +142,7 @@ public final class OsdData {
 		d.roll = Math.atan2(-right.y, Math.sqrt(right.x * right.x + right.z * right.z));
 		d.pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
 		d.verticalFov = FpvCamera.fpvVerticalFov();
-		if (session.hasDropper() && drone != null && drone.bombCount() > 0) {
+		if (dropMarker && session.hasDropper() && drone != null && drone.bombCount() > 0) {
 			d.dropPoint = predictDrop(s);
 		}
 		Vector3d wind = session.input().wind;
@@ -161,7 +170,7 @@ public final class OsdData {
 		}
 		var level = mc.level;
 		var player = mc.player;
-		return DropPredictor.predict(s.pos.x, s.pos.y - DroppedWarheadEntity.DROP_OFFSET, s.pos.z, s.vel.x / 20, s.vel.y / 20, s.vel.z / 20,
+		return DropPredictor.predict(s.pos.x, s.pos.y - DroppedWarheadEntity.DROP_OFFSET, s.pos.z, s.vel.x / 20, s.vel.y / 20, s.vel.z / 20, level.getMinY(),
 			(x0, y0, z0, x1, y1, z1) -> {
 				net.minecraft.world.phys.Vec3 a = new net.minecraft.world.phys.Vec3(x0, y0, z0);
 				net.minecraft.world.phys.Vec3 b = new net.minecraft.world.phys.Vec3(x1, y1, z1);
@@ -259,6 +268,10 @@ public final class OsdData {
 		d.propDamage = true;
 		d.props[1] = 0.6;
 		d.props[3] = 0.2;
+		d.lastFlight = new FlightStats();
+		d.lastFlight.start(0);
+		d.lastFlight.fly(151, 24.2, 42, 118);
+		d.lastFlight.pack(96, 20.4, 812, 6);
 		return d;
 	}
 }

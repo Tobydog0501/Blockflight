@@ -17,6 +17,24 @@ class JammingTest {
 	}
 
 	@Test
+	void blocksInTheWayShortenAJammersReach() {
+		// Stone between x = 5 and 15, a block of iron at x = 20..21 above y = 10, the jammer at x = 0.
+		net.blockflight.physics.SignalPaths.Field field = (x, y, z, vtx) -> x >= 5 && x < 15 ? vtx.blockLoss(0.035, 0)
+			: x == 20 && y >= 10 ? vtx.blockLoss(0, 1) : 0;
+		assertEquals(1, Jamming.reach(field, 0.5, 0.5, 0.5, 4.5, 0.5, 0.5), 1e-9, "nothing in the way");
+		double behindStone = Jamming.reach(field, 0.5, 0.5, 0.5, 19.5, 0.5, 0.5);
+		assertEquals(0.65, behindStone, 1e-9, "ten blocks of stone take 35 %");
+		assertEquals(0, Jamming.reach(field, 0.5, 12.5, 0.5, 30.5, 12.5, 0.5), 1e-9, "metal takes all of it");
+		// 19 blocks away: fully jammed in the open, only partly behind the stone.
+		assertEquals(1, Jamming.blockStrength(19, 48), 1e-9);
+		double jam = Jamming.blockStrength(19, 48 * behindStone);
+		assertTrue(jam > 0.5 && jam < 0.99, "behind the stone: " + jam);
+		assertEquals(0, Jamming.blockStrength(32, 48 * behindStone), 1e-9, "and nothing past 31 blocks");
+		assertEquals(0, Jamming.blockStrength(0, 0), 1e-9, "no reach, no jamming, however close");
+		assertEquals(0, Jamming.handheldStrength(0, 0, 0, 20), 1e-9);
+	}
+
+	@Test
 	void handheldJamsAConeInFront() {
 		assertEquals(1, Jamming.handheldStrength(10, 64, 0, 20), 1e-9);
 		assertEquals(1, Jamming.handheldStrength(38, 64, 10, 20), 1e-9);

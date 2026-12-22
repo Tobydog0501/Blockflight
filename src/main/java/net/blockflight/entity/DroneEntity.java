@@ -20,6 +20,7 @@ import net.blockflight.physics.DroneState;
 import net.blockflight.item.RadioItem;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.Frame;
+import net.blockflight.physics.TiltBox;
 import net.blockflight.physics.Vtx;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
@@ -397,12 +398,12 @@ public class DroneEntity extends Entity {
 		LevelCollider collider = new LevelCollider(level);
 		if (!simInitialized) {
 			sim.pos.set(getX(), getY() + CENTER_OFFSET, getZ());
+			Quaternionfc q = getEntityData().get(DATA_ROTATION);
+			sim.rot.set(q.x(), q.y(), q.z(), q.w()).normalize();
 			// The pilot's profile may have had a smaller hitbox than ours: don't start inside the ground.
-			collider.depenetrate(sim.pos, fallProfile.hitboxSize / 2.0, fallProfile.hitboxHeight() / 2.0);
+			collider.depenetrate(sim.pos, TiltBox.half(sim.rot, fallProfile, new Vector3d()));
 			Vec3 v = getDeltaMovement();
 			sim.vel.set(v.x * 20, v.y * 20, v.z * 20);
-			Quaternionfc q = getEntityData().get(DATA_ROTATION);
-			sim.rot.set(q.x(), q.y(), q.z(), q.w());
 			sim.armed = false;
 			sim.motor = getMotor();
 			simInitialized = true;
@@ -412,6 +413,7 @@ public class DroneEntity extends Entity {
 		for (int i = 0; i < 4; i++) {
 			sim.propHealth[i] = propHealth[i];
 		}
+		Vector3d upBefore = sim.up(new Vector3d());
 		for (int i = 0; i < 25; i++) {
 			physics.step(sim, IDLE, fallProfile, collider);
 			if (sim.impactVelocity.lengthSquared() > 0 && onUnpilotedContact(level, sim.pos)) {
@@ -424,7 +426,9 @@ public class DroneEntity extends Entity {
 			return;
 		}
 		applyState(sim.pos.x, sim.pos.y, sim.pos.z, sim.vel.x, sim.vel.y, sim.vel.z, sim.rot, (float) sim.motor, false);
-		if (sim.onGround && sim.vel.lengthSquared() < 1e-4 && sim.omega.lengthSquared() < 1e-3 && sim.motor < 0.01) {
+		// Not while it's still tipping over onto its flat side (or it would be left standing on its edge).
+		boolean tipping = sim.up(new Vector3d()).distanceSquared(upBefore) > 1e-8;
+		if (sim.onGround && sim.vel.lengthSquared() < 1e-4 && sim.omega.lengthSquared() < 1e-3 && sim.motor < 0.01 && !tipping) {
 			resting = true;
 		}
 	}
@@ -460,9 +464,10 @@ public class DroneEntity extends Entity {
 	 * shapes as {@link LevelCollider}, so it agrees with the physics about what can be stood on.
 	 */
 	private boolean supported(ServerLevel level, DroneProfile p) {
-		double hw = p.hitboxSize / 2.0;
-		double bottom = getY() + CENTER_OFFSET - p.hitboxHeight() / 2.0;
-		AABB below = new AABB(getX() - hw, bottom - SUPPORT_PROBE, getZ() - hw, getX() + hw, bottom, getZ() + hw);
+		Quaternionfc q = getEntityData().get(DATA_ROTATION);
+		Vector3d half = TiltBox.half(new Quaterniond(q.x(), q.y(), q.z(), q.w()), p, new Vector3d());
+		double bottom = getY() + CENTER_OFFSET - half.y;
+		AABB below = new AABB(getX() - half.x, bottom - SUPPORT_PROBE, getZ() - half.z, getX() + half.x, bottom, getZ() + half.z);
 		return level.getBlockCollisions(null, below).iterator().hasNext();
 	}
 

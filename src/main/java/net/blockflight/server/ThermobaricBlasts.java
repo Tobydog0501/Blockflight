@@ -1,12 +1,12 @@
 package net.blockflight.server;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.blockflight.Blockflight;
+import net.blockflight.payload.BlockSet;
 import net.blockflight.payload.Thermobaric;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -69,21 +69,20 @@ public final class ThermobaricBlasts {
 	/** Every server tick: lands the waves that are worked out, one pulse per tick. */
 	public static void tick(MinecraftServer server) {
 		if (BLASTS.isEmpty()) return;
-		Iterator<Blast> it = BLASTS.iterator();
-		while (it.hasNext()) {
-			Blast b = it.next();
+		// A copy: a wave can set off another thermobaric charge (an armed drone it hits), which joins the list.
+		for (Blast b : List.copyOf(BLASTS)) {
 			if (b.result == null) {
 				if (!b.solving.isDone()) continue;
 				try {
 					b.result = b.solving.join();
 				} catch (RuntimeException ex) {
 					Blockflight.LOGGER.error("Thermobaric blast failed", ex);
-					it.remove();
+					BLASTS.remove(b);
 					continue;
 				}
 				b.land();
 			}
-			if (b.pulse()) it.remove();
+			if (b.pulse()) BLASTS.remove(b);
 		}
 	}
 
@@ -126,13 +125,16 @@ public final class ThermobaricBlasts {
 		void land() {
 			if (breakBlocks) {
 				BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+				BlockSet broken = new BlockSet();
 				result.forEachBroken((x, y, z, impulse) -> {
 					cursor.set(x, y, z);
 					// Only if it's still something the wave can break (things may have changed since).
 					if (!WarheadEffects.open(level, cursor) && LevelSpace.breakable(level, cursor)) {
-						level.destroyBlock(cursor.immutable(), true, source);
+						broken.add(x, y, z);
 					}
 				});
+				// Over a thousand blocks for 8 TNT in the open: merged drops and a share of the particles, and TNT is lit.
+				WarheadBlocks.destroy(level, broken, true, true, damage.getEntity());
 				lightFires();
 			}
 			for (Victim v : victims) {
@@ -174,12 +176,20 @@ public final class ThermobaricBlasts {
 		/** Fires on the floor where the wave went, more of them where it hit harder. */
 		private void lightFires() {
 			List<BlockPos> spots = new ArrayList<>();
+			int[] found = {0};
 			result.forEachCell((x, y, z, impulse) -> {
-				if (spots.size() >= MAX_FIRES || result.distance(x, y, z) >= radius * 0.7) return;
+				if (result.distance(x, y, z) >= radius * 0.7) return;
 				if (level.getRandom().nextDouble() >= Thermobaric.fireChance(impulse)) return;
 				BlockPos pos = new BlockPos(x, y, z);
 				if (level.getBlockState(pos).isAir() && BaseFireBlock.canBePlacedAt(level, pos, Direction.NORTH)) {
-					spots.add(pos);
+					// If there are too many, an even choice of them (the cells come in order, from west to east).
+					found[0]++;
+					if (spots.size() < MAX_FIRES) {
+						spots.add(pos);
+					} else {
+						int i = level.getRandom().nextInt(found[0]);
+						if (i < MAX_FIRES) spots.set(i, pos);
+					}
 				}
 			});
 			for (BlockPos pos : spots) {

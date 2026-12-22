@@ -34,6 +34,9 @@ public class CalibrationScreen extends FpvBaseScreen {
 
 	private static final Channel[] DETECT_ORDER = {Channel.THROTTLE, Channel.YAW, Channel.PITCH, Channel.ROLL};
 	private static final double HOLD_SECONDS = 0.4;
+	/** How far (of the raw range -1..1) an axis must have moved to count as one of the two sticks' four. */
+	private static final float STICK_SPAN = 1.2F;
+	private static final int STICK_AXES = 4;
 
 	private Step step = Step.DEVICE;
 	/** Working copy; only saved on "Save". */
@@ -43,6 +46,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 	// Endpoints
 	private float[] minSeen = new float[0];
 	private float[] maxSeen = new float[0];
+	private @Nullable Button endpointsNext;
 	// Channel detection
 	private float[] rest = new float[0];
 	private int detectedAxis = -1;
@@ -112,7 +116,9 @@ public class CalibrationScreen extends FpvBaseScreen {
 					}
 					go(Step.CENTERS);
 				}).bounds(cx + 2, bottom, 118, 20).build());
-				next.active = true;
+				// Without the sticks' ends the axes would read zero for good.
+				next.active = sticksMoved() >= STICK_AXES;
+				endpointsNext = next;
 				addRenderableWidget(Button.builder(Component.literal("Restart"), b -> go(Step.ENDPOINTS)).bounds(cx - 120, bottom, 118, 20).build());
 			}
 			case CENTERS -> {
@@ -180,6 +186,15 @@ public class CalibrationScreen extends FpvBaseScreen {
 			onClose();
 		}).bounds(cx + 42, bottom, 78, 20).build());
 		save.active = allAssigned();
+	}
+
+	/** How many axes have been moved over most of their range (at most the four of the sticks). */
+	private int sticksMoved() {
+		int moved = 0;
+		for (int i = 0; i < minSeen.length; i++) {
+			if (maxSeen[i] - minSeen[i] >= STICK_SPAN) moved++;
+		}
+		return Math.min(STICK_AXES, moved);
 	}
 
 	private double deadband() {
@@ -254,6 +269,7 @@ public class CalibrationScreen extends FpvBaseScreen {
 					minSeen[i] = Math.min(minSeen[i], axes[i]);
 					maxSeen[i] = Math.max(maxSeen[i], axes[i]);
 				}
+				if (endpointsNext != null) endpointsNext.active = sticksMoved() >= STICK_AXES;
 			}
 			case THROTTLE, YAW, PITCH, ROLL -> tickDetect(axes);
 			case MODE -> tickMode(axes);
@@ -339,7 +355,10 @@ public class CalibrationScreen extends FpvBaseScreen {
 				drawRawAxes(g, axes, height - 110, false);
 			}
 			case ENDPOINTS -> {
-				prompt(g, "Move BOTH sticks in full circles and flip every switch, then press Next.");
+				int moved = sticksMoved();
+				prompt(g, moved < STICK_AXES
+					? "Move BOTH sticks in full circles and flip every switch (" + moved + " of " + STICK_AXES + " stick axes done)."
+					: "Got both sticks. Flip every switch too, then press Next.");
 				drawRawAxes(g, axes, 60, true);
 			}
 			case CENTERS -> {

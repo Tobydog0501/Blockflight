@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.blockflight.block.LoadedBlocks;
 import net.blockflight.block.RadarBlock;
 import net.blockflight.block.RfBlocks;
 import net.blockflight.config.ServerConfig;
@@ -31,7 +32,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.FluidState;
 //? if >=1.21.11 {
 import net.minecraft.world.level.storage.ValueInput;
@@ -150,24 +150,10 @@ public class RadarBlockEntity extends BlockEntity {
 
 	/** The world as the beam sees it. The radar itself isn't in its own way, and chunks that aren't loaded count as clear. */
 	private static RadarBeam.Field field(ServerLevel level, BlockPos radar) {
-		LevelChunk[] chunk = {null};
-		long[] at = {Long.MIN_VALUE};
+		LoadedBlocks blocks = new LoadedBlocks(level);
 		return (x, y, z) -> {
-			long key = ((long) (x >> 4) << 32) ^ ((z >> 4) & 0xFFFFFFFFL);
-			if (key != at[0]) {
-				at[0] = key;
-				chunk[0] = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-			}
-			if (chunk[0] == null) {
-				return null;
-			}
-			LevelChunkSection[] sections = chunk[0].getSections();
-			int section = chunk[0].getSectionIndex(y);
-			if (section < 0 || section >= sections.length || sections[section].hasOnlyAir()) {
-				return null; // most of the way, usually
-			}
-			BlockState state = sections[section].getBlockState(x & 15, y & 15, z & 15);
-			if (state.isAir() || (x == radar.getX() && y == radar.getY() && z == radar.getZ())) {
+			BlockState state = blocks.get(x, y, z);
+			if (state == null || (x == radar.getX() && y == radar.getY() && z == radar.getZ())) {
 				return null;
 			}
 			RadarBeam.Cell cell = CELLS.get(state);

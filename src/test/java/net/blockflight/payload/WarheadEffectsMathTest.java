@@ -257,9 +257,9 @@ class WarheadEffectsMathTest {
 
 	@Test
 	void apBigChargeIsQuick() {
-		long t0 = System.nanoTime();
+		long t0 = BlastWorlds.cpuNanos();
 		ApJet.Shot shot = intoWall(BlastWorlds.wall(BlastWorlds.DIRT, 0), 500);
-		long ms = (System.nanoTime() - t0) / 1_000_000;
+		long ms = (BlastWorlds.cpuNanos() - t0) / 1_000_000;
 		System.out.println("AP power 500 in dirt: " + shot.broken().size() + " blocks in " + ms + " ms");
 		assertTrue(ms < 1000, ms + " ms");
 	}
@@ -272,23 +272,42 @@ class WarheadEffectsMathTest {
 			double t = y0 / (y0 - y1);
 			return new double[] {x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t};
 		};
-		double[] hit = DropPredictor.predict(0, 20, 0, 0.5, 0, 0, flat);
-		assertNotNull(hit);
-		// The same motion, stepped here.
-		double x = 0, y = 20, vx = 0.5, vy = 0;
-		int ticks = 0;
-		while (y > 0) {
-			vy -= 0.03;
-			vx *= 0.99;
-			vy *= 0.99;
-			x += vx;
-			y += vy;
-			ticks++;
+		// Minecraft 1.21.2 and up: fall, slow down, move. Before: move, slow down, fall.
+		double[] landed = new double[2];
+		for (boolean moveFirst : new boolean[] {false, true}) {
+			double[] hit = DropPredictor.predict(0, 20, 0, 0.5, 0, 0, -64, flat, moveFirst);
+			assertNotNull(hit);
+			// The same motion, stepped here.
+			double x = 0, y = 20, px = 0, py = 20, vx = 0.5, vy = 0;
+			int ticks = 0;
+			while (y > 0) {
+				px = x;
+				py = y;
+				if (moveFirst) {
+					x += vx;
+					y += vy;
+					vx *= 0.99;
+					vy = vy * 0.99 - 0.03;
+				} else {
+					vy = (vy - 0.03) * 0.99;
+					vx *= 0.99;
+					x += vx;
+					y += vy;
+				}
+				ticks++;
+			}
+			assertEquals(ticks, (int) hit[3]);
+			assertEquals(px + (x - px) * py / (py - y), hit[0], 1e-9);
+			assertEquals(0, hit[1], 1e-9);
+			landed[moveFirst ? 1 : 0] = hit[0];
 		}
-		assertEquals(ticks, (int) hit[3]);
-		assertTrue(Math.abs(hit[0] - x) < 0.6, hit[0] + " vs " + x);
-		assertEquals(0, hit[1], 1e-9);
-		// Over the void: no landing.
-		assertNull(DropPredictor.predict(0, 20, 0, 0, 0, 0, (a, b, c, d, e, f) -> null));
+		assertTrue(landed[1] - landed[0] > 0.3, "moving first carries it further: " + landed[1] + " vs " + landed[0]);
+		// Over the void: no landing, and no looking further than the bottom of the world.
+		int[] looks = {0};
+		assertNull(DropPredictor.predict(0, 20, 0, 0, 0, 0, -10, (a, b, c, d, e, f) -> {
+			looks[0]++;
+			return null;
+		}));
+		assertTrue(looks[0] < 60, "stops below the world: " + looks[0] + " looks");
 	}
 }

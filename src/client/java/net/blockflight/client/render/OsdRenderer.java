@@ -73,9 +73,9 @@ public final class OsdRenderer implements HudElement {
 	*///?}
 		FpvSession session = FpvSession.get();
 		VideoReceiver watch = VideoReceiver.get();
-		if (LostVideo.showing() || session.linkLost()) {
+		if (LostVideo.showing() || (session.linkLost() && !FpvSession.lineOfSight())) {
 			// No video at all: the goggles show only snow, whatever the static settings, and no OSD (the video
-			// carried it). The goggles' own recording indicator stays.
+			// carried it). The goggles' own recording indicator stays. (In line of sight there is no video to lose.)
 			drawStatic(g, g.guiWidth(), g.guiHeight(), 1, true);
 			drawRecIndicator(g);
 			return;
@@ -91,8 +91,8 @@ public final class OsdRenderer implements HudElement {
 		OsdConfig cfg = OsdStore.get();
 		int w = g.guiWidth();
 		int h = g.guiHeight();
-		OsdData data = OsdData.fromSession(session);
 		boolean fpv = ClientConfig.get().cameraView == ClientConfig.CameraView.FPV;
+		OsdData data = OsdData.fromSession(session, cfg.enabled && fpv);
 
 		if (cfg.enabled) {
 			if (fpv) {
@@ -265,6 +265,9 @@ public final class OsdRenderer implements HudElement {
 			}
 			case PROPS -> {
 				return drawPropsElement(g, cfg, d, e, w, h, editor, dimmed);
+			}
+			case STATS -> {
+				return drawStatsElement(g, cfg, d, e, w, h, dimmed);
 			}
 			default -> text = "";
 		}
@@ -469,6 +472,26 @@ public final class OsdRenderer implements HudElement {
 			} else {
 				g.fill(x, y, x + sq, y + sq, color);
 			}
+		}
+		return box;
+	}
+
+	/** The summary of the last flight, a line each. Nothing while there is none. */
+	//? if >=26.1 {
+	private static Box drawStatsElement(GuiGraphicsExtractor g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean dimmed) {
+	//?} else {
+	/*private static Box drawStatsElement(GuiGraphics g, OsdConfig cfg, OsdData d, OsdElement e, int w, int h, boolean dimmed) {
+	*///?}
+		Font font = Minecraft.getInstance().font;
+		java.util.List<String> lines = d.lastFlight != null ? d.lastFlight.lines(cfg.metric, cfg.perCellVoltage) : java.util.List.of();
+		int lineHeight = (int) Math.ceil((font.lineHeight + 1) * cfg.scale);
+		int width = 4;
+		for (String line : lines) {
+			width = Math.max(width, (int) Math.ceil(font.width(line) * cfg.scale));
+		}
+		Box box = place(cfg.placement(e), e, width, Math.max(1, lines.size()) * lineHeight, w, h);
+		for (int i = 0; i < lines.size(); i++) {
+			drawText(g, font, cfg, lines.get(i), box.x0, box.y0 + i * lineHeight, cfg.scale, cfg.color, dimmed);
 		}
 		return box;
 	}

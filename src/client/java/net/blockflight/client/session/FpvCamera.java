@@ -3,6 +3,7 @@ package net.blockflight.client.session;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.ProfileStore;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.LevelCollider;
 import net.blockflight.physics.DroneProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -11,7 +12,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -35,7 +35,12 @@ public final class FpvCamera {
 	public float yRot;
 	public float xRot;
 
+	/** How long (s) the chase camera takes to make up 63 % of a turn, whatever the frame rate. */
+	private static final double CHASE_SECONDS = 0.103;
+
 	private float chaseYaw = Float.NaN;
+	/** When the chase camera was last moved (System.nanoTime). */
+	private long chaseNanos;
 	/** The down camera's heading (radians about Y), kept while the nose points straight up or down. */
 	private double downYaw;
 	private final java.util.Random shake = new java.util.Random();
@@ -84,8 +89,10 @@ public final class FpvCamera {
 			case CHASE -> {
 				Vector3d f = droneRot.transform(new Vector3d(0, 0, -1));
 				float targetYaw = (Math.abs(f.y) < 0.95) ? (float) Math.toDegrees(Math.atan2(-f.x, f.z)) : (Float.isNaN(chaseYaw) ? 0 : chaseYaw);
+				long now = System.nanoTime();
 				if (Float.isNaN(chaseYaw)) chaseYaw = targetYaw;
-				chaseYaw += Mth.wrapDegrees(targetYaw - chaseYaw) * 0.15F;
+				chaseYaw += Mth.wrapDegrees(targetYaw - chaseYaw) * (float) (1 - Math.exp(-(now - chaseNanos) / 1e9 / CHASE_SECONDS));
+				chaseNanos = now;
 				double yawRad = Math.toRadians(chaseYaw);
 				Vec3 back = new Vec3(Math.sin(yawRad), 0, -Math.cos(yawRad)); // opposite of forward
 				Vec3 target = new Vec3(dronePos.x, dronePos.y, dronePos.z);
@@ -153,52 +160,9 @@ public final class FpvCamera {
 				hi[a] = Math.max(hi[a], c[a]);
 			}
 		}
-		double x = eye.x;
-		double y = eye.y;
-		double z = eye.z;
-		for (int pass = 0; pass < 4; pass++) {
-			AABB box = new AABB(x + lo[0] - NEAR_MARGIN, y + lo[1] - NEAR_MARGIN, z + lo[2] - NEAR_MARGIN,
-				x + hi[0] + NEAR_MARGIN, y + hi[1] + NEAR_MARGIN, z + hi[2] + NEAR_MARGIN);
-			// The overlap that needs the longest way out, and that way (its shortest one).
-			double pushX = 0;
-			double pushY = 0;
-			double pushZ = 0;
-			double deepest = 0;
-			for (VoxelShape shape : level.getBlockCollisions(null, box)) {
-				for (AABB part : shape.toAabbs()) {
-					if (!part.intersects(box)) continue;
-					double[] ways = {
-						part.maxX - box.minX, -(box.maxX - part.minX),
-						part.maxY - box.minY, -(box.maxY - part.minY),
-						part.maxZ - box.minZ, -(box.maxZ - part.minZ),
-					};
-					int shortest = 0;
-					for (int w = 1; w < 6; w++) {
-						if (Math.abs(ways[w]) < Math.abs(ways[shortest])) shortest = w;
-					}
-					double length = Math.abs(ways[shortest]);
-					if (length > deepest) {
-						deepest = length;
-						pushX = shortest / 2 == 0 ? ways[shortest] : 0;
-						pushY = shortest / 2 == 1 ? ways[shortest] : 0;
-						pushZ = shortest / 2 == 2 ? ways[shortest] : 0;
-					}
-				}
-			}
-			if (deepest == 0) {
-				return x == eye.x && y == eye.y && z == eye.z ? eye : new Vec3(x, y, z);
-			}
-			x += pushX;
-			y += pushY;
-			z += pushZ;
-			double dx = x - eye.x;
-			double dy = y - eye.y;
-			double dz = z - eye.z;
-			if (dx * dx + dy * dy + dz * dz > MAX_PUSH * MAX_PUSH) {
-				return eye; // wedged in somewhere: moving it that far would only look odd
-			}
-		}
-		return new Vec3(x, y, z);
+		AABB box = new AABB(eye.x + lo[0], eye.y + lo[1], eye.z + lo[2], eye.x + hi[0], eye.y + hi[1], eye.z + hi[2]).inflate(NEAR_MARGIN);
+		Vec3 way = LevelCollider.wayOut(level, box, MAX_PUSH);
+		return way != null ? eye.add(way) : eye; // wedged in somewhere: moving it that far would only look odd
 	}
 
 	private void lookAt(Vec3 from, Vec3 to) {

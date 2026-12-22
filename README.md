@@ -135,7 +135,7 @@ real entity, even with Freecam selected.
 | Type | Casing | What it does |
 | --- | --- | --- |
 | HE | copper ingot | Blast plus fragments: kills an unarmored player in the open within about 4.5 blocks at 3 TNT (3 at 1 TNT, 6 at 8 TNT) and hurts out to about 2.5 times that; cover protects, but glass and leaves hardly do. Gentle on blocks: a small crater (about half of TNT's at 3 TNT, twice as wide at 8 TNT as at 1), stone only cracks where it hits, and the fragments shatter glass and leaves they reach and fly on through (up to 4 blocks of it). |
-| Thermobaric | redstone dust | A pressure wave that reflects off walls and builds up where it's enclosed: devastating in a room, bunker or tunnel, even with the window or door you flew in through; weak in the open, beside a wall or in a trench. Reaches around pillars and corners, hits again with each echo, throws mobs the way it flows, blows out glass, doors and other blocks weaker than stone (if warheads may change blocks), sets fire. |
+| Thermobaric | redstone dust | A pressure wave that reflects off walls and builds up where it's enclosed: devastating in a room, bunker or tunnel, even with the window or door you flew in through; weak in the open, beside a wall or in a trench. Reaches around pillars and corners, hits again with each echo, throws mobs the way it flows, blows out glass, doors and other blocks weaker than stone (if warheads may change blocks), lights TNT, sets fire. |
 | AP | iron ingot | A shaped charge along the nose: a crater where it hits, a jet that holes the wall, deeper the bigger the charge and the softer the block (see below), a scab blown off the back, and a cone of spall that breaks weaker blocks and hits whoever is behind. The best at breaking blocks. |
 
 How deep an AP warhead goes, in blocks. Harder blocks (iron, diamond, deepslate) hold better than stone, and their
@@ -228,6 +228,7 @@ arrow keys pitch and roll.
 
 - **Lost video:** as the signal fades, the snow covers the picture and the OSD in it. When your drone is destroyed or
   blows up, the goggles show a second of full static, then come off. When the link is lost (radio unplugged, failsafe, fully jammed) the screen is full static until it's back.
+  Not in the *Line of sight* view: there you watch the drone with your own eyes.
 - **Video link:** static grows near the range edge and behind blocks (see *Blocks and the video signal*; not in
   Freecam); past the
   range limit the quad failsafes (or stops at an invisible wall). Each pilot transmits on R1–R8; with goggles on, **I** watches the nearest pilot on your channel.
@@ -236,11 +237,18 @@ arrow keys pitch and roll.
 - **Vision:** *Full bright* (client-only) or a *Flashlight*: real light where the camera points
   (straight down with the down camera), which everyone sees. Minecraft's light has no direction, so it's a pool of light
   on what you look at plus a dim trail, not a sharp cone. It needs the mod on the server, and not Freecam.
+- **Flight summary:** when you disarm, the OSD shows the flight's time, top speed, altitude, distance and current, lowest
+  voltage and mAh used, until you arm again. Move or hide it in the OSD layout editor.
+- **Fly-by sound:** a drone's motors sound higher as it comes at you and lower as it leaves (Doppler), about 3 semitones
+  at 30 m/s. In your own goggles nothing changes, since your ears fly along.
 - **Hear from** (*K → Camera*): hear the world from the drone, or from your body so your drone fades out as it flies
   away. On a server with the mod, sounds, particles and explosions near your drone reach you however far your body
   is. TaCZ gunshots too, as long as the shooter is within about 128 blocks of your body (how far your game keeps
   track of mobs). Not with Freecam, which the server doesn't know about.
-- **Jammers:** a redstone-powered Drone Jammer block and a Handheld Drone Jammer. Full jamming disarms the quad.
+- **Jammers:** a redstone-powered Drone Jammer block and a Handheld Drone Jammer. Full jamming disarms the quad. What's
+  between the jammer and the drone shortens its reach by the same table as the video signal, in a straight line: ten
+  blocks of stone by a third, one block of metal stops it, and water goes by the server rule. So put it on a roof, not in
+  a cellar.
 - **Mobs** (skeletons, pillagers, witches, blazes, ghasts, breezes, shulkers, drowned, TaCZ gunners) shoot at drones
   they can see. Server rules `mobsShootDrones` and `mobAccuracyPercent`.
 - **DVR:** videos go to `.minecraft/fpv_recordings/`. MP4 needs [ffmpeg](https://ffmpeg.org/download.html) and uses the
@@ -267,7 +275,8 @@ a pack and an HE warhead of the same strength. Old FPV Drones and LiPos are the 
 
 ## Known limitations
 
-- Collision uses an axis-aligned box that doesn't rotate with the quad.
+- The collision box tilts with the quad (on its side a drone fits through a gap half as wide), but stays lined up with the
+  block grid.
 - Watching needs the pilot's drone to be loaded near you.
 - A radar only works while the game is running its chunk (a player is near enough, or it's force-loaded). Its maps show
   NO SIGNAL otherwise.

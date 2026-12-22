@@ -5,15 +5,18 @@ import java.util.Map;
 import net.blockflight.Blockflight;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.physics.Doppler;
 import net.blockflight.physics.Frame;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Looping motor buzz that follows a drone, pitched by motor output. The frame sets its pitch, how loud it is up close
- * and how far it carries: a 3" whines high and quiet, a 10" hums low and carries far.
+ * and how far it carries: a 3" whines high and quiet, a 10" hums low and carries far. Flying past, it drops in pitch
+ * ({@link Doppler}).
  * <p>
  * Minecraft fixes a sound's range when it starts (start volume, at least 1, times the sound's attenuation distance)
  * and fades it linearly to silence there. This starts at a volume under 1, so the range is exactly the
@@ -24,6 +27,7 @@ final class MotorSound extends AbstractTickableSoundInstance {
 
 	private final DroneEntity drone;
 	private float smoothed;
+	private final Doppler doppler = new Doppler();
 
 	MotorSound(DroneEntity drone) {
 		super(event(drone.frame()), SoundSource.NEUTRAL, RandomSource.create());
@@ -63,6 +67,9 @@ final class MotorSound extends AbstractTickableSoundInstance {
 		volume = smoothed < 0.005F ? 0 : (0.25F + smoothed * 0.75F) * loudness(frame);
 		float low = idlePitch(frame);
 		pitch = low + smoothed * (fullPitch(frame) - low);
+		// Higher coming at you, lower going away. The pilot's own ears usually fly along, so they hear no change.
+		Vec3 ears = FpvSession.listener();
+		pitch *= (float) doppler.tick(Math.sqrt((x - ears.x) * (x - ears.x) + (y - ears.y) * (y - ears.y) + (z - ears.z) * (z - ears.z)));
 		if (smoothed < 0.002F && m <= 0) {
 			stop();
 		}

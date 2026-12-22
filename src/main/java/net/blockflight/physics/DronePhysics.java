@@ -13,7 +13,8 @@ import org.joml.Vector3d;
  *   ({@code angularResponseMs}), plus prop-wash disturbance.</li>
  *   <li>Linear: thrust along body up (with spool-up lag and airspeed falloff), gravity, and anisotropic
  *   body-frame quadratic drag.</li>
- *   <li>Collision: axis-aligned box swept against the world, with restitution and Coulomb friction.</li>
+ *   <li>Collision: an axis-aligned box around the tilted quad ({@link TiltBox}), swept against the world, with restitution
+ *   and Coulomb friction.</li>
  * </ul>
  */
 public final class DronePhysics {
@@ -54,6 +55,7 @@ public final class DronePhysics {
 	public enum Event { NONE, CRASH, WATER, BATTERY_EMPTY }
 
 	private final Random random;
+	private final TiltBox box = new TiltBox();
 	private final Vector3d washNoise = new Vector3d();
 	private final Vector3d turbulenceNoise = new Vector3d();
 	private final Vector3d vibrationNoise = new Vector3d();
@@ -89,6 +91,7 @@ public final class DronePhysics {
 		Event event = Event.NONE;
 
 		// ---------------- Angular ----------------
+		box.beforeTurn(s, p);
 		boolean propsHurt = p.propDamage && s.worstPropHealth() < 1;
 		if (s.armed) {
 			Vector3d target = targetRates(s, in, p, tmpA);
@@ -113,6 +116,7 @@ public final class DronePhysics {
 			applyTurbulence(s, in.turbulence, dt);
 		}
 		integrateBodyRates(s.rot, s.omega, dt, tmpQ);
+		Vector3d half = box.afterTurn(s, p, world);
 
 		// ---------------- Motors ----------------
 		double command = 0;
@@ -155,9 +159,7 @@ public final class DronePhysics {
 			accel.fma(1.0 / mass, vb);
 		}
 
-		double hw = p.hitboxSize / 2.0;
-		double hh = p.hitboxHeight() / 2.0;
-		s.inWater = world.inWater(s.pos, hw, hh);
+		s.inWater = world.inWater(s.pos);
 		if (s.inWater) {
 			// Heavy damping plus a little buoyancy.
 			accel.fma(-WATER_DRAG, s.vel);
@@ -172,7 +174,7 @@ public final class DronePhysics {
 
 		// ---------------- Collision ----------------
 		Vector3d delta = tmpD.set(s.vel).mul(dt);
-		Vector3d allowed = world.collide(s.pos, hw, hh, delta, tmpE);
+		Vector3d allowed = world.collide(s.pos, half, delta, tmpE);
 		s.pos.add(allowed);
 
 		boolean hitX = Math.abs(allowed.x - delta.x) > 1e-7;

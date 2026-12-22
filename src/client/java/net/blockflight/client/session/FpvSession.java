@@ -13,6 +13,7 @@ import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.LevelCollider;
 import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads;
+import net.blockflight.osd.FlightStats;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
@@ -24,6 +25,7 @@ import net.blockflight.physics.DroneState;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.FlightMode;
 import net.blockflight.physics.GpsRescue;
+import net.blockflight.physics.TiltBox;
 import net.blockflight.physics.Vtx;
 import net.blockflight.physics.Wind;
 import net.blockflight.physics.ImpactFuse;
@@ -82,6 +84,8 @@ public final class FpvSession {
 	private static final int PENDING_TIMEOUT_TICKS = 60;
 	/** An unchanged drone state (e.g. parked) is sent again only this often, as a keepalive. */
 	private static final int STATE_KEEPALIVE_TICKS = 20;
+	/** After a detonation, how long to wait at least for the server to end the session (as long as the static shows). */
+	private static final int DETONATION_TICKS = 20;
 
 	private final DronePhysics physics = new DronePhysics();
 	private final DroneState state = new DroneState();
@@ -100,6 +104,8 @@ public final class FpvSession {
 	private @Nullable Boolean serverAllowsFreecam;
 	private int pendingDroneId = -1;
 	private int pendingTicks;
+	/** The flight we asked for is a quick deploy: the server puts the drone level in front of us, standing still. */
+	private boolean deploying;
 	private @Nullable DroneEntity drone;
 	private final Vector3d home = new Vector3d();
 	private float homeYaw;
@@ -166,6 +172,8 @@ public final class FpvSession {
 	private double lastWorstProp = 1;
 	/** Average current (A) over the last ~10 s, for the flight-time estimate. */
 	private double averageCurrent;
+	/** The flight since arming, summed up on the OSD once it's over. */
+	private final FlightStats stats = new FlightStats();
 	/** Video transmitter settings last sent to the server. */
 	private int videoChannelSent = -2;
 	private float videoAngleSent;
@@ -217,6 +225,7 @@ public final class FpvSession {
 		} else if (useFreecam()) {
 			beginFreecam();
 		} else {
+			deploying = false;
 			ClientNet.send(new ModPayloads.EnterFpvC2S(-1));
 		}
 	}
@@ -228,6 +237,7 @@ public final class FpvSession {
 		if (useFreecam()) {
 			beginFreecam();
 		} else {
+			deploying = true;
 			ClientNet.send(new ModPayloads.QuickDeployC2S());
 		}
 	}
@@ -359,6 +369,7 @@ public final class FpvSession {
 	public void onSessionStart(ModPayloads.SessionStartS2C p) {
 		pendingDroneId = p.droneId();
 		pendingTicks = 0;
+		kind = Kind.ENTITY; // so that giving up while waiting for the entity tells the server
 		home.set(p.homeX(), p.homeY(), p.homeZ());
 		homeYaw = p.homeYaw();
 		serverRange = p.maxRange();
@@ -367,7 +378,7 @@ public final class FpvSession {
 
 	/** The server destroyed the drone we fly: static for a second (the session ends right after). */
 	public void onVideoLost() {
-		if (active || pendingDroneId >= 0) {
+		if ((active || pendingDroneId >= 0) && !lineOfSight()) {
 			LostVideo.start();
 		}
 	}
@@ -399,11 +410,16 @@ public final class FpvSession {
 		active = true;
 		LostVideo.clear();
 
-		Quaternionfc q = d.syncedRotation();
-		state.resetAt(d.getX(), d.getY() + DroneEntity.CENTER_OFFSET, d.getZ(), 0);
-		state.rot.set(q.x(), q.y(), q.z(), q.w()).normalize();
-		Vec3 v = d.getDeltaMovement();
-		state.vel.set(v.x * 20, v.y * 20, v.z * 20);
+		// Exactly where the server has it (for Freecam: where we just put the rig). Our copy of the entity is rounded, and
+		// after a quick deploy that recalled the drone it's still where it was before.
+		state.resetAt(home.x, home.y, home.z, homeYaw);
+		if (!deploying) {
+			Quaternionfc q = d.syncedRotation();
+			state.rot.set(q.x(), q.y(), q.z(), q.w()).normalize();
+			Vec3 v = d.getDeltaMovement();
+			state.vel.set(v.x * 20, v.y * 20, v.z * 20);
+		}
+		deploying = false;
 		state.armed = false;
 		unstick();
 		prev.copyFrom(state);
@@ -438,6 +454,7 @@ public final class FpvSession {
 		state.repairProps();
 		lastWorstProp = 1;
 		averageCurrent = 0;
+		stats.start(0);
 		wearChargeSent = 1;
 		java.util.Arrays.fill(wearPropsSent, 1F);
 		wearVoltageSent = 0;
@@ -467,6 +484,7 @@ public final class FpvSession {
 		DroneEntity old = drone;
 		active = false;
 		pendingDroneId = -1;
+		deploying = false;
 		pendingWear = null;
 		drone = null;
 		if (kind == Kind.FREECAM && old != null && mc.level != null && old.getId() < 0) {
@@ -592,17 +610,16 @@ public final class FpvSession {
 	 * (only blocks are solid to it), so sweep its box from where the frame started to where it is now.
 	 */
 	private void checkEntityHit(Minecraft mc, DroneProfile profile) {
-		double hw = profile.hitboxSize / 2.0;
-		double hh = profile.hitboxHeight() / 2.0;
+		Vector3d half = TiltBox.half(state.rot, profile, new Vector3d());
 		Vec3 from = new Vec3(frameStart.x, frameStart.y, frameStart.z);
 		Vec3 to = new Vec3(state.pos.x, state.pos.y, state.pos.z);
-		AABB area = new AABB(from.x - hw, from.y - hh, from.z - hw, from.x + hw, from.y + hh, from.z + hw)
+		AABB area = new AABB(from, from).inflate(half.x, half.y, half.z)
 			.expandTowards(to.subtract(from)).inflate(0.05);
 		Entity target = null;
 		Vec3 hitAt = null;
 		double best = Double.MAX_VALUE;
 		for (Entity e : mc.level.getEntities(drone, area, e -> e != mc.player && e.isPickable() && !e.isSpectator())) {
-			AABB box = e.getBoundingBox().inflate(hw, hh, hw);
+			AABB box = e.getBoundingBox().inflate(half.x, half.y, half.z);
 			Vec3 hit = box.contains(from) ? from : box.clip(from, to).orElse(null);
 			if (hit != null && hit.distanceToSqr(from) < best) {
 				best = hit.distanceToSqr(from);
@@ -627,7 +644,9 @@ public final class FpvSession {
 		}
 		detonationSent = true;
 		detonationTicks = 0;
-		LostVideo.start(); // the camera went up with it
+		if (!lineOfSight()) {
+			LostVideo.start(); // the camera went up with it
+		}
 		payloadArmed = false;
 		state.armed = false;
 		state.pos.set(x, y, z);
@@ -713,6 +732,10 @@ public final class FpvSession {
 		}
 		if (state.armed) {
 			averageCurrent += (state.batteryCurrent - averageCurrent) * Math.min(1, frameDt / 10.0);
+			stats.fly(frameDt, state.vel.length(), state.pos.y - home.y, Math.hypot(state.pos.x - home.x, state.pos.z - home.z));
+			if (profile.batteryEnabled) {
+				stats.pack(state.batteryCurrent, state.batteryVoltage, state.batteryDrawnMah, profile.batteryCells);
+			}
 		}
 	}
 
@@ -756,16 +779,16 @@ public final class FpvSession {
 	}
 
 	/**
-	 * Lifts the drone out of any block its box starts inside. The start position comes from the synced entity, which
-	 * can sit a hair inside the ground (network rounding, or a taller hitbox than the one it last rested with), and
-	 * vanilla collision ignores blocks a box already overlaps, so the drone would sink straight through them.
+	 * Moves the drone out of any block its box starts inside. It can be a little inside the ground (a freshly placed 10", or a
+	 * bigger hitbox than the one it last rested with), and vanilla collision ignores blocks a box already overlaps, so the
+	 * drone would sink straight through them.
 	 */
 	private void unstick() {
 		DroneProfile p = flightProfile();
 		unstuckHitbox = p.hitboxSize;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level != null && !isGhost()) {
-			new LevelCollider(mc.level).depenetrate(state.pos, p.hitboxSize / 2.0, p.hitboxHeight() / 2.0);
+			new LevelCollider(mc.level).depenetrate(state.pos, TiltBox.half(state.rot, p, new Vector3d()));
 		}
 	}
 
@@ -828,7 +851,7 @@ public final class FpvSession {
 		}
 		if (detonationSent) {
 			// Waiting for the server to end the session; the goggles come off when the static is over anyway.
-			if (++detonationTicks > PENDING_TIMEOUT_TICKS || !LostVideo.showing()) {
+			if (++detonationTicks > PENDING_TIMEOUT_TICKS || (detonationTicks > DETONATION_TICKS && !LostVideo.showing())) {
 				requestExit();
 			}
 			return;
@@ -853,6 +876,7 @@ public final class FpvSession {
 
 		updateArming(radioOk);
 		updateRescue(radioOk);
+		boolean drop = false;
 		if (hasPayload()) {
 			updatePayload();
 			// Jammed: the button's command never reaches the drone; only the impact fuse can set it off.
@@ -860,10 +884,8 @@ public final class FpvSession {
 				detonate(state.pos.x, state.pos.y, state.pos.z);
 				return;
 			}
-			if (hasDropper() && Bindings.fired(Action.DROP) && payloadArmed && !jammed && drone.bombCount() > 0
-				&& ClientNet.canSend(ModPayloads.DropC2S.TYPE)) {
-				ClientNet.send(new ModPayloads.DropC2S(drone.getId()));
-			}
+			drop = hasDropper() && Bindings.fired(Action.DROP) && payloadArmed && !jammed && drone.bombCount() > 0
+				&& ClientNet.canSend(ModPayloads.DropC2S.TYPE);
 		}
 
 		if (Bindings.fired(Action.RESET)) {
@@ -905,12 +927,16 @@ public final class FpvSession {
 			(float) state.rot.x, (float) state.rot.y, (float) state.rot.z, (float) state.rot.w,
 			(float) state.motor, state.armed
 		);
-		if (msg.equals(stateSent) && ++stateUnchangedTicks < STATE_KEEPALIVE_TICKS) {
-			return; // parked: nothing new for the server
+		// Parked: nothing new for the server.
+		if (!msg.equals(stateSent) || ++stateUnchangedTicks >= STATE_KEEPALIVE_TICKS) {
+			ClientNet.send(msg);
+			stateSent = msg;
+			stateUnchangedTicks = 0;
 		}
-		ClientNet.send(msg);
-		stateSent = msg;
-		stateUnchangedTicks = 0;
+		if (drop) {
+			// After the state, so the warhead falls from where the drone is now, not from where it was a tick ago.
+			ClientNet.send(new ModPayloads.DropC2S(drone.getId()));
+		}
 	}
 
 	private void updateArming(boolean radioOk) {
@@ -951,6 +977,7 @@ public final class FpvSession {
 			if (blocker == null) {
 				state.armed = true;
 				armedSeconds = 0;
+				stats.start(state.batteryDrawnMah);
 			} else {
 				// Like Betaflight: a refused arm needs the switch flipped off and on again.
 				refused = blocker;
@@ -1199,6 +1226,14 @@ public final class FpvSession {
 		return mc.player != null ? Vec3.directionFromRotation(mc.player.getXRot() - 90, mc.player.getYRot()) : new Vec3(0, 1, 0);
 	}
 
+	/**
+	 * The view is "Line of sight": the pilot watches the drone with their own eyes, so losing the video doesn't put static
+	 * on the screen.
+	 */
+	public static boolean lineOfSight() {
+		return ClientConfig.get().cameraView == ClientConfig.CameraView.LINE_OF_SIGHT;
+	}
+
 	/** "Hear from: Pilot" applies now: looking through the goggles, the ears stay with the pilot's body. */
 	public static boolean hearFromPilot() {
 		return ClientConfig.get().hearing == ClientConfig.Hearing.PILOT && Minecraft.getInstance().player != null && lookingThroughGoggles();
@@ -1209,9 +1244,15 @@ public final class FpvSession {
 	 * Drone". Null otherwise. For mods that work out a sound's volume from the player's distance (TaCZ).
 	 */
 	public static @Nullable Vec3 droneEars() {
-		if (!lookingThroughGoggles() || hearFromPilot()) {
-			return null;
-		}
+		return lookingThroughGoggles() && !hearFromPilot() ? cameraPosition() : null;
+	}
+
+	/** Where the sound engine's ears are: at the pilot's head with "Hear from: Pilot" (SoundEngineMixin), else the camera. */
+	public static Vec3 listener() {
+		return hearFromPilot() ? INSTANCE.pilotEye(1F) : cameraPosition();
+	}
+
+	private static Vec3 cameraPosition() {
 		Minecraft mc = Minecraft.getInstance();
 		//? if >=26.1 {
 		return mc.gameRenderer.mainCamera().position();
@@ -1244,6 +1285,11 @@ public final class FpvSession {
 
 	public double armedSeconds() {
 		return armedSeconds;
+	}
+
+	/** The last flight's summary, from disarming until the next arming (or null: none yet, or too short to matter). */
+	public @Nullable FlightStats lastFlight() {
+		return active() && !state.armed && stats.worthShowing() ? stats : null;
 	}
 
 	public @Nullable Warning warning() {
@@ -1327,6 +1373,6 @@ public final class FpvSession {
 	/** Vision "Full bright": gamma 100 while looking through the drone (FPV or chase, not line of sight). */
 	public boolean fullBright() {
 		ClientConfig cfg = ClientConfig.get();
-		return active() && cfg.vision == ClientConfig.Vision.FULL_BRIGHT && cfg.cameraView != ClientConfig.CameraView.LINE_OF_SIGHT;
+		return active() && cfg.vision == ClientConfig.Vision.FULL_BRIGHT && !lineOfSight();
 	}
 }

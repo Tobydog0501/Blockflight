@@ -4,21 +4,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.junit.jupiter.api.Test;
 
 class GpsRescueTest {
 	/** Flat ground at y = 0. */
 	private static final Collider GROUND = new Collider() {
 		@Override
-		public Vector3d collide(Vector3d c, double hw, double hh, Vector3d d, Vector3d out) {
+		public Vector3d collide(Vector3d c, Vector3dc half, Vector3d d, Vector3d out) {
 			out.set(d);
-			double bottom = c.y - hh;
+			double bottom = c.y - half.y();
 			if (d.y < 0 && bottom + d.y < 0) out.y = Math.min(0, -bottom);
 			return out;
 		}
 
 		@Override
-		public boolean inWater(Vector3d c, double hw, double hh) {
+		public boolean inWater(Vector3d c) {
 			return false;
 		}
 	};

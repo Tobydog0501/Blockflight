@@ -200,9 +200,9 @@ class HighExplosiveTest {
 
 	@Test
 	void aBigChargeIsQuick() {
-		long t0 = System.nanoTime();
+		long t0 = BlastWorlds.cpuNanos();
 		HighExplosive.Result r = onGround(DIRT, 500);
-		long ms = (System.nanoTime() - t0) / 1_000_000;
+		long ms = (BlastWorlds.cpuNanos() - t0) / 1_000_000;
 		System.out.println("power 500 in dirt: crater " + r.crater().size() + ", shattered " + r.shattered().size() + " in " + ms + " ms");
 		assertTrue(ms < 1000, ms + " ms");
 	}

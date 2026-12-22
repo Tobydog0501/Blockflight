@@ -1,34 +1,35 @@
 package net.blockflight.physics;
 
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /** World collision, implemented on top of Minecraft block shapes outside the physics package. */
 public interface Collider {
 	/**
-	 * Moves an axis-aligned box centered at {@code center} with the given half extents by {@code delta},
-	 * stopping at obstacles like {@code Entity.collide}. Returns the movement actually allowed in {@code out}.
+	 * Moves an axis-aligned box centered at {@code center}, {@code half} its size to each side, by {@code delta}, stopping at
+	 * obstacles like {@code Entity.collide}. Returns the movement actually allowed in {@code out}.
 	 */
-	Vector3d collide(Vector3d center, double halfWidth, double halfHeight, Vector3d delta, Vector3d out);
+	Vector3d collide(Vector3d center, Vector3dc half, Vector3d delta, Vector3d out);
 
-	/** Whether the box overlaps water. */
-	boolean inWater(Vector3d center, double halfWidth, double halfHeight);
+	/** Whether this point is in water. */
+	boolean inWater(Vector3d center);
 
 	/**
-	 * If the box starts inside obstacles, lifts {@code center} up onto them. Sweeps can't free such a box: they ignore
-	 * whatever the box already overlaps, so it would sink through. Returns whether the box was moved.
+	 * If the box starts inside obstacles, moves {@code center} the shortest way out of them. Sweeps can't free such a box:
+	 * they ignore whatever the box already overlaps, so it would sink through. Returns whether the box was moved.
 	 */
-	default boolean depenetrate(Vector3d center, double halfWidth, double halfHeight) {
+	default boolean depenetrate(Vector3d center, Vector3dc half) {
 		return false;
 	}
 
 	Collider NONE = new Collider() {
 		@Override
-		public Vector3d collide(Vector3d center, double halfWidth, double halfHeight, Vector3d delta, Vector3d out) {
+		public Vector3d collide(Vector3d center, Vector3dc half, Vector3d delta, Vector3d out) {
 			return out.set(delta);
 		}
 
 		@Override
-		public boolean inWater(Vector3d center, double halfWidth, double halfHeight) {
+		public boolean inWater(Vector3d center) {
 			return false;
 		}
 	};

@@ -9,7 +9,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -76,15 +75,16 @@ public final class ShootDroneGoal extends Goal {
 	}
 
 	private @Nullable DroneEntity nearestVisibleDrone(ServerLevel level, double range) {
-		AABB box = mob.getBoundingBox().inflate(range);
 		DroneEntity best = null;
 		double bestDist = range * range;
-		for (DroneEntity d : level.getEntitiesOfClass(DroneEntity.class, box, d -> d.isPiloted() && d.isAlive())) {
+		for (DroneEntity d : PilotSessions.flownDrones(level)) {
 			double dist = mob.distanceToSqr(d);
 			boolean inRange = dist <= bestDist;
 			boolean seen = inRange && mob.getSensing().hasLineOfSight(d);
-			trace(mob, "drone {} at {} blocks: in range {} (max {}), seen {}", d.getId(), String.format("%.1f", Math.sqrt(dist)), inRange,
-				String.format("%.1f", range), seen);
+			if (DEBUG) {
+				trace(mob, "drone {} at {} blocks: in range {} (max {}), seen {}", d.getId(), String.format("%.1f", Math.sqrt(dist)), inRange,
+					String.format("%.1f", range), seen);
+			}
 			if (seen) {
 				best = d;
 				bestDist = dist;

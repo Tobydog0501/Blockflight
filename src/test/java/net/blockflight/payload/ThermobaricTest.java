@@ -250,9 +250,9 @@ class ThermobaricTest {
 
 	@Test
 	void aBigChargeIsQuickEnough() {
-		long start = System.nanoTime();
+		long start = BlastWorlds.cpuNanos();
 		Blast big = Blast.of(ground(), at(0, 0, 0), 500, at(3, 0, 0));
-		long ms = (System.nanoTime() - start) / 1_000_000;
+		long ms = (BlastWorlds.cpuNanos() - start) / 1_000_000;
 		System.out.println("power 500 on open ground: " + big.result.cells + " cells x " + big.result.steps + " steps in " + ms + " ms");
 		assertTrue(ms < 1000, ms + " ms");
 		assertEquals(16, big.radius, 1e-9);
