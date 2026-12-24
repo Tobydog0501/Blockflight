@@ -129,6 +129,20 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void interceptorRulesDefaultAndAreClamped() {
+		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 6}");
+		assertEquals(160, cfg.interceptorRange);
+		assertEquals(2F, cfg.interceptorDelaySeconds);
+		cfg = ServerConfig.parse("{\"interceptorRange\": 9999, \"interceptorDelaySeconds\": 1000}");
+		assertEquals(ServerConfig.MAX_INTERCEPTOR_RANGE, cfg.interceptorRange);
+		assertEquals(ServerConfig.MAX_INTERCEPTOR_DELAY, cfg.interceptorDelaySeconds);
+		cfg = ServerConfig.parse("{\"interceptorRange\": -5, \"interceptorDelaySeconds\": -1}");
+		assertEquals(0, cfg.interceptorRange);
+		assertEquals(0F, cfg.interceptorDelaySeconds);
+		assertEquals(3.5F, ServerConfig.parse("{\"interceptorDelaySeconds\": 3.5}").interceptorDelaySeconds);
+	}
+
+	@Test
 	void rulesRoundTripThroughJson() {
 		// The Server Rules screen sends toJson() back; reading it must give the same rules.
 		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 6, \"persistentWear\": false, \"jammerRadius\": 12,"

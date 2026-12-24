@@ -1,0 +1,109 @@
+{
+  "variants": {
+    "facing=north,half=lower,powered=false": {
+      "model": "blockflight:block/drone_interceptor_stand"
+    },
+    "facing=north,half=lower,powered=true": {
+      "model": "blockflight:block/drone_interceptor_stand_on"
+    },
+    "facing=east,half=lower,powered=false": {
+      "model": "blockflight:block/drone_interceptor_stand",
+      "y": 90
+    },
+    "facing=east,half=lower,powered=true": {
+      "model": "blockflight:block/drone_interceptor_stand_on",
+      "y": 90
+    },
+    "facing=south,half=lower,powered=false": {
+      "model": "blockflight:block/drone_interceptor_stand",
+      "y": 180
+    },
+    "facing=south,half=lower,powered=true": {
+      "model": "blockflight:block/drone_interceptor_stand_on",
+      "y": 180
+    },
+    "facing=west,half=lower,powered=false": {
+      "model": "blockflight:block/drone_interceptor_stand",
+      "y": 270
+    },
+    "facing=west,half=lower,powered=true": {
+      "model": "blockflight:block/drone_interceptor_stand_on",
+      "y": 270
+    },
+    "facing=north,half=upper,missiles=0": {
+      "model": "blockflight:block/drone_interceptor_tubes_0"
+    },
+    "facing=north,half=upper,missiles=1": {
+      "model": "blockflight:block/drone_interceptor_tubes_1"
+    },
+    "facing=north,half=upper,missiles=2": {
+      "model": "blockflight:block/drone_interceptor_tubes_2"
+    },
+    "facing=north,half=upper,missiles=3": {
+      "model": "blockflight:block/drone_interceptor_tubes_3"
+    },
+    "facing=north,half=upper,missiles=4": {
+      "model": "blockflight:block/drone_interceptor_tubes_4"
+    },
+    "facing=east,half=upper,missiles=0": {
+      "model": "blockflight:block/drone_interceptor_tubes_0",
+      "y": 90
+    },
+    "facing=east,half=upper,missiles=1": {
+      "model": "blockflight:block/drone_interceptor_tubes_1",
+      "y": 90
+    },
+    "facing=east,half=upper,missiles=2": {
+      "model": "blockflight:block/drone_interceptor_tubes_2",
+      "y": 90
+    },
+    "facing=east,half=upper,missiles=3": {
+      "model": "blockflight:block/drone_interceptor_tubes_3",
+      "y": 90
+    },
+    "facing=east,half=upper,missiles=4": {
+      "model": "blockflight:block/drone_interceptor_tubes_4",
+      "y": 90
+    },
+    "facing=south,half=upper,missiles=0": {
+      "model": "blockflight:block/drone_interceptor_tubes_0",
+      "y": 180
+    },
+    "facing=south,half=upper,missiles=1": {
+      "model": "blockflight:block/drone_interceptor_tubes_1",
+      "y": 180
+    },
+    "facing=south,half=upper,missiles=2": {
+      "model": "blockflight:block/drone_interceptor_tubes_2",
+      "y": 180
+    },
+    "facing=south,half=upper,missiles=3": {
+      "model": "blockflight:block/drone_interceptor_tubes_3",
+      "y": 180
+    },
+    "facing=south,half=upper,missiles=4": {
+      "model": "blockflight:block/drone_interceptor_tubes_4",
+      "y": 180
+    },
+    "facing=west,half=upper,missiles=0": {
+      "model": "blockflight:block/drone_interceptor_tubes_0",
+      "y": 270
+    },
+    "facing=west,half=upper,missiles=1": {
+      "model": "blockflight:block/drone_interceptor_tubes_1",
+      "y": 270
+    },
+    "facing=west,half=upper,missiles=2": {
+      "model": "blockflight:block/drone_interceptor_tubes_2",
+      "y": 270
+    },
+    "facing=west,half=upper,missiles=3": {
+      "model": "blockflight:block/drone_interceptor_tubes_3",
+      "y": 270
+    },
+    "facing=west,half=upper,missiles=4": {
+      "model": "blockflight:block/drone_interceptor_tubes_4",
+      "y": 270
+    }
+  }
+}

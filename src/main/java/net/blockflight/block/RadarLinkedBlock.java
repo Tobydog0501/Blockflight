@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
-/** A block that listens to the Drone Radar its item was linked to (the Radar Screen and the Drone Alarm). */
+/** A block that listens to the Drone Radar its item was linked to (the Radar Screen, the Drone Alarm and the Drone Interceptor). */
 public abstract class RadarLinkedBlock extends Block implements EntityBlock {
 	protected RadarLinkedBlock(Properties properties) {
 		super(properties);

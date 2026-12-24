@@ -2,7 +2,9 @@ package net.blockflight.block.entity;
 
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.blockflight.block.LoadedBlocks;
 import net.blockflight.block.RadarBlock;
@@ -41,8 +43,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A Drone Radar at work: every tick it looks for the airborne drones it gets an echo from ({@link RadarBeam}), tracks
- * them ({@link RadarTracks}), and powers its block while one of them isn't its owner's. Only drone entities can be
- * seen: a Freecam rig isn't in the world.
+ * them ({@link RadarTracks}), and powers its block while one of them is an enemy: not its owner's, or any drone at all if the
+ * owner has switched it to that. Only drone entities can be seen: a Freecam rig isn't in the world.
  */
 public class RadarBlockEntity extends BlockEntity {
 	/** The height of the antenna's middle in the block (as RadarRenderer draws it). */
@@ -54,8 +56,12 @@ public class RadarBlockEntity extends BlockEntity {
 	private static final RadarBeam.Cell NOTHING = RadarBeam.Cell.full(0);
 
 	private final RadarTracks tracks = new RadarTracks();
+	/** The enemies that an interceptor is shooting at, and until when (game time). */
+	private final Map<UUID, Long> claims = new HashMap<>();
 	/** Who placed it: their drones are friends. Null (placed by a command): nobody's are. */
 	private @Nullable UUID owner;
+	/** Its owner's drones are enemies too, to practise against their own defences. */
+	private boolean everyoneIsEnemy;
 	private long lastTick = Long.MIN_VALUE;
 	private long lastContact = Long.MIN_VALUE;
 
@@ -72,14 +78,47 @@ public class RadarBlockEntity extends BlockEntity {
 		return owner;
 	}
 
+	/** Whether even its owner's drones are enemies. */
+	public boolean everyoneIsEnemy() {
+		return everyoneIsEnemy;
+	}
+
+	public void setEveryoneIsEnemy(boolean everyone) {
+		everyoneIsEnemy = everyone;
+		setChanged();
+	}
+
 	/** The plotted drones. */
 	public List<RadarTracks.Contact> contacts() {
 		return tracks.contacts();
 	}
 
-	/** Whether it tracks a drone that isn't its owner's. */
+	/** Whether it tracks an enemy. */
 	public boolean hostile() {
 		return tracks.hostile();
+	}
+
+	/** The enemies it tracks. */
+	public List<RadarTracks.Enemy> enemies() {
+		return tracks.enemies();
+	}
+
+	/** Whether it sees this enemy right now. */
+	public boolean seesEnemy(UUID drone) {
+		for (RadarTracks.Enemy e : tracks.enemies()) {
+			if (e.id().equals(drone)) return e.seen();
+		}
+		return false;
+	}
+
+	/**
+	 * A Drone Interceptor linked to this radar is about to shoot at an enemy, and will be done with it at the given game time. False if
+	 * another one is already at it: however many interceptors there are, they shoot at an enemy one at a time.
+	 */
+	public boolean claim(UUID enemy, long until) {
+		long time = lastTick;
+		claims.values().removeIf(end -> end <= time);
+		return claims.putIfAbsent(enemy, until) == null;
 	}
 
 	/** Whether there's something on the scope, or was a moment ago (its watchers need to see it go). */
@@ -132,7 +171,7 @@ public class RadarBlockEntity extends BlockEntity {
 			// Too low doesn't count anyway: don't look.
 			if (height >= cfg.radarMinHeight && sees(field, pos, d, cfg.radarRange)) {
 				echoes.add(new RadarTracks.Echo(d.getUUID(), d.getX() - pos.getX() - 0.5, height, d.getZ() - pos.getZ() - 0.5,
-					owner != null && owner.equals(d.getOwner())));
+					!everyoneIsEnemy && owner != null && owner.equals(d.getOwner())));
 			}
 		}
 		return echoes;
@@ -193,36 +232,42 @@ public class RadarBlockEntity extends BlockEntity {
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.storeNullable("owner", UUIDUtil.CODEC, owner);
+		output.putBoolean("everyone_is_enemy", everyoneIsEnemy);
 	}
 
 	@Override
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
+		everyoneIsEnemy = input.getBooleanOr("everyone_is_enemy", false);
 	}
 	//?} elif >=1.20.5 {
 	/*@Override
 	protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.saveAdditional(tag, registries);
 		if (owner != null) tag.putUUID("owner", owner);
+		tag.putBoolean("everyone_is_enemy", everyoneIsEnemy);
 	}
 
 	@Override
 	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.loadAdditional(tag, registries);
 		owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
+		everyoneIsEnemy = tag.getBoolean("everyone_is_enemy");
 	}
 	*///?} else {
 	/*@Override
 	protected void saveAdditional(CompoundTag tag) {
 		super.saveAdditional(tag);
 		if (owner != null) tag.putUUID("owner", owner);
+		tag.putBoolean("everyone_is_enemy", everyoneIsEnemy);
 	}
 
 	@Override
 	public void load(CompoundTag tag) {
 		super.load(tag);
 		owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
+		everyoneIsEnemy = tag.getBoolean("everyone_is_enemy");
 	}
 	*///?}
 }

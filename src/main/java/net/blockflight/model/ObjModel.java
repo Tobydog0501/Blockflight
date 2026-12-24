@@ -99,7 +99,7 @@ public final class ObjModel {
 		List<String> names = new ArrayList<>();
 		for (Frame f : Frame.values()) names.addAll(List.of("drone_" + f.id, "drone_" + f.id + "_far", "lipo_" + f.id));
 		names.addAll(List.of("payloads", "payloads_far", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map",
-			"radar_antenna", "alarm_light"));
+			"radar_antenna", "alarm_light", "interceptor_missile"));
 		return names;
 	}
 

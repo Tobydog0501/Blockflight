@@ -169,10 +169,16 @@ def block(name):
         m.sheet.pack()
         write_obj("alarm_light", "alarm_light", m.sheet, light)
         m.sheet.save(entity, "alarm_light")
+    elif name == "drone_interceptor":
+        made[name + "_stand"] = stand = blocks.interceptor_stand(False)
+        made[name + "_stand_on"] = blocks.interceptor_stand(True, stand.m)
+        for n in range(5): made[name + "_tubes_%d" % n] = blocks.interceptor_tubes(n, stand.m)
+        made[name + "_item"] = picture = blocks.interceptor_item(stand.m)
+        view = (-0.7, 0.35, -1.0)
     else:
         made[name] = picture = blocks.screen()
         view = (-0.62, 0.4, -1.0)
-    sheet = made[name].m.sheet
+    sheet = picture.m.sheet
     faces = picture.shape().faces
     # Asking for the boxes' files makes the textures of their sides; only then is it known where those go on the sheet.
     for b in made.values(): b.elements(1, 1)
@@ -219,8 +225,8 @@ def make(name):
     return "%s: sheet %d x %d" % (done[0], done[1].w, done[1].h)
 
 
-BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm"]
-MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map", "prop_disc"]
+BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor"]
+MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map", "interceptor_missile", "prop_disc"]
 
 if __name__ == "__main__":
     with Pool() as pool:

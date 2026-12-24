@@ -50,6 +50,32 @@ class SoundFilesTest {
 		assertTrue(ours > 0, "no sound of our own in sounds.json");
 	}
 
+	/** The whoosh of an interceptor's shot swells until the drone blows up and then goes by, so it has to be a little longer than the shot. */
+	@Test
+	void theIncomingWhooshFitsTheShot() throws IOException {
+		byte[] file = asset("sounds/interceptor_incoming.ogg");
+		int first = 27 + (file[26] & 0xFF);
+		int rate = (file[first + 12] & 0xFF) | (file[first + 13] & 0xFF) << 8 | (file[first + 14] & 0xFF) << 16;
+		// The last page says how many samples there are up to its end.
+		int last = new String(file, StandardCharsets.ISO_8859_1).lastIndexOf("OggS");
+		long samples = 0;
+		for (int i = 7; i >= 0; i--) samples = samples << 8 | file[last + 6 + i] & 0xFF;
+		double seconds = (double) samples / rate;
+		double shot = net.blockflight.block.entity.InterceptorBlockEntity.SHOT_TICKS / 20.0;
+		assertTrue(seconds > shot + 0.2 && seconds < shot + 0.8, "it lasts " + seconds + " s, the shot " + shot + " s");
+	}
+
+	/** How far they carry is written twice: the server sends them that far, and the client fades them out over it. */
+	@Test
+	void theInterceptorsSoundsCarryAsFarAsTheyAreSent() throws IOException {
+		Map<String, Integer> ranges = Map.of("interceptor.launch", net.blockflight.block.entity.InterceptorBlockEntity.LAUNCH_RANGE,
+			"interceptor.incoming", net.blockflight.block.entity.InterceptorBlockEntity.INCOMING_RANGE);
+		for (Map.Entry<String, Integer> e : ranges.entrySet()) {
+			JsonObject sound = json("sounds.json").getAsJsonObject(e.getKey()).getAsJsonArray("sounds").get(0).getAsJsonObject();
+			assertEquals(e.getValue(), sound.get("attenuation_distance").getAsInt(), e.getKey());
+		}
+	}
+
 	@Test
 	void everySoundHasItsSubtitle() throws IOException {
 		JsonObject texts = json("lang/en_us.json");

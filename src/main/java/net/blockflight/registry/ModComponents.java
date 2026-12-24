@@ -167,7 +167,7 @@ public final class ModComponents {
 	/*public static final ItemComponent<String> VTX = new ItemComponent<>("blockflight:vtx", Codec.STRING);
 	*///?}
 
-	/** The Drone Radar a Portable Radar Map, Radar Screen or Drone Alarm item is linked to. */
+	/** The Drone Radar a Portable Radar Map, Radar Screen, Drone Alarm or Drone Interceptor item is linked to. */
 	//? if >=1.20.5 {
 	public static final DataComponentType<GlobalPos> LINKED_RADAR = Registry.register(
 		BuiltInRegistries.DATA_COMPONENT_TYPE,

@@ -14,7 +14,7 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
 
-/** A block that's linked to a Drone Radar before it's placed: a Radar Screen or a Drone Alarm. */
+/** A block that's linked to a Drone Radar before it's placed: a Radar Screen, a Drone Alarm or a Drone Interceptor. */
 public class RadarLinkedBlockItem extends BlockItem {
 	private final String hint;
 

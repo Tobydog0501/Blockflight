@@ -95,7 +95,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / 0.8 / hitboxes / kamikaze: just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / 0.8 / hitboxes / kamikaze: just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				Looks.run(ctx, world);
@@ -119,6 +119,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 			if ("radar".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				radar(ctx, world);
+				return;
+			}
+			if ("interceptor".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				InterceptorTest.run(ctx, world);
 				return;
 			}
 			if ("mobs".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
@@ -2925,8 +2929,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	private void creativeTab() {
 		java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
 		net.blockflight.registry.ModItems.creativeTabItems(items::add);
-		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers, radar, its map, screen and alarm.
-		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4, "the Blockflight tab should list 45 items, got " + items.size());
+		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers, radar, its map, screen and alarm, interceptor and missile.
+		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4 + 2, "the Blockflight tab should list 47 items, got " + items.size());
 		assertTrue(items.stream().noneMatch(i -> i.is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)
 			|| i.is(net.blockflight.registry.ModItems.CREATIVE_KAMIKAZE_DRONE)), "the old kamikaze items are hidden");
 		assertTrue(net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(net.blockflight.registry.ModTabs.MAIN_KEY),
@@ -3295,7 +3299,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 	}
 
-	private static void setBox(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos a, net.minecraft.core.BlockPos b,
+	static void setBox(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos a, net.minecraft.core.BlockPos b,
 		net.minecraft.world.level.block.Block block) {
 		for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(a, b)) {
 			level.setBlock(p, block.defaultBlockState(), 2);
@@ -3430,7 +3434,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			"old kamikaze items place as a 5\" with an HE warhead, got " + item);
 	}
 
-	private static void assertTrue(boolean cond, String msg) {
+	static void assertTrue(boolean cond, String msg) {
 		if (!cond) throw new AssertionError(msg);
 	}
 
@@ -3451,6 +3455,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		jammer(ctx, world);
 		spectating(ctx, world);
 		radar(ctx, world);
+		InterceptorTest.run(ctx, world);
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
 	}
 
@@ -3502,14 +3507,14 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 	}
 
-	private static void enterQuickDeploy(ClientGameTestContext ctx) {
+	static void enterQuickDeploy(ClientGameTestContext ctx) {
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
 		ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
 		ctx.waitFor(mc -> FpvSession.get().active(), 60);
 		ctx.waitTicks(5);
 	}
 
-	private static void exitGoggles(ClientGameTestContext ctx) {
+	static void exitGoggles(ClientGameTestContext ctx) {
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
 		ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 		ctx.waitFor(mc -> !FpvSession.get().active(), 40);
@@ -4257,7 +4262,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/** Right-clicks the top (or another side) of a block with an item, as the player would, on the server. */
-	private static void clickBlock(net.minecraft.server.level.ServerPlayer player, net.minecraft.world.item.ItemStack stack,
+	static void clickBlock(net.minecraft.server.level.ServerPlayer player, net.minecraft.world.item.ItemStack stack,
 		net.minecraft.core.BlockPos pos) {
 		var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
 		player.setItemInHand(hand, stack);
@@ -4266,7 +4271,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/** Keeps the flown drone hanging at a point for some ticks, motors running. */
-	private static void hang(ClientGameTestContext ctx, double x, double y, double z, int ticks) {
+	static void hang(ClientGameTestContext ctx, double x, double y, double z, int ticks) {
 		for (int i = 0; i < ticks; i++) {
 			ctx.runOnClient(mc -> {
 				DroneState st = FpvSession.get().state();

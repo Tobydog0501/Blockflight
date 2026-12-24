@@ -15,9 +15,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
-/** Linking an item (the Portable Radar Map, a Radar Screen, a Drone Alarm) to a Drone Radar by right-clicking the radar. */
+/** Linking an item (the Portable Radar Map, a Radar Screen, a Drone Alarm, a Drone Interceptor) to a Drone Radar by right-clicking the radar. */
 public final class RadarLink {
 	private RadarLink() {
+	}
+
+	/** Whether right-clicking a radar with this links it. */
+	public static boolean links(ItemStack stack) {
+		return stack.getItem() instanceof RadarMapItem || stack.getItem() instanceof RadarLinkedBlockItem;
 	}
 
 	/** Links the item if a radar was clicked (not while sneaking, which places a block against it). Whether it was. */

@@ -1,0 +1,40 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "bonus_rolls": 0,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "blockflight:drone_interceptor",
+          "conditions": [
+            {
+              "condition": "minecraft:block_state_property",
+              "block": "blockflight:drone_interceptor",
+              "properties": {
+                "half": "lower"
+              }
+            }
+          ],
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "blockflight:drone_interceptor",
+            "state": {
+              "half": "lower"
+            }
+          }
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ],
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
+    }
+  ],
+  "random_sequence": "blockflight:blocks/drone_interceptor"
+}

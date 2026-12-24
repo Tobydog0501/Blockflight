@@ -2,6 +2,7 @@ package net.blockflight.registry;
 
 import net.blockflight.Blockflight;
 import net.blockflight.block.entity.AlarmBlockEntity;
+import net.blockflight.block.entity.InterceptorBlockEntity;
 import net.blockflight.block.entity.RadarBlockEntity;
 import net.blockflight.block.entity.RadarScreenBlockEntity;
 //? if fabric {
@@ -19,6 +20,7 @@ public final class ModBlockEntities {
 	public static final BlockEntityType<RadarBlockEntity> RADAR = register("drone_radar", RadarBlockEntity::new, ModBlocks.DRONE_RADAR);
 	public static final BlockEntityType<RadarScreenBlockEntity> RADAR_SCREEN = register("radar_screen", RadarScreenBlockEntity::new, ModBlocks.RADAR_SCREEN);
 	public static final BlockEntityType<AlarmBlockEntity> ALARM = register("drone_alarm", AlarmBlockEntity::new, ModBlocks.DRONE_ALARM);
+	public static final BlockEntityType<InterceptorBlockEntity> INTERCEPTOR = register("drone_interceptor", InterceptorBlockEntity::new, ModBlocks.DRONE_INTERCEPTOR);
 
 	private ModBlockEntities() {
 	}

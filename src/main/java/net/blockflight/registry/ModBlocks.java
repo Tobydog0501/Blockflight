@@ -3,6 +3,7 @@ package net.blockflight.registry;
 import java.util.function.Function;
 import net.blockflight.Blockflight;
 import net.blockflight.block.AlarmBlock;
+import net.blockflight.block.InterceptorBlock;
 import net.blockflight.block.JammerBlock;
 import net.blockflight.block.RadarBlock;
 import net.blockflight.block.RadarScreenBlock;
@@ -54,6 +55,13 @@ public final class ModBlocks {
 		.sound(SoundType.METAL)
 		.noOcclusion()
 		.lightLevel(state -> state.getValue(AlarmBlock.POWERED) ? 12 : 0));
+	/** Shoots down the drones a radar tracks. */
+	public static final Block DRONE_INTERCEPTOR = register("drone_interceptor", InterceptorBlock::new, BlockBehaviour.Properties.of()
+		.mapColor(MapColor.COLOR_GREEN)
+		.strength(3.0F, 6.0F)
+		.requiresCorrectToolForDrops()
+		.sound(SoundType.METAL)
+		.noOcclusion());
 
 	/** Jammers are points of interest, so the server can find the ones near a drone without scanning blocks. */
 	public static final ResourceKey<PoiType> JAMMER_POI = ResourceKey.create(Registries.POINT_OF_INTEREST_TYPE, Blockflight.id("drone_jammer"));

@@ -116,6 +116,44 @@ class RadarTracksTest {
 		assertFalse(tracks.hostile());
 	}
 
+	/** Something that acts on an enemy needs to know how long it has been there, and whether the radar sees it right now. */
+	@Test
+	void enemiesSayHowLongAndWhetherTheyAreSeen() {
+		ticksToDetect(20, 100, echo(A, 10, 5, 0));
+		assertEquals(List.of(new RadarTracks.Enemy(A, 1, 0)), tracks.enemies(), "counted from when it shows");
+		for (int i = 1; i <= 30; i++) {
+			tick(20, echo(A, 10 + i, 5, 0));
+			assertEquals(List.of(new RadarTracks.Enemy(A, 1 + i, 0)), tracks.enemies());
+			assertTrue(tracks.enemies().get(0).seen());
+		}
+		// Out of sight: it stays an enemy while the track coasts, but it isn't seen.
+		for (int i = 1; i <= RadarTracks.COAST_TICKS; i++) {
+			tick(20);
+			assertEquals(List.of(new RadarTracks.Enemy(A, 31 + i, i)), tracks.enemies());
+			assertFalse(tracks.enemies().get(0).seen());
+		}
+		tick(20);
+		assertTrue(tracks.enemies().isEmpty());
+	}
+
+	/** A friend that becomes an enemy (the radar's switch) has only just been found, however long it has been tracked. */
+	@Test
+	void theTimeAsAnEnemyStartsWhenItBecomesOne() {
+		RadarTracks.Echo friend = new RadarTracks.Echo(A, 10, 5, 0, true);
+		for (int i = 0; i < 100; i++) tick(20, friend);
+		assertEquals(1, tracks.contacts().size());
+		assertTrue(tracks.enemies().isEmpty());
+		tick(20, echo(A, 10, 5, 0));
+		assertEquals(1, tracks.enemies().get(0).tracked());
+		tick(20, echo(A, 10, 5, 0));
+		assertEquals(2, tracks.enemies().get(0).tracked());
+		tick(20, friend);
+		assertTrue(tracks.enemies().isEmpty());
+		assertFalse(tracks.hostile());
+		tick(20, echo(A, 10, 5, 0));
+		assertEquals(1, tracks.enemies().get(0).tracked());
+	}
+
 	@Test
 	void theSameDroneTwiceCountsOnce() {
 		for (int i = 0; i < 20; i++) tick(20, echo(A, 10, 5, 0), echo(A, 10, 5, 0));

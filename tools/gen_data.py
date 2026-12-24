@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the item model files and blockstates, and the recipes for drones, LiPos, warheads, the dropper, VTXs and the radar. Run from the repo root."""
+"""Generates the item model files and blockstates, and the recipes for drones, LiPos, warheads, the dropper, VTXs, the radar and the interceptor. Run from the repo root."""
 import json
 import os
 
@@ -85,6 +85,7 @@ mesh_item("spare_props", "spare_props", display(((52, 0, 0), (-2.0, 4.8, 0), 0.5
 # Warheads: these poses are for 900 g; the game draws heavier ones bigger.
 for item in ("he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead"):
     mesh_item(item, "payloads", display(((10, 38, 0), (-2.4, 4.6, -1.0), 0.50), ((62, 0, 0), (0, 3.5, -2.5), 0.40), 0.42, fixed=((0, 90, 0), (0, 0, 0), 0.8)))
+mesh_item("interceptor_missile", "interceptor_missile", display(((12, 40, 0), (-2.2, 3.6, -1.0), 0.95), ((62, 0, 0), (0, 3.5, -3.0), 0.72), 0.6, fixed=((0, 90, 45), (0, 0, 0), 1.0)))
 mesh_item("payload_dropper", "payloads", display(((-14, 62, 0), (-1.6, 4.4, 0), 0.62), ((0, 0, 0), (0, 2.5, 1), 0.40), 0.45, fixed=((0, 90, 0), (0, 0, 0), 0.8)), part="dropper")
 
 # The Handheld Jammer: carried with its barrels down, and aimed while it's jamming, when both arms point forward. In the first person that pose makes up for
@@ -143,12 +144,15 @@ for kind, casing in (("he", COPPER), ("thermal", REDSTONE), ("ap", IRON)):
 
 
 # ---------------------------------------------------------------- blocks (their models: gen_models.py)
-def drop_self(name):
+def drop_self(name, **state):
+    """state: the one the block has to be in, for blocks of two halves. Written twice: Minecraft 26 spells conditions another way, and each version skips the other's."""
+    entry, explosion = {"type": "minecraft:item", "name": "blockflight:" + name}, "minecraft:survives_explosion"
+    if state:
+        entry["conditions"] = [{"condition": "minecraft:block_state_property", "block": "blockflight:" + name, "properties": state}]
+        entry["condition"] = {"type": "minecraft:match_block", "blocks": "blockflight:" + name, "state": state}
     write(os.path.join(DATA, "loot_table", "blocks", name + ".json"),
           {"type": "minecraft:block",
-           "pools": [{"rolls": 1, "bonus_rolls": 0,
-                      "entries": [{"type": "minecraft:item", "name": "blockflight:" + name}],
-                      "conditions": [{"condition": "minecraft:survives_explosion"}]}],
+           "pools": [{"rolls": 1, "bonus_rolls": 0, "entries": [entry], "conditions": [{"condition": explosion}], "condition": {"type": explosion}}],
            "random_sequence": "blockflight:blocks/" + name})
 
 
@@ -164,8 +168,12 @@ def variants(name, states):
 for name in ("drone_jammer", "drone_radar", "drone_alarm"):
     variants(name, [("powered=false", name, 0), ("powered=true", name + "_on", 0)])
     drop_self(name)
-variants("radar_screen", [("facing=" + f, "radar_screen", y) for f, y in (("north", 0), ("east", 90), ("south", 180), ("west", 270))])
+FACING = (("north", 0), ("east", 90), ("south", 180), ("west", 270))
+variants("radar_screen", [("facing=" + f, "radar_screen", y) for f, y in FACING])
 drop_self("radar_screen")
+variants("drone_interceptor", [("facing=%s,half=lower,powered=%s" % (f, on), "drone_interceptor_stand" + ("_on" if on == "true" else ""), y) for f, y in FACING for on in ("false", "true")]
+         + [("facing=%s,half=upper,missiles=%d" % (f, n), "drone_interceptor_tubes_%d" % n, y) for f, y in FACING for n in range(5)])
+drop_self("drone_interceptor", half="lower")
 # The placed radar's antenna turns (RadarRenderer); the item has it standing still.
 # With its antennas the jammer is nearly two blocks high.
 block_item("drone_jammer", "drone_jammer", ((4, 150, 0), (-1.0, 1.0, 0), 0.40), on_shelf=((0, 180, 0), (0, 0, 0), 0.85))
@@ -173,10 +181,16 @@ block_item("drone_radar", "drone_radar_item", ((6, 150, 0), (-1.0, 3.4, 0), 0.44
 block_item("radar_screen", "radar_screen", ((4, 150, 0), (-1.0, 2.4, 0), 0.40))
 block_item("drone_alarm", "drone_alarm", ((8, 20, 0), (-1.2, 5.0, 0), 0.50), fixed=((0, 0, 0), (0, 1.8, 0), 0.7))
 
+# It's two blocks high; its item model has the middle of both in the middle.
+block_item("drone_interceptor", "drone_interceptor_item", ((4, 150, 0), (-1.0, 4.6, 0), 0.27), thirdperson_righthand=((75, 45, 0), (0, 2.5, 0), 0.27),
+           ground=((0, 0, 0), (0, 4, 0), 0.2), fixed=((0, 0, 0), (0, 0, 0), 0.4), on_shelf=((0, 180, 0), (0, 0, 0), 0.5))
+
 PANE = "minecraft:glass_pane"
 shaped("drone_radar", ["CEC", " L ", "IBI"], {"C": COPPER, "E": EYE, "L": ROD, "I": IRON, "B": BLOCK}, "blockflight:drone_radar")
 shaped("radar_map", ["L  ", "CPC", "IRI"], {"L": ROD, "C": COPPER, "P": PANE, "I": IRON, "R": REDSTONE}, "blockflight:radar_map")
 shaped("radar_screen", ["III", "PPP", "CRC"], {"I": IRON, "P": PANE, "C": COPPER, "R": REDSTONE}, "blockflight:radar_screen")
 shaped("drone_alarm", [" G ", "INI", "IRI"], {"G": "minecraft:red_stained_glass", "I": IRON, "N": "minecraft:note_block", "R": REDSTONE},
        "blockflight:drone_alarm")
+shaped("drone_interceptor", ["DID", "IRI", "IBI"], {"D": "minecraft:dispenser", "I": IRON, "R": REDSTONE, "B": "minecraft:iron_block"}, "blockflight:drone_interceptor")
+shaped("interceptor_missile", [" I ", "ITI", "RGR"], {"I": IRON, "T": "minecraft:tnt", "R": REDSTONE, "G": "minecraft:gunpowder"}, "blockflight:interceptor_missile")
 print("data written")

@@ -16,7 +16,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 - **DVR recording** to MP4 (ffmpeg, GPU encoder) or a built-in MOV.
 - **Multiplayer:** other players see your drone, can shoot it down (arrows, TaCZ guns...), and hostile ranged mobs
   shoot at it. The frame and each prop are hit separately (see *Being shot at*). Jammer block and handheld jammer.
-- **Drone radar:** a radar block with a portable map, a screen block and an alarm, so you know when one is coming.
+- **Drone radar:** a radar block with a portable map, a screen block and an alarm, so you know when one is coming, and an
+  interceptor that shoots it down.
 - **Freecam mode:** a client-only rig with the same physics that works on vanilla servers, and in
   [Replay Mod](https://www.replaymod.com/) replays (Fabric).
 - All items are in the creative inventory's **Blockflight** tab. Mod Menu / NeoForge *Config* opens the settings.
@@ -194,11 +195,13 @@ with the payload armed, all its warheads fall live.
 | Portable Radar Map | lightning rod / copper, glass pane, copper / iron, redstone, iron | Shows the radar's scope on your screen while you hold it. The white arrow is you. |
 | Radar Screen | 3 iron / 3 glass panes / copper, redstone, copper | Shows the scope on its front, for everyone within 64 blocks. |
 | Drone Alarm | red stained glass / iron, note block, iron / iron, redstone, iron | An air-raid siren, heard up to 128 blocks away, and a flashing light. |
+| Drone Interceptor | dispenser, iron, dispenser / iron, redstone, iron / iron, iron block, iron | Shoots down the red ones (see *Drone Interceptor*). |
+| Interceptor Missile | iron / iron, TNT, iron / redstone, gunpowder, redstone | What the interceptor is loaded with. |
 
-**Linking:** right-click the radar with the map, the screen or the alarm in your hand, then place it if it's a block.
+**Linking:** right-click the radar with the map, the screen, the alarm or the interceptor in your hand, then place it if it's a block.
 Sneak to place a block against the radar instead. To link a placed block to another radar, break it and link it again.
 A link works anywhere in the same dimension. The alarm goes off on redstone too, so one next to the radar needs no
-link, and the radar's redstone signal can switch on a Drone Jammer, lamps or dispensers.
+link, and the radar's redstone signal can switch on a Drone Jammer, an interceptor, lamps or dispensers.
 
 **What it sees.** A drone is detected once it has been at least 3 blocks above the radar, in range and in view, for
 more than a second (server rules *Radar minimum height*, *Radar detection time* and *Radar range*):
@@ -228,8 +231,29 @@ more than a second (server rules *Radar minimum height*, *Radar detection time* 
   where the drone was when the beam last passed, with its height above the radar. A drone that drops out of view keeps
   its last point for 2 seconds.
 - **Red or green:** green points are drones that belong to whoever placed the radar. They don't set off the alarm or the
-  redstone signal. It goes by the drone, not the pilot, so a stolen drone still shows green.
-- **Freecam** can't be detected, or jammed: it's a camera, not a drone in the world.
+  redstone signal. It goes by the drone, not the pilot, so a stolen drone still shows green. To practise against your own
+  defences, right-click your radar with an empty hand: then every drone is an enemy, yours too. Do it again to switch back.
+- **Freecam** can't be detected, jammed or shot down: it's a camera, not a drone in the world.
+
+### Drone Interceptor
+
+A box of four tubes on a stand, two blocks high. Linked to a radar and loaded with missiles, it shoots down the enemies (red
+points) its radar tracks, as long as redstone has it switched on.
+
+- **Loading:** right-click it with Interceptor Missiles, or use a hopper or a dropper. An empty hand takes one out.
+- **By itself:** with a lever on, or on the radar's own redstone signal, it shoots at every enemy the radar has tracked for 2
+  seconds. **By button:** one shot. If the radar has only just found the enemy, that shot waits until the 2 seconds are up.
+- **The shot:** a rocket's roar at the tubes, heard up to 160 blocks away, and a column of smoke that shoots 25 blocks out of them and
+  hangs there for a few seconds. At the drone you hear a whoosh that swells for one second. Then the drone blows up and leaves a
+  dark cloud with falling sparks, if the radar sees it at that moment.
+- **Getting away:** you don't see a missile fly, and turning doesn't help. When you hear the whoosh, leave the radar's view: drop to
+  less than 3 blocks above the radar, or put a hill or a wall between you and it. Then the missile is wasted and goes by.
+- **One missile at a time** for each enemy, however many interceptors are linked to the radar.
+- **Where to put it:** with free space in front of the tubes (they point up at 45°, the way you looked when you placed it), up to
+  160 blocks from the drones it should reach, and a few blocks from the radar, or it hides low drones on its side.
+- An armed warhead on the drone goes off too. The missile's own blast is that of a 1 TNT HE warhead, so people nearby get hurt.
+  Kills count for whoever placed the interceptor.
+- Server rules: *Interceptor range* (0 = off) and *Interceptor delay*, the 2 seconds.
 
 ## Keys
 
@@ -290,7 +314,8 @@ arrow keys pitch and roll.
   operators. Among them: `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
   `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
-  `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
+  `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),
+  `interceptorDelaySeconds`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
   `5in`, `7in`, `10in`; a value left out keeps its default).
 
 **Upgrading to 0.6.0:** old Kamikaze Drones still work: placed ones, and old items when you place them, are a 5" with
@@ -302,7 +327,7 @@ a pack and an HE warhead of the same strength. Old FPV Drones and LiPos are the 
   up with the block grid. What shots hit does turn with it.
 - Watching needs the pilot's drone to be loaded near you.
 - A radar only works while the game is running its chunk (a player is near enough, or it's force-loaded). Its maps show
-  NO SIGNAL otherwise.
+  NO SIGNAL otherwise, and its interceptors don't shoot. An interceptor's own chunk has to run too.
 - If the server crashes while someone flies with the *Flashlight* on, up to three invisible light blocks can be left
   behind.
 

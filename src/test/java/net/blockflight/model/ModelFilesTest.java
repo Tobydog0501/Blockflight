@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 /** The models that tools/gen_models.py wrote: they can be read, have what the game draws, and fit the drone's hitboxes. */
 class ModelFilesTest {
 	private static final List<String> ITEMS = List.of("radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map",
-		"lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in");
+		"interceptor_missile", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in");
 	private static final String[] BLADES = {"100", "92", "82", "70", "58", "46", "34", "24", "15"};
 	private static final double CM = 0.01;
 	/** The underside of a 5", and the bombs of a dropper (client/render/DroneMesh.java). */

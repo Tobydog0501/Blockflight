@@ -1,9 +1,18 @@
 package net.blockflight.block;
 
+import net.blockflight.Blockflight;
 import net.blockflight.block.entity.RadarBlockEntity;
+import net.blockflight.item.RadarLink;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+//? if <1.20.5 {
+/*import net.minecraft.world.InteractionHand;
+*///?}
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -18,6 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -25,7 +35,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Drone Radar. Tracks the drones flying above it (see {@link RadarBlockEntity}) and gives a full redstone signal while
- * one of them isn't its owner's.
+ * one of them is an enemy. Those are the drones that aren't its owner's; with an empty hand its owner can switch it to every
+ * drone, and back.
  */
 public class RadarBlock extends Block implements EntityBlock {
 	public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
@@ -54,6 +65,31 @@ public class RadarBlock extends Block implements EntityBlock {
 		if (placer instanceof Player player && level.getBlockEntity(pos) instanceof RadarBlockEntity radar) {
 			radar.setOwner(player.getUUID());
 		}
+	}
+
+	/** The switch: are its owner's drones friends, or is every drone an enemy? */
+	@Override
+	//? if >=1.20.5 {
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+	//?} else {
+	/*public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+		if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+	*///?}
+		// Minecraft asks this with something in the hand too, before that's used: it may be about to be linked or placed here.
+		if (!player.getMainHandItem().isEmpty() || RadarLink.links(player.getOffhandItem())) {
+			return InteractionResult.PASS;
+		}
+		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof RadarBlockEntity radar) {
+			if (!player.getUUID().equals(radar.owner())) {
+				Blockflight.overlay(player, Component.translatable("message.blockflight.radar_not_yours"));
+			} else {
+				radar.setEveryoneIsEnemy(!radar.everyoneIsEnemy());
+				Blockflight.overlay(player, Component.translatable(
+					radar.everyoneIsEnemy() ? "message.blockflight.radar_all_enemies" : "message.blockflight.radar_friends"));
+				level.playSound(null, pos, SoundEvents.COMPARATOR_CLICK, SoundSource.BLOCKS, 0.4F, radar.everyoneIsEnemy() ? 0.55F : 0.5F);
+			}
+		}
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override

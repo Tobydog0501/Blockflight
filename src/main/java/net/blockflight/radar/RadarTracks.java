@@ -28,19 +28,28 @@ public final class RadarTracks {
 	public record Contact(float dx, float dz, int height, boolean friend) {
 	}
 
+	/** A plotted track that isn't a friend: for how many ticks it has been one, and how many ticks ago its last echo was (0 = the radar sees it now). */
+	public record Enemy(UUID id, int tracked, int lost) {
+		public boolean seen() {
+			return lost == 0;
+		}
+	}
+
 	private static final class Track {
 		/** Ticks in a row with an echo, until it's confirmed. */
 		int seen;
 		boolean confirmed;
 		/** Ticks since the last echo. */
 		int lost;
+		/** Ticks on the scope as an enemy. */
+		int hostile;
 		boolean friend;
 		Contact plotted;
 	}
 
 	private final Map<UUID, Track> tracks = new HashMap<>();
 	private List<Contact> contacts = List.of();
-	private boolean hostile;
+	private List<Enemy> enemies = List.of();
 
 	/**
 	 * Once a tick, with this tick's echoes. Below {@code minHeight} above the radar, echoes drown in the ground clutter
@@ -66,7 +75,7 @@ public final class RadarTracks {
 			}
 		}
 		List<Contact> now = new ArrayList<>();
-		hostile = false;
+		List<Enemy> foes = new ArrayList<>();
 		for (Iterator<Map.Entry<UUID, Track>> it = tracks.entrySet().iterator(); it.hasNext();) {
 			Map.Entry<UUID, Track> entry = it.next();
 			Track t = entry.getValue();
@@ -76,17 +85,22 @@ public final class RadarTracks {
 			}
 			if (t.confirmed && t.plotted != null) {
 				now.add(t.plotted);
-				hostile |= !t.friend;
+				if (t.friend) {
+					t.hostile = 0;
+				} else {
+					foes.add(new Enemy(entry.getKey(), ++t.hostile, t.lost));
+				}
 			}
 		}
 		contacts = List.copyOf(now);
+		enemies = List.copyOf(foes);
 	}
 
 	/** Forgets everything (the radar was switched off). */
 	public void clear() {
 		tracks.clear();
 		contacts = List.of();
-		hostile = false;
+		enemies = List.of();
 	}
 
 	/** The plotted tracks. */
@@ -94,9 +108,14 @@ public final class RadarTracks {
 		return contacts;
 	}
 
+	/** The plotted tracks that aren't friends. */
+	public List<Enemy> enemies() {
+		return enemies;
+	}
+
 	/** Whether any plotted track isn't a friend. */
 	public boolean hostile() {
-		return hostile;
+		return !enemies.isEmpty();
 	}
 
 	/** Where the beam points at this game time, in degrees clockwise from north. */

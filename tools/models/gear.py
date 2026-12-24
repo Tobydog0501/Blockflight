@@ -201,6 +201,26 @@ def vtx_1w(): return vtx(False)
 def vtx_1g3(): return vtx(True)
 
 
+def interceptor_missile():
+    """What a Drone Interceptor is loaded with: a white body with a red nose, four fins at the tail and four small ones in front. Its nose points to -z."""
+    g = Gear(3.0, (-0.8, 0.5, -0.62))
+    m = g.m
+    white, red, dark, steel = m("paint", M.WHITE), m("paint", M.RED), m("plastic", M.DARK), m("metal", M.STEEL)
+    put = lambda *s: g.put("item", *s)
+    steps = [(29.0, 27.4, 2.5, m("metal", M.GUNMETAL)), (27.4, 26.0, 3.2, dark), (26.0, 13.0, 3.9), (13.0, 12.0, 4.05, m("metal", M.GREY)), (12.0, -10.0, 3.9), (-10.0, -11.4, 3.95, red),
+             (-11.4, -17.0, 3.9), (-17.0, -20.0, 3.4, red), (-20.0, -23.0, 2.6, red), (-23.0, -25.6, 1.7, red), (-25.6, -27.4, 0.8, steel)]
+    put(drum([(-a, -b, *r) for a, b, *r in steps], white).turn("x", -90))
+    put(drum([(0, 0.06, 1.7)], m("gloss", (0.05, 0.052, 0.058)), bottom=False).turn("x", 90).move(z=29.0))
+    for i in range(4):
+        tail = plate([(3.6, 15.5), (9.4, 21.5), (9.4, 27.0), (3.6, 27.0)], -0.35, 0.35, m("metal", M.GREY))
+        front = plate([(3.6, -8.6), (6.6, -5.6), (6.6, -3.8), (3.6, -3.8)], -0.25, 0.25, m("metal", M.GREY))
+        put(tail.add(front).turn("z", 45 + 90 * i))
+    # A cover along the back for the cables, and screws round the joint.
+    put(box(-0.8, 3.7, -9.0, 0.8, 4.5, 11.0, dark, bottom=None))
+    for i in range(4): put(P.bolt(m, 0, 4.05, 12.5, 0.7).turn("z", 45 + 90 * i))
+    return g
+
+
 def spare_props():
     """A set of four orange props, two for each way round, on a stick with a nut."""
     g = Gear(5.0, (-0.25, 1.0, 0.55))

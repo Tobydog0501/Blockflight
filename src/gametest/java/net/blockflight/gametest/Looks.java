@@ -40,7 +40,7 @@ final class Looks {
 		"spare_props", "payload_dropper", "vtx_1w", "vtx_1g3",
 		"he_warhead[blockflight:tnt=1]", "he_warhead[blockflight:tnt=8]", "thermal_warhead[blockflight:tnt=3]", "ap_warhead[blockflight:tnt=3]",
 		"creative_warhead", "goggles", "radio", "handheld_jammer",
-		"radar_map", "drone_jammer", "drone_radar", "radar_screen", "drone_alarm",
+		"radar_map", "drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "interceptor_missile",
 	};
 
 	private final ClientGameTestContext ctx;
@@ -332,7 +332,7 @@ final class Looks {
 		ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
 		// The ones worth a closer look, in the hand.
-		for (String item : new String[] {"radio", "drone[blockflight:battery_charge=1.0f]", "lipo_battery", "goggles", "handheld_jammer", "radar_map"}) {
+		for (String item : new String[] {"radio", "drone[blockflight:battery_charge=1.0f]", "lipo_battery", "goggles", "handheld_jammer", "radar_map", "interceptor_missile", "drone_interceptor"}) {
 			command("item replace entity @a weapon.mainhand with blockflight:%s", item);
 			ctx.waitTicks(12);
 			picture("looks-13-hand-" + item.replaceAll("\\[.*", ""), 1280, 720);
@@ -357,7 +357,7 @@ final class Looks {
 			String id = at < 0 ? item : item.substring(0, at);
 			String components = at < 0 ? "" : ",components:{" + item.substring(at + 1, item.length() - 1)
 				.replaceAll("(blockflight:[a-z_]+)=", "\"$1\":") + "}";
-			command("summon minecraft:item_frame %d %d %d {Facing:3b,Fixed:1b,Item:{id:\"blockflight:%s\",count:1%s}}", X - 2 + i % 5, Y + 4 - i / 5, Z - 5, id, components);
+			command("summon minecraft:item_frame %d %d %d {Facing:3b,Fixed:1b,Item:{id:\"blockflight:%s\",count:1%s}}", X - 2 + i % 5, Y + 5 - i / 5, Z - 5, id, components);
 			command("summon minecraft:item %.2f %d %.2f {PickupDelay:32767,Age:-32768,Item:{id:\"blockflight:%s\",count:1%s}}", X - 1.7 + 1.1 * (i % 5), Y, Z - 0.5 + 1.0 * (i / 5), id,
 				components);
 		}
@@ -463,6 +463,13 @@ final class Looks {
 		command("setblock %d %d %d lightning_rod", X + 5, Y + 1, Z + 3);
 		command("setblock %d %d %d blockflight:drone_jammer", X + 3, Y, Z + 3);
 		command("setblock %d %d %d blockflight:drone_radar", X + 3, Y + 1, Z + 3);
+		// Interceptors: a full one that's switched on, and one with two missiles from the side.
+		command("setblock %d %d %d redstone_block", X - 1, Y - 1, Z + 3);
+		for (String half : new String[] {"lower", "upper"}) {
+			int up = half.equals("upper") ? 1 : 0;
+			command("setblock %d %d %d blockflight:drone_interceptor[half=%s,facing=north,missiles=4]", X - 1, Y + up, Z + 3, half);
+			command("setblock %d %d %d blockflight:drone_interceptor[half=%s,facing=west,missiles=2]", X - 4, Y + up, Z + 3, half);
+		}
 		ctx.waitTicks(20);
 		shot("looks-18-blocks", 50, -1, 3.0, -7.5, -1, 0.4, 0);
 		shot("looks-18b-jammer", 35, 3.2, 1.7, -2.6, 4, 0.6, 0);
@@ -473,6 +480,8 @@ final class Looks {
 		shot("looks-18e-alarm-later", 35, -6.0, 1.5, -2.4, -6, 0.4, 0);
 		shot("looks-18f-on-top", 40, 2.6, 2.6, -0.6, 4, 1.0, 3);
 		shot("looks-18g-behind", 50, 0, 3.0, 7.5, 0, 0.4, 0);
+		shot("looks-18h-interceptors", 45, -3.4, 2.6, -0.9, -2.4, 1.0, 3);
+		shot("looks-18i-interceptors-behind", 45, -0.6, 2.4, 6.6, -2.4, 1.0, 3);
 		command("time set midnight");
 		ctx.waitTicks(10);
 		shot("looks-19-blocks-at-night", 50, -1, 3.0, -7.5, -1, 0.4, 0);
@@ -483,6 +492,7 @@ final class Looks {
 		command("time set noon");
 		command("fill %d %d %d %d %d %d air", X - 8, Y, Z - 4, X + 8, Y + 3, Z + 4);
 		command("setblock %d %d %d smooth_stone", X - 7, Y - 1, Z);
+		command("setblock %d %d %d smooth_stone", X - 1, Y - 1, Z + 3);
 	}
 
 	/** How long the game takes to draw twenty drones, close by and further away (without a graphics card here, so this includes filling the pixels). */

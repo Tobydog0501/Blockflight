@@ -195,6 +195,74 @@ def alarm(on, paints=None):
     return b
 
 
+TILT = ("x", -45, (8, 8, 8))    # the box of tubes: made standing up, then its top is tipped to the front
+
+
+def interceptor_stand(on, paints=None):
+    """The lower half of the interceptor: four feet, a column on a base with a control box at the back, and a fork that holds the tubes. Its front is to the north."""
+    b = Block(paints)
+    m = b.m
+    olive, metal, dark, black = m("paint", M.OLIVE), m("metal", M.GUNMETAL), m("plastic", M.DARK), m("rubber", M.BLACK)
+    for x in (0.6, 12.0):
+        for z in (0.6, 12.0): b.box(x, 0, z, x + 3.4, 0.8, z + 3.4, black)
+    b.box(1.2, 0.8, 1.2, 14.8, 2.4, 14.8, olive, top=dark)
+    for x in (1.6, 13.0):
+        for z in (1.6, 13.0): b.box(x, 2.4, z, x + 1.4, 2.8, z + 1.4, m("metal", M.GREY), bottom=None)
+    b.box(3.4, 1.0, 0.9, 12.6, 2.2, 1.2, m("hazard"), back=None)
+    b.drum(4.4, 2.4, 3.4, metal)
+    b.drum(3.2, 3.4, 9.0, olive)
+    b.drum(3.8, 9.0, 9.8, m("ribs", M.DARK))
+    # The fork.
+    b.box(0.8, 9.8, 5.4, 15.2, 12.0, 10.6, olive)
+    for x in (0.8, 13.6): b.box(x, 12.0, 5.4, x + 1.6, 16, 10.6, olive, top=None, bottom=None)
+    # The control box, its lamp and the cable up to the tubes.
+    b.box(4.2, 2.4, 11.3, 11.8, 7.6, 14.3, dark, back=m("panel", M.GUNMETAL), bottom=None)
+    b.box(5.0, 7.6, 11.9, 11.0, 7.9, 13.7, metal, bottom=None)
+    lamp(b, 5.4, 7.9, 12.4, 6.2, 8.5, 13.2, M.LED_RED, on, bottom=None)
+    lamp(b, 9.8, 7.9, 12.4, 10.6, 8.3, 13.2, M.LED_GREEN, True, bottom=None)
+    b.box(7.5, 7.9, 11.5, 8.5, 9.9, 12.5, black, bottom=None)
+    b.box(7.5, 9.9, 10.4, 8.5, 10.9, 12.5, black)
+    return b
+
+
+def interceptor_tubes(missiles, paints=None):
+    """The upper half: the ends of the fork, and between them a box of four tubes, tipped to the front, with the noses of the missiles in it."""
+    b = Block(paints)
+    m = b.m
+    olive, metal, black = m("paint", M.OLIVE), m("metal", M.GUNMETAL), m("gloss", (0.05, 0.052, 0.058))
+    for x, out in ((0.8, 0.4), (13.6, 15.2)):
+        b.box(x, 0, 5.4, x + 1.6, 10.2, 10.6, olive, bottom=None)
+        b.box(out, 6.4, 6.4, out + 0.4, 9.6, 9.6, metal)    # the bolt it turns on
+    a, z = 2.6, 13.4
+    b.box(a, 0.4, a, z, 14.4, z, olive, TILT, top=black, bottom=m("grille", M.GUNMETAL))
+    for y, h, mat in ((2.2, 1.0, metal), (9.6, 1.0, metal), (12.2, 1.4, m("hazard"))):
+        b.box(a - 0.2, y, a - 0.2, z + 0.2, y + h, z + 0.2, mat, TILT)
+    # The front ends of the tubes: a frame and a cross in it, which leaves four openings.
+    t, c = 0.8, 0.6
+    b.box(a, 14.4, a, z, 15.6, a + t, olive, TILT, bottom=None)
+    b.box(a, 14.4, z - t, z, 15.6, z, olive, TILT, bottom=None)
+    for x in (a, z - t): b.box(x, 14.4, a + t, x + t, 15.6, z - t, olive, TILT, bottom=None, front=None, back=None)
+    b.box(8 - c, 14.4, a + t, 8 + c, 15.5, z - t, metal, TILT, bottom=None, front=None, back=None)
+    for x0, x1 in ((a + t, 8 - c), (8 + c, z - t)): b.box(x0, 14.4, 8 - c, x1, 15.5, 8 + c, metal, TILT, bottom=None, left=None, right=None)
+    # The upper two are loaded first. Tipped, the back of the box is its upper side.
+    middle = (a + t + 8 - c) / 2
+    for i in range(missiles):
+        x, w = middle if i % 2 else 16 - middle, 16 - middle if i < 2 else middle
+        for r, y0, y1, color in ((1.5, 14.4, 15.4, M.WHITE), (1.1, 15.4, 16.3, M.RED), (0.6, 16.3, 17.0, M.RED)):
+            b.box(x - r, y0, w - r, x + r, y1, w + r, m("paint", color), TILT, bottom=None)
+    return b
+
+
+def interceptor_item(paints):
+    """Both halves with all four missiles, half a block lower, so that the item's middle is the block's."""
+    b = Block(paints)
+    for half, up in ((interceptor_stand(False, paints), -8), (interceptor_tubes(4, paints), 8)):
+        for p, q, sides, turn, light in half.boxes:
+            lift = lambda v: (v[0], v[1] + up, v[2])
+            b.boxes.append((lift(p), lift(q), sides, turn and (turn[0], turn[1], lift(turn[2])), light))
+    return b
+
+
 def beacon(m):
     """
     The dome of an alarm that's on, a hair around the block model's: its eight sides one by one, from north to the east, as the game lights them up in turn.

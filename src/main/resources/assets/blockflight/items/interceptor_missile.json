@@ -1,0 +1,23 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": "gui",
+        "model": {
+          "type": "minecraft:model",
+          "model": "blockflight:item/interceptor_missile_slot"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:special",
+      "base": "blockflight:item/interceptor_missile",
+      "model": {
+        "type": "blockflight:mesh",
+        "mesh": "interceptor_missile"
+      }
+    }
+  }
+}

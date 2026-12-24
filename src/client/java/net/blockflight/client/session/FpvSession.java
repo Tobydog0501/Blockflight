@@ -103,6 +103,10 @@ public final class FpvSession {
 	/** Server rule: null = no rules received (vanilla server / mod missing), which allows freecam. */
 	private @Nullable Boolean serverAllowsFreecam;
 	private int pendingDroneId = -1;
+	/** How long the server has to say why the drone we flew is gone. */
+	private static final long REASON_NANOS = 1_000_000_000L;
+	/** When it was gone from the world while we flew it (System.nanoTime), or 0. */
+	private long vanishedNanos;
 	private int pendingTicks;
 	/** The flight we asked for is a quick deploy: the server puts the drone level in front of us, standing still. */
 	private boolean deploying;
@@ -408,15 +412,23 @@ public final class FpvSession {
 		tryBegin();
 	}
 
+	/**
+	 * Flying or about to, or it has just ended because the drone was gone from the world. The server removes a destroyed drone first and
+	 * says what happened after that, which can take it a moment (a blast to work out) or arrive a frame later.
+	 */
+	private boolean flyingOrJustLost() {
+		return active || pendingDroneId >= 0 || vanishedNanos != 0 && System.nanoTime() - vanishedNanos < REASON_NANOS;
+	}
+
 	/** The server destroyed the drone we fly: static for a second (the session ends right after). */
 	public void onVideoLost() {
-		if ((active || pendingDroneId >= 0) && !lineOfSight()) {
+		if (flyingOrJustLost() && !lineOfSight()) {
 			LostVideo.start();
 		}
 	}
 
 	public void onSessionEnd(ModPayloads.SessionEndS2C p) {
-		boolean wasFlying = active || pendingDroneId >= 0;
+		boolean wasFlying = flyingOrJustLost();
 		stop();
 		if (wasFlying && !p.reason().isEmpty()) {
 			//? if >=26.1 {
@@ -517,6 +529,7 @@ public final class FpvSession {
 		DroneEntity old = drone;
 		active = false;
 		pendingDroneId = -1;
+		vanishedNanos = 0;
 		deploying = false;
 		pendingWear = null;
 		drone = null;
@@ -565,6 +578,7 @@ public final class FpvSession {
 		}
 		if (drone.isRemoved() || mc.level == null || drone.level() != mc.level) {
 			stop();
+			vanishedNanos = System.nanoTime();
 			return;
 		}
 		long now = System.nanoTime();

@@ -34,12 +34,14 @@ For each version, Stonecutter writes a copy of `src/` with the right blocks comm
 - **Before 1.20.5:** 1.20.1 has no data components and no `StreamCodec`/`CustomPacketPayload`. Item data goes through
   `registry/ItemData` (NBT under the component ids on 1.20.1), and `legacy/` holds small stand-ins for the packet
   classes, which `stonecutter.gradle.kts` points the imports at.
-- **Block entities:** the radar, its screen and the alarm (`block/entity/`) save with `ValueOutput` on 1.21.11+ and with
+- **Block entities:** the radar, its screen, the alarm and the interceptor (`block/entity/`) save with `ValueOutput` on 1.21.11+ and with
   `CompoundTag` before. `registry/ModBlockEntities` creates their types, which each loader does its own way.
   `client/radar/RadarScope` draws the scope for both the HUD and the screen block from one texture
   (`tools/gen_textures.py`); if you move something in the texture, change its position there too.
 - **Resources:** recipes are written in the 1.21.2+ format; the NeoForge build rewrites their ingredients to the
   1.21.1 format, and the Forge build to 1.20.1 (also `"item"`/`"nbt"` results, plural data folders, a `pack.mcmeta`).
+  Loot tables carry their conditions twice, as `condition` for 26.x and as `conditions` for everything older; each version
+  skips the one it doesn't know.
   Item models are written for 1.21.4+ (`items/`: a picture in a slot, the 3D model everywhere else). For 1.21.1 and
   1.20.1 the same two builds wrap `models/item/` in their loader's `separate_transforms` model, which does that there.
 
@@ -57,7 +59,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, mobs, 0.8, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, mobs, 0.8, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -97,7 +99,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.9.1 && git push origin v0.9.1`.
+  2. Tag the commit: `git tag v0.9.2 && git push origin v0.9.2`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -163,6 +165,11 @@ The game test covers:
   slab) and the warhead clear of it, on the server and on the client; back on its normal legs without the warhead, and not raised
   in the air or on its back. The alarms' sirens: one each for a foe, none for a friend, gone once they've run down, and at once
   when the alarm is broken;
+- 0.9.2, the interceptor (`InterceptorTest`): placing it, linked, and only with room for both halves; loading by hand, hopper and
+  dropper, unloading, and what each way of breaking it drops; the radar's switch; friends spared, a foe shot down 2 seconds after
+  the radar found it and a second after the shot; getting away behind a wall; a button's one shot, and one that waits; the radar's
+  own signal; blocked tubes; two interceptors on one radar using one missile; both server rules, and blasts switched off; an armed
+  warhead going off; Freecam left alone (`65-*`);
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -212,13 +219,15 @@ Scripts make all of them, in plain Python with nothing to install. Run these fro
   `shapes.py` has what they're built from: boxes, plates and eight-sided parts, all flat, no curves. `mats.py` paints the materials.
 - `tools/gen_data.py` writes how items are held, the item model files, the block states and most recipes.
 - `tools/gen_textures.py` draws the radar's scope.
-- `tools/gen_sounds.py` computes the alarm's siren (`sounds/siren.ogg`), one wail that `client/sound/AlarmSound` plays in a loop. How it
-  sounds is in the numbers at the top. Only packing it needs a tool, `oggenc` (vorbis-tools), or Docker to run that in.
+- `tools/gen_sounds.py [--copies FOLDER] [sound...]` computes the sounds: the alarm's siren, one wail that `client/sound/AlarmSound` plays in
+  a loop, and an interceptor's shot, once as it's heard at the tubes and once as it's heard at the drone, where it swells for as long as
+  `InterceptorBlockEntity.SHOT_TICKS`. How they sound is in the numbers at the top of each. Only packing them needs a tool, `oggenc`
+  (vorbis-tools), or Docker to run that in. `--copies` also writes WAV files, to listen to.
 
 The mod draws the models in `assets/blockflight/meshes/` itself: `.obj` files, so Blender opens them. The game reads them with
 `model/ObjModel` and expects what the script writes: lengths in centimetres with a drone's nose to -z, each part that can move or be left
 out as a group (`g blade_58`), the point it turns around as a comment (`# pivot motor ...`), its texture as `usemtl`, and a corner's shade
-as a grey vertex colour. Beyond 10 blocks a drone is drawn from its simple `_far` model. The four blocks are normal block models; only what
+as a grey vertex colour. Beyond 10 blocks a drone is drawn from its simple `_far` model. The five blocks are normal block models; only what
 turns on them (the radar's antenna, the alarm's light) is a mesh.
 
 A drone's legs are two parts of their own, the struts (`legs`) and the `feet`: for a warhead too big to fit under the drone,

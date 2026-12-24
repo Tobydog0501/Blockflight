@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "D": "minecraft:dispenser",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "B": "minecraft:iron_block"
+  },
+  "pattern": [
+    "DID",
+    "IRI",
+    "IBI"
+  ],
+  "result": {
+    "id": "blockflight:drone_interceptor"
+  }
+}

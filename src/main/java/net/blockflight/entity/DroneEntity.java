@@ -1395,11 +1395,32 @@ public class DroneEntity extends Entity {
 			}
 		}
 		UUID pilotId = pilot;
-		String reason = destroy(level, source, shot);
+		boolean punched = byPlayer && !shot && !source.is(DamageTypeTags.IS_EXPLOSION);
+		String reason = destroy(level, source, shot ? "message.blockflight.shot_down" : "message.blockflight.drone_destroyed", punched);
 		if (pilotId != null) {
 			PilotSessions.droneDestroyed(level, this, pilotId, reason);
 		}
 		return true;
+	}
+
+	/**
+	 * Shot down by a Drone Interceptor (server side): wrecked, with a blast like that of the smallest HE warhead. Also if its pilot placed the
+	 * interceptor, to practise against it: {@link #hurtServer} would spare the drone then.
+	 *
+	 * @param by whoever placed it, credited with the kills, if they're online
+	 */
+	public void intercept(ServerLevel level, @Nullable Player by) {
+		if (isRemoved()) {
+			return;
+		}
+		UUID pilotId = pilot;
+		Vec3 center = new Vec3(getX(), getY() + CENTER_OFFSET, getZ());
+		String reason = destroy(level, level.damageSources().explosion(this, by), "message.blockflight.intercepted", false);
+		// Before the blast, which takes a moment to work out: the pilot's game wants to know why its drone is gone.
+		if (pilotId != null) {
+			PilotSessions.droneDestroyed(level, this, pilotId, reason);
+		}
+		WarheadEffects.detonate(level, Warhead.of(WarheadType.HE, Warhead.MIN_TNT), this, by, center, new Vec3(0, 1, 0));
 	}
 
 	/**
@@ -1485,15 +1506,16 @@ public class DroneEntity extends Entity {
 	 * safe warhead or dropper load); only a player's punch knocks it down whole, as an item (none for a creative
 	 * player).
 	 *
-	 * @param shot whether a projectile did it
-	 * @return the message for the pilot, if someone was flying it
+	 * @param message what the pilot is told, if someone was flying it
+	 * @param punched whether a player's punch did it
+	 * @return that message, or the variant of it that says what became of an armed payload
 	 */
-	protected String destroy(ServerLevel level, DamageSource source, boolean shot) {
+	protected String destroy(ServerLevel level, DamageSource source, String message, boolean punched) {
 		if (payloadArmed && warhead != null) {
 			// Armed: the hit sets the warhead off, credited to whoever hit it if that's a player, else the pilot (so a
 			// mob shooting the drone down doesn't steal the pilot's kills).
 			detonate(level, culprit(level, source.getEntity()), getX(), getY() + CENTER_OFFSET, getZ());
-			return shot ? "message.blockflight.shot_down_detonated" : "message.blockflight.drone_destroyed_detonated";
+			return message + "_detonated";
 		}
 		boolean released = false;
 		if (payloadArmed && dropper != null && !dropper.isEmpty()) {
@@ -1503,7 +1525,6 @@ public class DroneEntity extends Entity {
 				released = true;
 			}
 		}
-		boolean punched = !shot && !source.is(DamageTypeTags.IS_EXPLOSION) && source.getEntity() instanceof Player;
 		if (!punched) {
 			level.sendParticles(ParticleTypes.POOF, getX(), getY() + CENTER_OFFSET, getZ(), 8, 0.15, 0.1, 0.15, 0.02);
 		} else if (!(source.getEntity() instanceof Player p && p.getAbilities().instabuild)) {
@@ -1515,10 +1536,7 @@ public class DroneEntity extends Entity {
 		}
 		level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.NEUTRAL, 0.8F, 1.4F);
 		discard();
-		if (released) {
-			return shot ? "message.blockflight.shot_down_released" : "message.blockflight.drone_destroyed_released";
-		}
-		return shot ? "message.blockflight.shot_down" : "message.blockflight.drone_destroyed";
+		return released ? message + "_released" : message;
 	}
 
 	@Override

@@ -7,6 +7,7 @@ import net.blockflight.item.BatteryItem;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.item.HandheldJammerItem;
 import net.blockflight.item.HintItem;
+import net.blockflight.item.MissileItem;
 import net.blockflight.item.DroneItem;
 import net.blockflight.item.RadarLinkedBlockItem;
 import net.blockflight.item.RadarMapItem;
@@ -105,6 +106,16 @@ public final class ModItems {
 		/*new Item.Properties());
 		*///?}
 
+	public static final Item DRONE_INTERCEPTOR = register("drone_interceptor",
+		p -> new RadarLinkedBlockItem(ModBlocks.DRONE_INTERCEPTOR, p, "tooltip.blockflight.drone_interceptor"),
+		//? if >=1.21.11 {
+		new Item.Properties().useBlockDescriptionPrefix());
+		//?} else {
+		/*new Item.Properties());
+		*///?}
+	/** Right-click a Drone Interceptor to load it. */
+	public static final Item INTERCEPTOR_MISSILE = register("interceptor_missile", MissileItem::new, new Item.Properties().stacksTo(8));
+
 	private ModItems() {
 	}
 
@@ -186,7 +197,7 @@ public final class ModItems {
 	public static Item[] withModels() {
 		return new Item[] {DRONE_3IN, DRONE, DRONE_7IN, DRONE_10IN, KAMIKAZE_DRONE, CREATIVE_KAMIKAZE_DRONE, GOGGLES, RADIO, LIPO_BATTERY_3IN, LIPO_BATTERY,
 			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, VTX_1W, VTX_1G3,
-			HANDHELD_JAMMER, RADAR_MAP};
+			HANDHELD_JAMMER, RADAR_MAP, INTERCEPTOR_MISSILE};
 	}
 
 	/** The mod's items, in its own creative tab ({@link ModTabs}). */
@@ -216,5 +227,7 @@ public final class ModItems {
 		output.accept(new ItemStack(RADAR_MAP));
 		output.accept(new ItemStack(RADAR_SCREEN));
 		output.accept(new ItemStack(DRONE_ALARM));
+		output.accept(new ItemStack(DRONE_INTERCEPTOR));
+		output.accept(new ItemStack(INTERCEPTOR_MISSILE));
 	}
 }

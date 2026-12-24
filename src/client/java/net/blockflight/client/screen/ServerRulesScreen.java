@@ -162,6 +162,12 @@ public class ServerRulesScreen extends SettingsScreen {
 			r.radarMinHeight + " blocks", "%.0f blocks", "Radars only see drones at least this far above them.");
 		number(s, "Radar detection time", () -> r.radarDelaySeconds, v -> r.radarDelaySeconds = (float) v, 0, ServerConfig.MAX_RADAR_DELAY, 0.5,
 			String.format("%.1f s", r.radarDelaySeconds), "%.1f s", "A drone has to be in view for longer than this before it's detected.");
+		number(s, "Interceptor range", () -> r.interceptorRange, v -> r.interceptorRange = (int) Math.round(v), 0, ServerConfig.MAX_INTERCEPTOR_RANGE, 8,
+			r.interceptorRange == 0 ? "off" : r.interceptorRange + " blocks", "%.0f blocks",
+			"Drone Interceptors shoot at enemies this close to them that their radar tracks. 0 = interceptors off.");
+		number(s, "Interceptor delay", () -> r.interceptorDelaySeconds, v -> r.interceptorDelaySeconds = (float) v, 0, ServerConfig.MAX_INTERCEPTOR_DELAY,
+			0.5, String.format("%.1f s", r.interceptorDelaySeconds), "%.1f s",
+			"How long after its radar has detected a drone an interceptor shoots. The drone blows up a second later, unless it's out of the radar's view by then.");
 		return s;
 	}
 

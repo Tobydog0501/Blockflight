@@ -147,5 +147,23 @@
         "attenuation_distance": 128
       }
     ]
+  },
+  "interceptor.launch": {
+    "subtitle": "subtitles.blockflight.interceptor_launch",
+    "sounds": [
+      {
+        "name": "blockflight:interceptor_launch",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "interceptor.incoming": {
+    "subtitle": "subtitles.blockflight.interceptor_incoming",
+    "sounds": [
+      {
+        "name": "blockflight:interceptor_incoming",
+        "attenuation_distance": 48
+      }
+    ]
   }
 }

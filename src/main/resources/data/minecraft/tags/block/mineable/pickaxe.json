@@ -4,6 +4,7 @@
     "blockflight:drone_jammer",
     "blockflight:drone_radar",
     "blockflight:radar_screen",
-    "blockflight:drone_alarm"
+    "blockflight:drone_alarm",
+    "blockflight:drone_interceptor"
   ]
 }
