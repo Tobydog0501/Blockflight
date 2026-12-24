@@ -35,8 +35,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Drone Radar. Tracks the drones flying above it (see {@link RadarBlockEntity}) and gives a full redstone signal while
- * one of them is an enemy. Those are the drones that aren't its owner's; with an empty hand its owner can switch it to every
- * drone, and back.
+ * one of them is an enemy. Those are the drones that belong neither to its owner nor to someone in their scoreboard team; with an
+ * empty hand its owner can switch it to every drone, and back.
  */
 public class RadarBlock extends Block implements EntityBlock {
 	public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
@@ -58,7 +58,7 @@ public class RadarBlock extends Block implements EntityBlock {
 		return SHAPE;
 	}
 
-	/** Whoever places it owns it: their drones are friends. */
+	/** Whoever places it owns it: their drones and their team's are friends. */
 	@Override
 	public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
 		super.setPlacedBy(level, pos, state, placer, stack);
@@ -67,7 +67,7 @@ public class RadarBlock extends Block implements EntityBlock {
 		}
 	}
 
-	/** The switch: are its owner's drones friends, or is every drone an enemy? */
+	/** The switch: are the drones of its owner and their team friends, or is every drone an enemy? */
 	@Override
 	//? if >=1.20.5 {
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {

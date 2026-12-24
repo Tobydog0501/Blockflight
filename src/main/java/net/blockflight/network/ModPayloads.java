@@ -418,6 +418,38 @@ public final class ModPayloads {
 	}
 
 	/**
+	 * The server asks whether this player's Freecam is off (0.9.4), on join and then every few seconds. {@code question} is a random number that the answer
+	 * has to repeat.
+	 */
+	public record FreecamCheckS2C(long question) implements CustomPacketPayload {
+		public static final Type<FreecamCheckS2C> TYPE = new Type<>(Blockflight.id("freecam_check"));
+		public static final StreamCodec<FriendlyByteBuf, FreecamCheckS2C> CODEC =
+			StreamCodec.of((buf, p) -> buf.writeLong(p.question), buf -> new FreecamCheckS2C(buf.readLong()));
+
+		@Override
+		public Type<FreecamCheckS2C> type() {
+			return TYPE;
+		}
+	}
+
+	/** The answer to {@link FreecamCheckS2C}: whether Freecam is off, neither chosen nor in the air. Sent again when that changes. */
+	public record FreecamAnswerC2S(long question, boolean off) implements CustomPacketPayload {
+		public static final Type<FreecamAnswerC2S> TYPE = new Type<>(Blockflight.id("freecam_answer"));
+		public static final StreamCodec<FriendlyByteBuf, FreecamAnswerC2S> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeLong(p.question);
+				buf.writeBoolean(p.off);
+			},
+			buf -> new FreecamAnswerC2S(buf.readLong(), buf.readBoolean())
+		);
+
+		@Override
+		public Type<FreecamAnswerC2S> type() {
+			return TYPE;
+		}
+	}
+
+	/**
 	 * What a radar display shows: the Portable Radar Map in the player's hand, or the Radar Screen at
 	 * {@code display}. Contacts are relative to the radar; {@code range} is the edge of the scope in blocks.
 	 */
@@ -516,5 +548,10 @@ public final class ModPayloads {
 		Net.toClient(FrameSpecsS2C.TYPE, FrameSpecsS2C.CODEC);
 		Net.toClient(SignalRulesS2C.TYPE, SignalRulesS2C.CODEC);
 		Net.toClient(RadarS2C.TYPE, RadarS2C.CODEC);
+
+		// New packets go down here, each version's after a line like this one.
+		Net.since("0.9.4");
+		Net.toServer(FreecamAnswerC2S.TYPE, FreecamAnswerC2S.CODEC);
+		Net.toClient(FreecamCheckS2C.TYPE, FreecamCheckS2C.CODEC);
 	}
 }

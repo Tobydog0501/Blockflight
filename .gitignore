@@ -10,8 +10,9 @@ remappedSrc/
 run/
 logs/
 
-# training world (a generated save, not part of the mod)
+# generated worlds (saves, not part of the mod)
 training-map/
+frontline-map/
 
 # eclipse
 *.launch

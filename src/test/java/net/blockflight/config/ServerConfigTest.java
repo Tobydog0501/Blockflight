@@ -246,4 +246,16 @@ class ServerConfigTest {
 		assertTrue(json.length() < ModPayloads.MAX_RULES_JSON / 2, "rules JSON is " + json.length() + " chars");
 		assertEquals(json, ServerConfig.parse(json).toJson());
 	}
+
+	@Test
+	void freecamCheck() {
+		assertEquals(ServerConfig.FreecamRule.WARN, ServerConfig.parse("{}").freecamCheck);
+		assertEquals(ServerConfig.FreecamRule.WARN, ServerConfig.parse("{\"allowFreecam\": false}").freecamCheck);
+		for (ServerConfig.FreecamRule rule : ServerConfig.FreecamRule.values()) {
+			assertEquals(rule, ServerConfig.parse("{\"freecamCheck\": \"" + rule + "\"}").freecamCheck);
+		}
+		// A typo or nothing at all: the default.
+		assertEquals(ServerConfig.FreecamRule.WARN, ServerConfig.parse("{\"freecamCheck\": \"kick them\"}").freecamCheck);
+		assertEquals(ServerConfig.FreecamRule.WARN, ServerConfig.parse("{\"freecamCheck\": null}").freecamCheck);
+	}
 }

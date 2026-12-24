@@ -59,7 +59,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, mobs, 0.8, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, freecam, mobs, 0.8, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -99,7 +99,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.9.3 && git push origin v0.9.3`.
+  2. Tag the commit: `git tag v0.9.4 && git push origin v0.9.4`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -173,6 +173,9 @@ The game test covers:
 - 0.9.3, how long a shot takes: half a second up close, twice as long twice as far away, longer for a drone that flies away and shorter for
   one that comes closer; the whoosh in the last second only; getting away out of the interceptor's range; `fired` and `hits`, counted
   and saved;
+- 0.9.4: a radar whose owner is offline sparing the drones of their scoreboard team, and what makes them an enemy again (`InterceptorTest`); the
+  server's Freecam check (`FreecamCheckTest`): the tag following *Fly as*, a Freecam in the air ending when it's no longer allowed, wrong numbers
+  ignored, a warning, a kick with its reason (`66-freecam-kick`), and none for the host;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;

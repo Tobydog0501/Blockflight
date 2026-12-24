@@ -21,6 +21,9 @@ import org.jspecify.annotations.Nullable;
 public final class ServerConfig {
 	public enum QuickDeploy { CREATIVE_ONLY, ALWAYS, NEVER }
 
+	/** See {@link #freecamCheck}. */
+	public enum FreecamRule { OFF, WARN, KICK }
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	/** Bumped when a default or a setting changes in a way existing files should pick up (see {@link #migrate}). */
 	static final int CURRENT_VERSION = 6;
@@ -66,11 +69,14 @@ public final class ServerConfig {
 	public int maxRangeBlocks = 0;
 	/** Let players fly drones placed by someone else. */
 	public boolean allowFlyingOthersDrones = false;
-	/**
-	 * Allow the client-only Freecam drone type. It can only be enforced for clients that have the mod,
-	 * since freecam never talks to the server.
-	 */
+	/** Allow the client-only Freecam drone type. The players' games obey this; {@link #freecamCheck} asks them whether they do. */
 	public boolean allowFreecam = true;
+	/**
+	 * The server asks every player's game, on join and every few seconds, whether its Freecam is off ({@code FreecamCheck}). This is what happens to a player
+	 * whose game says it's on, or doesn't answer, where {@link #allowFreecam} is false. WARN: they're told, and so are the operators. KICK: they're
+	 * disconnected and told why (never the host of a singleplayer or LAN world). OFF: nobody is asked at all.
+	 */
+	public FreecamRule freecamCheck = FreecamRule.WARN;
 	/**
 	 * Strongest warhead allowed, for every type (HE, thermobaric, AP; kamikaze or dropped). A warhead is as strong as its
 	 * TNT (2 per TNT, up to 16; creeper = 3, TNT = 4, charged creeper = 6; a Creative Warhead up to 500) but never
@@ -188,6 +194,8 @@ public final class ServerConfig {
 		try {
 			// A client older than 0.6.1 sends no frames: keep the ones we have.
 			cfg = parse(json, instance.frames);
+			// And one older than 0.9.4 doesn't know this rule.
+			if (cfg != null && !JsonParser.parseString(json).getAsJsonObject().has("freecamCheck")) cfg.freecamCheck = instance.freecamCheck;
 		} catch (RuntimeException e) {
 			return false;
 		}
@@ -259,6 +267,7 @@ public final class ServerConfig {
 		}
 		cfg.frames = FrameSpecs.read(frames);
 		if (cfg.quickDeploy == null) cfg.quickDeploy = QuickDeploy.CREATIVE_ONLY;
+		if (cfg.freecamCheck == null) cfg.freecamCheck = FreecamRule.WARN;
 		migrate(cfg);
 		cfg.kamikazeMaxExplosionPower = Float.isFinite(cfg.kamikazeMaxExplosionPower)
 			? Math.max(0, Math.min(MAX_EXPLOSION_POWER, cfg.kamikazeMaxExplosionPower)) : MAX_EXPLOSION_POWER;

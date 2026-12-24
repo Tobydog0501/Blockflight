@@ -28,6 +28,7 @@ import net.blockflight.network.ModPayloads.DroneWearC2S;
 import net.blockflight.network.ModPayloads.DroneWearS2C;
 import net.blockflight.network.ModPayloads.RulesRequestC2S;
 import net.blockflight.network.ModPayloads.FrameSpecsS2C;
+import net.blockflight.network.ModPayloads.FreecamAnswerC2S;
 import net.blockflight.network.ModPayloads.RulesS2C;
 import net.blockflight.network.ModPayloads.ServerRules2S2C;
 import net.blockflight.network.ModPayloads.SetRulesC2S;
@@ -105,22 +106,26 @@ public final class PilotSessions {
 		Net.receive(SetCreativeWarheadC2S.TYPE, (p, player) -> CreativeWarheadItem.set(
 			player, p.offhand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, WarheadType.byOrdinal(p.warheadType()), p.power()));
 		Net.receive(DropC2S.TYPE, (p, player) -> drop(player, p));
+		Net.receive(FreecamAnswerC2S.TYPE, (p, player) -> FreecamCheck.onAnswer(player, p));
 	}
 
 	// Loader events (wired up in BlockflightFabric / BlockflightNeoForge).
 
 	public static void onJoin(ServerPlayer player) {
 		sendRules(player);
+		FreecamCheck.onJoin(player);
 	}
 
 	public static void onDisconnect(ServerPlayer player) {
 		end(player, null);
+		FreecamCheck.onDisconnect(player);
 	}
 
 	public static void onServerTick(MinecraftServer server) {
 		tick(server);
 		ThermobaricBlasts.tick(server);
 		RadarFeeds.tick(server);
+		FreecamCheck.tick(server);
 	}
 
 	/**
@@ -142,6 +147,7 @@ public final class PilotSessions {
 		SESSIONS.clear();
 		FALLING.clear();
 		ThermobaricBlasts.clear();
+		FreecamCheck.clear();
 	}
 
 	/** Whether anyone on the server is flying a drone right now (cheap; mobs check it before looking for drones). */
@@ -218,11 +224,20 @@ public final class PilotSessions {
 
 	/** Whether a player may change the server rules: the singleplayer/LAN host, or an operator. */
 	public static boolean canEditRules(ServerPlayer player) {
+		//? if >=1.21.11 {
+		return isHost(player) || player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		//?} else {
+		/*return isHost(player) || player.hasPermissions(2);
+		*///?}
+	}
+
+	/** Whether this is the player whose game runs the server: singleplayer, or the host of a LAN world. */
+	static boolean isHost(ServerPlayer player) {
 		MinecraftServer server = level(player).getServer();
 		//? if >=1.21.11 {
-		return server.isSingleplayerOwner(player.nameAndId()) || player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		return server.isSingleplayerOwner(player.nameAndId());
 		//?} else {
-		/*return server.isSingleplayerOwner(player.getGameProfile()) || player.hasPermissions(2);
+		/*return server.isSingleplayerOwner(player.getGameProfile());
 		*///?}
 	}
 
@@ -251,10 +266,14 @@ public final class PilotSessions {
 		} else {
 			Blockflight.LOGGER.info("{} changed the Blockflight server rules", player.getName().getString());
 		}
-		for (ServerPlayer p : level(player).getServer().getPlayerList().getPlayers()) {
-			sendRules(p);
-		}
+		rulesChanged(level(player).getServer());
 		sendRulesJson(player);
+	}
+
+	/** Tells everyone the rules as they are now. */
+	public static void rulesChanged(MinecraftServer server) {
+		server.getPlayerList().getPlayers().forEach(PilotSessions::sendRules);
+		FreecamCheck.askAgain();
 	}
 
 	/** Horizontal control range in blocks for this server. */

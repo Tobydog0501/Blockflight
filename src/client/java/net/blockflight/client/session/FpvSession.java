@@ -102,6 +102,9 @@ public final class FpvSession {
 	private int nextLocalId = -1000;
 	/** Server rule: null = no rules received (vanilla server / mod missing), which allows freecam. */
 	private @Nullable Boolean serverAllowsFreecam;
+	/** The number of the server's last question whether our Freecam is off (null: it hasn't asked), and what we answered. */
+	private @Nullable Long freecamQuestion;
+	private boolean freecamAnswer;
 	private int pendingDroneId = -1;
 	/** How long the server has to say why the drone we flew is gone. */
 	private static final long REASON_NANOS = 1_000_000_000L;
@@ -265,11 +268,7 @@ public final class FpvSession {
 			return true;
 		}
 		if (!serverHasMod()) {
-			//? if >=26.1 {
-			Minecraft.getInstance().gui.hud.setOverlayMessage(Component.translatable("message.blockflight.freecam_fallback"), false);
-			//?} else {
-			/*Minecraft.getInstance().gui.setOverlayMessage(Component.translatable("message.blockflight.freecam_fallback"), false);
-			*///?}
+			overlay("message.blockflight.freecam_fallback");
 			return true;
 		}
 		return false;
@@ -293,9 +292,30 @@ public final class FpvSession {
 		stop();
 	}
 
-	/** Server rules arrive on join when the server has the mod. */
+	/** Server rules arrive on join when the server has the mod, and again when they change. */
 	public void onServerRules(ModPayloads.ServerRulesS2C rules) {
 		serverAllowsFreecam = rules.allowFreecam();
+		if (!rules.allowFreecam() && active && kind == Kind.FREECAM && !ReplayModCompat.inReplay()) {
+			stop();
+			overlay("message.blockflight.freecam_disabled");
+		}
+	}
+
+	/** The server asks whether our Freecam is off. */
+	public void onFreecamCheck(ModPayloads.FreecamCheckS2C p) {
+		freecamQuestion = p.question();
+		answerFreecamCheck(p.question());
+	}
+
+	private void answerFreecamCheck(long question) {
+		freecamAnswer = freecamOff();
+		ClientNet.send(new ModPayloads.FreecamAnswerC2S(question, freecamAnswer));
+	}
+
+	/** Freecam is off: there's none in the air, and none can be started, because the server doesn't allow it or because "Fly as" is the drone entity. */
+	private boolean freecamOff() {
+		return !(active && kind == Kind.FREECAM)
+			&& (Boolean.FALSE.equals(serverAllowsFreecam) || ClientConfig.get().droneType != ClientConfig.DroneType.FREECAM);
 	}
 
 	public void onServerRules2(ModPayloads.ServerRules2S2C rules) {
@@ -356,6 +376,7 @@ public final class FpvSession {
 	public void onDisconnect() {
 		stop();
 		serverAllowsFreecam = null;
+		freecamQuestion = null;
 		rules2 = null;
 		SignalBlocks.resetRules();
 	}
@@ -367,11 +388,7 @@ public final class FpvSession {
 		boolean replay = ReplayModCompat.inReplay();
 		// The recorded server's rule doesn't apply to watching its recording.
 		if (!replay && Boolean.FALSE.equals(serverAllowsFreecam)) {
-			//? if >=26.1 {
-			mc.gui.hud.setOverlayMessage(Component.translatable("message.blockflight.freecam_disabled"), false);
-			//?} else {
-			/*mc.gui.setOverlayMessage(Component.translatable("message.blockflight.freecam_disabled"), false);
-			*///?}
+			overlay("message.blockflight.freecam_disabled");
 			return;
 		}
 		//? if >=1.21.11 {
@@ -431,11 +448,7 @@ public final class FpvSession {
 		boolean wasFlying = flyingOrJustLost();
 		stop();
 		if (wasFlying && !p.reason().isEmpty()) {
-			//? if >=26.1 {
-			Minecraft.getInstance().gui.hud.setOverlayMessage(Component.translatable(p.reason()), false);
-			//?} else {
-			/*Minecraft.getInstance().gui.setOverlayMessage(Component.translatable(p.reason()), false);
-			*///?}
+			overlay(p.reason());
 		}
 	}
 
@@ -511,11 +524,7 @@ public final class FpvSession {
 			onWear(wear);
 		}
 		if (k == Kind.FREECAM && ClientConfig.get().vision == ClientConfig.Vision.DRONE_LIGHT) {
-			//? if >=26.1 {
-			mc.gui.hud.setOverlayMessage(Component.translatable("message.blockflight.light_needs_server"), false);
-			//?} else {
-			/*mc.gui.setOverlayMessage(Component.translatable("message.blockflight.light_needs_server"), false);
-			*///?}
+			overlay("message.blockflight.light_needs_server");
 		}
 		// Read the sticks now so arming checks never see stale values from a previous flight.
 		JoystickManager.get().poll();
@@ -863,6 +872,8 @@ public final class FpvSession {
 			if (active || pendingDroneId >= 0) stop();
 			return;
 		}
+		Long question = freecamQuestion;
+		if (question != null && freecamOff() != freecamAnswer) answerFreecamCheck(question);
 		if (Bindings.fired(Action.TOGGLE_GOGGLES)) {
 			if (VideoReceiver.get().watching()) {
 				VideoReceiver.get().stop(); // goggles off

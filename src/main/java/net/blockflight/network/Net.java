@@ -15,10 +15,14 @@ import java.util.function.Consumer;
 /*import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 *///?} elif forge {
-/*import net.blockflight.Blockflight;
+/*import java.util.LinkedHashMap;
+import net.blockflight.Blockflight;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.network.ConnectionData;
 import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
@@ -38,14 +42,26 @@ public final class Net {
 	/*private static final Map<CustomPacketPayload.Type<?>, BiConsumer<?, ServerPlayer>> SERVER_HANDLERS = new HashMap<>();
 	private static final Map<CustomPacketPayload.Type<?>, Consumer<?>> CLIENT_HANDLERS = new HashMap<>();
 
-	private record Kind<T extends CustomPacketPayload>(CustomPacketPayload.Type<T> type, StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
+	private record Kind<T extends CustomPacketPayload>(CustomPacketPayload.Type<T> type, StreamCodec<? super RegistryFriendlyByteBuf, T> codec, String group) {
 	}
 
 	private static final List<Kind<?>> TO_SERVER = new ArrayList<>();
 	private static final List<Kind<?>> TO_CLIENT = new ArrayList<>();
+	// Which packets belong together (see since).
+	private static String group = "main";
 	*///?}
 
 	private Net() {
+	}
+
+	/**
+	 * The packets declared after this are new in that version. It only matters on Forge, where the packets of a channel are numbered in a row: these get a
+	 * channel of their own, so that an older version on the other side still understands all the others, and {@link #canSend} tells that it doesn't know these.
+	 */
+	static void since(String version) {
+		//? if !fabric {
+		/*group = "since_" + version;
+		*///?}
 	}
 
 	/** Declares a client-to-server packet. */
@@ -55,7 +71,7 @@ public final class Net {
 		//?} elif fabric {
 		/*PayloadTypeRegistry.playC2S().register(type, codec);
 		*///?} else {
-		/*TO_SERVER.add(new Kind<>(type, codec));
+		/*TO_SERVER.add(new Kind<>(type, codec, group));
 		*///?}
 	}
 
@@ -66,7 +82,7 @@ public final class Net {
 		//?} elif fabric {
 		/*PayloadTypeRegistry.playS2C().register(type, codec);
 		*///?} else {
-		/*TO_CLIENT.add(new Kind<>(type, codec));
+		/*TO_CLIENT.add(new Kind<>(type, codec, group));
 		*///?}
 	}
 
@@ -86,7 +102,7 @@ public final class Net {
 		//?} elif neoforge {
 		/*return player.connection.hasChannel(type);
 		*///?} else {
-		/*return canSend(player.connection.connection);
+		/*return canSend(player.connection.connection, type);
 		*///?}
 	}
 
@@ -96,7 +112,7 @@ public final class Net {
 		//?} elif neoforge {
 		/*PacketDistributor.sendToPlayer(player, payload);
 		*///?} else {
-		/*channel().send(PacketDistributor.PLAYER.with(() -> player), new Envelope(payload));
+		/*channel(payload.type()).send(PacketDistributor.PLAYER.with(() -> player), new Envelope(payload));
 		*///?}
 	}
 
@@ -135,51 +151,73 @@ public final class Net {
 	*///?}
 
 	//? if forge {
-	/*// Forge 1.20.1: every packet travels in an Envelope on one SimpleChannel, tagged with its index in TO_SERVER then
-	// TO_CLIENT. The channel accepts a missing mod on the other side, so a client with the mod can still join a server
-	// without it, and the other way round, like on Fabric.
+	/*// Forge 1.20.1: every packet travels in an Envelope on a SimpleChannel, tagged with its number there: first the channel's packets to the
+	// server, then those to the client. One channel has the packets up to 0.9.3, and each version that adds some has another (see since). The
+	// channels accept a missing mod on the other side, so a client with the mod can still join a server without it, and the other way round, like
+	// on Fabric.
 	private static final String PROTOCOL = "1";
-	private static final Map<CustomPacketPayload.Type<?>, Integer> INDEX = new HashMap<>();
-	private static final List<Kind<?>> ALL = new ArrayList<>();
-	private static SimpleChannel channel;
+	private static final Map<CustomPacketPayload.Type<?>, Channel> CHANNELS = new HashMap<>();
+
+	private static final class Channel {
+		final ResourceLocation id;
+		final List<Kind<?>> kinds = new ArrayList<>();
+		final Map<CustomPacketPayload.Type<?>, Integer> numbers = new HashMap<>();
+		SimpleChannel simple;
+
+		Channel(ResourceLocation id) {
+			this.id = id;
+		}
+
+		void add(Kind<?> kind) {
+			numbers.put(kind.type(), kinds.size());
+			kinds.add(kind);
+			CHANNELS.put(kind.type(), this);
+		}
+	}
 
 	public record Envelope(CustomPacketPayload payload) {
 		@SuppressWarnings("unchecked")
-		void encode(FriendlyByteBuf buf) {
-			int i = INDEX.get(payload.type());
+		void encode(Channel channel, FriendlyByteBuf buf) {
+			int i = channel.numbers.get(payload.type());
 			buf.writeVarInt(i);
-			((Kind<CustomPacketPayload>) ALL.get(i)).codec().encode(buf, payload);
+			((Kind<CustomPacketPayload>) channel.kinds.get(i)).codec().encode(buf, payload);
 		}
 
-		static Envelope decode(FriendlyByteBuf buf) {
-			return new Envelope(ALL.get(buf.readVarInt()).codec().decode(buf));
+		static Envelope decode(Channel channel, FriendlyByteBuf buf) {
+			return new Envelope(channel.kinds.get(buf.readVarInt()).codec().decode(buf));
 		}
 	}
 
-	// Creates the channel (from the mod constructor, after ModPayloads.init has declared the packets).
+	// Creates the channels (from the mod constructor, after ModPayloads.init has declared the packets).
 	public static void register() {
-		ALL.addAll(TO_SERVER);
-		ALL.addAll(TO_CLIENT);
-		for (int i = 0; i < ALL.size(); i++) INDEX.put(ALL.get(i).type(), i);
-		channel = NetworkRegistry.ChannelBuilder.named(Blockflight.id("main"))
-			.networkProtocolVersion(() -> PROTOCOL)
-			.clientAcceptedVersions(NetworkRegistry.acceptMissingOr(PROTOCOL))
-			.serverAcceptedVersions(NetworkRegistry.acceptMissingOr(PROTOCOL))
-			.simpleChannel();
-		channel.messageBuilder(Envelope.class, 0)
-			.encoder(Envelope::encode)
-			.decoder(Envelope::decode)
-			.consumerMainThread((envelope, context) -> handle(envelope.payload(), context.get().getDirection(), context.get().getSender()))
-			.add();
+		Map<String, Channel> groups = new LinkedHashMap<>();
+		for (Kind<?> k : TO_SERVER) groups.computeIfAbsent(k.group(), g -> new Channel(Blockflight.id(g))).add(k);
+		for (Kind<?> k : TO_CLIENT) groups.computeIfAbsent(k.group(), g -> new Channel(Blockflight.id(g))).add(k);
+		groups.values().forEach(channel -> {
+			channel.simple = NetworkRegistry.ChannelBuilder.named(channel.id)
+				.networkProtocolVersion(() -> PROTOCOL)
+				.clientAcceptedVersions(NetworkRegistry.acceptMissingOr(PROTOCOL))
+				.serverAcceptedVersions(NetworkRegistry.acceptMissingOr(PROTOCOL))
+				.simpleChannel();
+			channel.simple.messageBuilder(Envelope.class, 0)
+				.encoder((envelope, buf) -> envelope.encode(channel, buf))
+				.decoder(buf -> Envelope.decode(channel, buf))
+				.consumerMainThread((envelope, context) -> handle(envelope.payload(), context.get().getDirection(), context.get().getSender()))
+				.add();
+		});
 	}
 
-	public static SimpleChannel channel() {
-		return channel;
+	// The channel that this packet travels in.
+	public static SimpleChannel channel(CustomPacketPayload.Type<?> type) {
+		return CHANNELS.get(type).simple;
 	}
 
-	// Whether the other end of the connection has the mod's channel.
-	public static boolean canSend(Connection connection) {
-		return channel.isRemotePresent(connection);
+	// Whether the other end of the connection has the mod, in a version that knows this packet. It says so in the list of its channels while it logs in.
+	// Forge's isRemotePresent also believes the list a client sends after that, which repeats all of the server's channels, known or not.
+	public static boolean canSend(Connection connection, CustomPacketPayload.Type<?> type) {
+		Channel channel = CHANNELS.get(type);
+		ConnectionData login = NetworkHooks.getConnectionData(connection);
+		return login != null ? login.getChannels().containsKey(channel.id) : channel.simple.isRemotePresent(connection);
 	}
 
 	@SuppressWarnings("unchecked")

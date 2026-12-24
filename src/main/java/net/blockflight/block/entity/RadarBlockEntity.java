@@ -1,5 +1,8 @@
 package net.blockflight.block.entity;
 
+//? if >=1.21.11 {
+import com.mojang.serialization.Codec;
+//?}
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,6 +30,7 @@ import net.minecraft.core.UUIDUtil;
 /*import net.minecraft.nbt.CompoundTag;
 *///?}
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
@@ -39,12 +43,13 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 //?}
+import net.minecraft.world.scores.PlayerTeam;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A Drone Radar at work: every tick it looks for the airborne drones it gets an echo from ({@link RadarBeam}), tracks
- * them ({@link RadarTracks}), and powers its block while one of them is an enemy: not its owner's, or any drone at all if the
- * owner has switched it to that. Only drone entities can be seen: a Freecam rig isn't in the world.
+ * them ({@link RadarTracks}), and powers its block while one of them is an enemy: neither its owner's nor their team's, or any drone
+ * at all if the owner has switched it to that. Only drone entities can be seen: a Freecam rig isn't in the world.
  */
 public class RadarBlockEntity extends BlockEntity {
 	/** The height of the antenna's middle in the block (as RadarRenderer draws it). */
@@ -58,8 +63,10 @@ public class RadarBlockEntity extends BlockEntity {
 	private final RadarTracks tracks = new RadarTracks();
 	/** The enemies that an interceptor is shooting at. */
 	private final Map<UUID, Claim> claims = new HashMap<>();
-	/** Who placed it: their drones are friends. Null (placed by a command): nobody's are. */
+	/** Who placed it: their drones and those of their scoreboard team are friends. Null (placed by a command): nobody's are. */
 	private @Nullable UUID owner;
+	/** What the owner was called when they were last online: teams go by name, and the radar has to know theirs while they're away too. */
+	private @Nullable String ownerName;
 	/** Its owner's drones are enemies too, to practise against their own defences. */
 	private boolean everyoneIsEnemy;
 	private long lastTick = Long.MIN_VALUE;
@@ -75,6 +82,10 @@ public class RadarBlockEntity extends BlockEntity {
 
 	public void setOwner(@Nullable UUID owner) {
 		this.owner = owner;
+		ownerName = null;
+		if (level instanceof ServerLevel here) {
+			learnOwnersName(here);
+		}
 		setChanged();
 	}
 
@@ -82,7 +93,7 @@ public class RadarBlockEntity extends BlockEntity {
 		return owner;
 	}
 
-	/** Whether even its owner's drones are enemies. */
+	/** Whether even the drones of its owner and their team are enemies. */
 	public boolean everyoneIsEnemy() {
 		return everyoneIsEnemy;
 	}
@@ -155,6 +166,7 @@ public class RadarBlockEntity extends BlockEntity {
 	public void serverTick(ServerLevel level, BlockPos pos, BlockState state) {
 		long time = level.getGameTime();
 		lastTick = time;
+		learnOwnersName(level);
 		ServerConfig cfg = ServerConfig.get();
 		if (cfg.radarRange <= 0) {
 			tracks.clear();
@@ -175,16 +187,37 @@ public class RadarBlockEntity extends BlockEntity {
 			return List.of();
 		}
 		RadarBeam.Field field = field(level, pos);
+		PlayerTeam team = ownerName != null ? level.getScoreboard().getPlayersTeam(ownerName) : null;
 		List<RadarTracks.Echo> echoes = new ArrayList<>();
 		for (DroneEntity d : drones) {
 			double height = d.getY() + DroneEntity.CENTER_OFFSET - pos.getY();
 			// Too low doesn't count anyway: don't look.
 			if (height >= cfg.radarMinHeight && sees(field, pos, d, cfg.radarRange)) {
-				echoes.add(new RadarTracks.Echo(d.getUUID(), d.getX() - pos.getX() - 0.5, height, d.getZ() - pos.getZ() - 0.5,
-					!everyoneIsEnemy && owner != null && owner.equals(d.getOwner())));
+				echoes.add(new RadarTracks.Echo(d.getUUID(), d.getX() - pos.getX() - 0.5, height, d.getZ() - pos.getZ() - 0.5, isFriend(level, d, team)));
 			}
 		}
 		return echoes;
+	}
+
+	private void learnOwnersName(ServerLevel level) {
+		ServerPlayer player = owner != null ? level.getServer().getPlayerList().getPlayer(owner) : null;
+		if (player != null && !player.getScoreboardName().equals(ownerName)) {
+			ownerName = player.getScoreboardName();
+			setChanged();
+		}
+	}
+
+	/** The owner's drone, or one that belongs to a player in the owner's {@code team}. It goes by whose drone it is, not by who flies it. */
+	private boolean isFriend(ServerLevel level, DroneEntity drone, @Nullable PlayerTeam team) {
+		UUID theirs = drone.getOwner();
+		if (everyoneIsEnemy || owner == null || theirs == null) {
+			return false;
+		}
+		if (owner.equals(theirs)) {
+			return true;
+		}
+		ServerPlayer player = team != null ? level.getServer().getPlayerList().getPlayer(theirs) : null;
+		return player != null && team.isAlliedTo(level.getScoreboard().getPlayersTeam(player.getScoreboardName()));
 	}
 
 	/** Whether a radar here, with this range, gets an echo from the drone. */
@@ -242,6 +275,7 @@ public class RadarBlockEntity extends BlockEntity {
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.storeNullable("owner", UUIDUtil.CODEC, owner);
+		output.storeNullable("owner_name", Codec.STRING, ownerName);
 		output.putBoolean("everyone_is_enemy", everyoneIsEnemy);
 	}
 
@@ -249,6 +283,7 @@ public class RadarBlockEntity extends BlockEntity {
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
+		ownerName = input.read("owner_name", Codec.STRING).orElse(null);
 		everyoneIsEnemy = input.getBooleanOr("everyone_is_enemy", false);
 	}
 	//?} elif >=1.20.5 {
@@ -256,6 +291,7 @@ public class RadarBlockEntity extends BlockEntity {
 	protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.saveAdditional(tag, registries);
 		if (owner != null) tag.putUUID("owner", owner);
+		if (ownerName != null) tag.putString("owner_name", ownerName);
 		tag.putBoolean("everyone_is_enemy", everyoneIsEnemy);
 	}
 
@@ -263,6 +299,7 @@ public class RadarBlockEntity extends BlockEntity {
 	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.loadAdditional(tag, registries);
 		owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
+		ownerName = tag.contains("owner_name") ? tag.getString("owner_name") : null;
 		everyoneIsEnemy = tag.getBoolean("everyone_is_enemy");
 	}
 	*///?} else {
@@ -270,6 +307,7 @@ public class RadarBlockEntity extends BlockEntity {
 	protected void saveAdditional(CompoundTag tag) {
 		super.saveAdditional(tag);
 		if (owner != null) tag.putUUID("owner", owner);
+		if (ownerName != null) tag.putString("owner_name", ownerName);
 		tag.putBoolean("everyone_is_enemy", everyoneIsEnemy);
 	}
 
@@ -277,6 +315,7 @@ public class RadarBlockEntity extends BlockEntity {
 	public void load(CompoundTag tag) {
 		super.load(tag);
 		owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
+		ownerName = tag.contains("owner_name") ? tag.getString("owner_name") : null;
 		everyoneIsEnemy = tag.getBoolean("everyone_is_enemy");
 	}
 	*///?}

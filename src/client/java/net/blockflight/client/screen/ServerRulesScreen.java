@@ -111,6 +111,14 @@ public class ServerRulesScreen extends SettingsScreen {
 			"Hard cap on control range. 0 = limited only by the view distance.");
 		toggle(s, "Fly others' drones", () -> r.allowFlyingOthersDrones, v -> r.allowFlyingOthersDrones = v);
 		toggle(s, "Allow Freecam drones", () -> r.allowFreecam, v -> r.allowFreecam = v);
+		choice(s, r, "Freecam check", List.of(ServerConfig.FreecamRule.values()), () -> r.freecamCheck, v -> r.freecamCheck = v,
+			v -> switch (v) {
+				case OFF -> "Don't ask";
+				case WARN -> "Warn";
+				case KICK -> "Kick";
+			},
+			"The server asks every player's game whether its Freecam is off. If you don't allow Freecam: what happens to players whose game says it's on, or doesn't "
+				+ "answer (Blockflight before 0.9.4). Warn: they and the operators are told. Kick: they're disconnected.");
 		toggle(s, "GPS Rescue", () -> r.allowGpsRescue, v -> r.allowGpsRescue = v);
 		toggle(s, "Watching others' video", () -> r.allowSpectating, v -> r.allowSpectating = v);
 		toggle(s, "Survival wear", () -> r.persistentWear, v -> r.persistentWear = v,
@@ -203,7 +211,12 @@ public class ServerRulesScreen extends SettingsScreen {
 
 	private <T> void choice(List<Setting> s, ServerConfig r, String label, List<T> values, java.util.function.Supplier<T> get,
 		java.util.function.Consumer<T> set, java.util.function.Function<T, String> name) {
-		s.add(canEdit ? new Setting.Choice<>(label, values, get, set, name, false) : new Setting.Info(label, name.apply(get.get())));
+		choice(s, r, label, values, get, set, name, "");
+	}
+
+	private <T> void choice(List<Setting> s, ServerConfig r, String label, List<T> values, java.util.function.Supplier<T> get,
+		java.util.function.Consumer<T> set, java.util.function.Function<T, String> name, String tooltip) {
+		s.add(canEdit ? new Setting.Choice<>(label, values, get, set, name, false, tooltip) : new Setting.Info(label, name.apply(get.get())));
 	}
 
 	@Override

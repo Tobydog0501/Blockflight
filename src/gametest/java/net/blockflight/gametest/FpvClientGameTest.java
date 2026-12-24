@@ -89,13 +89,22 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ClientConfig.get().wind.enabled = false;
 		});
 
+		if ("freecam".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+			try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+				ctx.waitTicks(20);
+				FreecamCheckTest.inSingleplayer(ctx, world);
+			}
+			FreecamCheckTest.onServer(ctx);
+			return;
+		}
+
 		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
 			world.getServer().runCommand("gamemode creative @a");
 			world.getServer().runCommand("time set day");
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / 0.8 / hitboxes / kamikaze: just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / 0.8 / hitboxes / kamikaze (freecam: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				Looks.run(ctx, world);
@@ -212,6 +221,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ctx.takeScreenshot("11-pilot-view-after-exit");
 
 			freecam(ctx, world);
+			FreecamCheckTest.inSingleplayer(ctx, world);
 			signalSettings(ctx);
 			fadingOsd(ctx);
 			osdEditor(ctx);
@@ -233,6 +243,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		}
 
 		multiplayer(ctx);
+		FreecamCheckTest.onServer(ctx);
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(null));
 	}
 

@@ -38,7 +38,7 @@ public final class ClientNet {
 		return connection != null && connection.hasChannel(type);
 		*///?} else {
 		/*ClientPacketListener connection = Minecraft.getInstance().getConnection();
-		return connection != null && Net.canSend(connection.getConnection());
+		return connection != null && Net.canSend(connection.getConnection(), type);
 		*///?}
 	}
 
@@ -46,7 +46,7 @@ public final class ClientNet {
 		//? if fabric {
 		ClientPlayNetworking.send(payload);
 		//?} elif forge {
-		/*Net.channel().sendToServer(new Net.Envelope(payload));
+		/*Net.channel(payload.type()).sendToServer(new Net.Envelope(payload));
 		*///?} elif >=1.21.11 {
 		/*ClientPacketDistributor.sendToServer(payload);
 		*///?} else {

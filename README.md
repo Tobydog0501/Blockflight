@@ -230,9 +230,10 @@ more than a second (server rules *Radar minimum height*, *Radar detection time* 
 - **The scope** is north up, with a ring every quarter of the range. The antenna turns once a second, and each point is
   where the drone was when the beam last passed, with its height above the radar. A drone that drops out of view keeps
   its last point for 2 seconds.
-- **Red or green:** green points are drones that belong to whoever placed the radar. They don't set off the alarm or the
-  redstone signal. It goes by the drone, not the pilot, so a stolen drone still shows green. To practise against your own
-  defences, right-click your radar with an empty hand: then every drone is an enemy, yours too. Do it again to switch back.
+- **Red or green:** green points are drones that belong to whoever placed the radar, or to a player in the same scoreboard
+  team (`/team`). They don't set off the alarm or the redstone signal, and interceptors leave them alone. It goes by the drone,
+  not the pilot, so a stolen drone still shows green. To practise against your own defences, right-click your radar with an empty
+  hand: then every drone is an enemy, yours and your team's too. Do it again to switch back.
 - **Freecam** can't be detected, jammed or shot down: it's a camera, not a drone in the world.
 
 ### Drone Interceptor
@@ -257,7 +258,8 @@ points) its radar tracks, as long as redstone has it switched on.
   Kills count for whoever placed the interceptor.
 - Server rules: *Interceptor range* (0 = off), *Interceptor delay*, the 2 seconds, and *Missile speed* (180 km/h).
 - For maps with commands: `/data get block` shows how many missiles it has shot (`fired`) and how many drones it has shot down (`hits`). Ask
-  its lower half.
+  its lower half. A radar can belong to a team without a player: give it any `owner` and, as `owner_name`, a name you've put in the team, e.g.
+  `/team join red RedBase` and `/data merge block <pos> {owner:[I;0,0,0,1],owner_name:"RedBase"}`.
 
 ## Keys
 
@@ -316,11 +318,29 @@ arrow keys pitch and roll.
   Tiny Whoop, 7" Long Range, 10" Heavy Lift).
 - `config/blockflight-server.json`: server rules, also editable in-game under *K → Server Rules* by the host and
   operators. Among them: `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
-  `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
+  `freecamCheck` (see below), `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
   `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),
   `interceptorDelaySeconds`, `interceptorSpeedKmh`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
   `5in`, `7in`, `10in`; a value left out keeps its default).
+
+### No Freecam on your server
+
+A Freecam is a camera on the player's computer: it flies through everything, and nobody sees it. That's unfair in PVP. Two rules in
+`config/blockflight-server.json`, or in *K → Server Rules*:
+
+- `allowFreecam`: `false` = nobody can start one, and one that's flying ends at once.
+- `freecamCheck`: the server asks every player's game whether its Freecam is off, on join and every 10 seconds, with a random number that the answer
+  has to repeat. This is what happens to a player whose game says it's on, or doesn't answer for 30 seconds (Blockflight before 0.9.4):
+  - `WARN` (default): the player and the operators are told.
+  - `KICK`: the player is disconnected and told why. Never the host of a singleplayer or LAN world.
+  - `OFF`: nobody is asked.
+
+For maps and other mods: whoever fails the check has the scoreboard tag `blockflight.freecam`, also where Freecam is allowed. So a map can say
+`/execute if entity @a[tag=blockflight.freecam]`, and it's up to date within a moment when somebody changes *Fly as*.
+
+The answer comes from the player's own computer. That finds forgotten settings and old versions, but somebody who rewrites the mod can make it lie, and
+no server can see through that. It also knows nothing about the freecams of other mods.
 
 **Upgrading to 0.6.0:** old Kamikaze Drones still work: placed ones, and old items when you place them, are a 5" with
 a pack and an HE warhead of the same strength. Old FPV Drones and LiPos are the new 5" ones.

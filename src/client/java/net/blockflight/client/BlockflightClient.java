@@ -72,6 +72,9 @@ public final class BlockflightClient {
 		ClientNet.receive(ModPayloads.SignalRulesS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) SignalBlocks.setWaterLossPercent(p.waterLossPercent());
 		});
+		ClientNet.receive(ModPayloads.FreecamCheckS2C.TYPE, p -> {
+			if (!ReplayModCompat.inReplay()) FpvSession.get().onFreecamCheck(p);
+		});
 		// A replay shows the radar as it was recorded.
 		ClientNet.receive(ModPayloads.RadarS2C.TYPE, RadarPictures::receive);
 

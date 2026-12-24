@@ -51,7 +51,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The Drone Interceptor with its missiles, and the Drone Radar's switch: placing, linking, loading by hand, hopper and dropper, breaking;
- * friends spared, the 2 seconds before a shot, and after it a time that depends on how far away the drone is, getting away behind a wall
+ * friends and their scoreboard team spared, the 2 seconds before a shot, and after it a time that depends on how far away the drone is, getting away behind a wall
  * or out of range, a button's single shot, the radar's own signal, blocked tubes, two interceptors on one radar, the server rules, armed
  * warheads, and Freecam.
  */
@@ -95,6 +95,7 @@ final class InterceptorTest {
 		loading();
 		breaking();
 		theSwitch();
+		teamsAreSpared();
 		friendsAreSpared();
 		aFoeIsShotDown();
 		hidingInTime();
@@ -134,6 +135,10 @@ final class InterceptorTest {
 
 	private void tp(double x, double y, double z, double yaw, double pitch) {
 		world.getServer().runCommand(String.format(Locale.ROOT, "tp @a %.3f %.3f %.3f %.1f %.1f", x, y, z, yaw, pitch));
+	}
+
+	private void command(String command) {
+		world.getServer().runCommand(command);
 	}
 
 	private void put(BlockPos pos, Block block) {
@@ -439,6 +444,42 @@ final class InterceptorTest {
 			return switched ? "only its owner can switch it" : null;
 		});
 		assertTrue(problem == null, problem);
+	}
+
+	/** A radar of someone who isn't online: it remembers their name, and by that their scoreboard team. */
+	private void teamsAreSpared() {
+		String me = server((level, player) -> player.getScoreboardName());
+		String saved = server((level, player) -> radarAt(level, radar).saveWithoutMetadata(level.registryAccess()).getStringOr("owner_name", "nothing"));
+		assertTrue(saved.equals(me), "the radar should save its owner's name, " + me + ", it saves " + saved);
+		String at = "data merge block " + radar.getX() + " " + radar.getY() + " " + radar.getZ() + " ";
+		command(at + "{owner:[I;0,1,0,2],owner_name:\"Friend\"}");
+		command("team add bf_red");
+		command("team add bf_blue");
+		command("team join bf_red Friend");
+		command("team join bf_red " + me);
+		setMissiles(post, 4);
+		power(post, true);
+		UUID drone = fly();
+		hang(90);
+		boolean friend = server((level, player) -> radarAt(level, radar).contacts().size() == 1 && radarAt(level, radar).contacts().get(0).friend());
+		assertTrue(friend && tracked() == 0 && missiles(post) == 4 && !gone(drone), "the drone of someone in its owner's team is a friend");
+		power(post, false);
+		// Each time: what changes, and whether the drone is an enemy then.
+		Object[][] steps = {{"team leave " + me, true}, {"team join bf_red " + me, false}, {"team join bf_blue " + me, true}, {"team join bf_red " + me, false},
+			{at + "{everyone_is_enemy:1b}", true}, {at + "{everyone_is_enemy:0b}", false}, {"team leave Friend", true}};
+		for (Object[] step : steps) {
+			command((String) step[0]);
+			hang(3);
+			assertTrue(tracked() > 0 == (boolean) step[1], "after \"" + step[0] + "\" the drone should be " + ((boolean) step[1] ? "an enemy" : "a friend"));
+		}
+		FpvClientGameTest.exitGoggles(ctx);
+		command("team remove bf_red");
+		command("team remove bf_blue");
+		server((level, player) -> {
+			radarAt(level, radar).setOwner(player.getUUID());
+			return null;
+		});
+		ctx.waitTicks(60); // off the scope again
 	}
 
 	// ------------------------------------------------------------------ shooting
