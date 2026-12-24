@@ -10,6 +10,9 @@ remappedSrc/
 run/
 logs/
 
+# training world (a generated save, not part of the mod)
+training-map/
+
 # eclipse
 *.launch
 .settings/
