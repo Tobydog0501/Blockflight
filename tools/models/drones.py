@@ -8,7 +8,7 @@ import math
 from . import mats as M, parts as P
 from .shapes import Shape, aim, bar, box, cube, cut, drum, plate
 
-# Half the height of the box a parked drone rests on (Presets.java: hitboxSize * 0.4 / 2).
+# Half the height of the box a parked drone rests on (Presets.java: hitboxSize * 0.4 / 2; DroneHitboxes.java has it as legs).
 REST = {"3in": 3.2, "5in": 5.0, "7in": 6.6, "10in": 9.0}
 SIGNS = ((-1, -1), (1, -1), (-1, 1), (1, 1))     # front left, front right, rear left, rear right
 DENSITY = {"3in": 6.0, "5in": 5.0, "7in": 4.4, "10in": 4.0}
@@ -39,6 +39,11 @@ class Drone:
         for keep in P.BROKEN: self.put("blade_%d" % round(keep * 100), motor.blade(keep))
         self.pivots["motor"] = (reach, 0, reach)
 
+    def leg(self, *where, k):
+        """A leg on an arm. Its strut and its foot are parts of their own, as the game makes the legs longer for a big warhead."""
+        for name, piece in zip(("arms", "legs", "feet"), P.leg(self.m, *where, self.fine, k)):
+            if piece: self.put(name, piece)
+
     def antennas(self, at, direction, scale=1.0):
         """One group per video transmitter: only the fitted one's is drawn."""
         for kind in ("25mw", "400mw", "1w", "1g3"): self.put("vtx_" + kind, aim(P.antenna(self.m, kind, self.fine).scale(scale), at, direction))
@@ -63,7 +68,8 @@ class Drone:
             for z, width in straps: shape += [(w, z - width / 2 - 0.35), (w - 0.3 * k, z - width / 2 - 0.05), (w - 0.3 * k, z + width / 2 + 0.05), (w, z + width / 2 + 0.35)]
         self.put("frame", plate(mirrored(shape + [(w, tail - 1.4 * k), (0.95 * k, tail - 0.1 * k)]), deck, top, m("carbon", seed=2), edge, upper if fine else ()))
         for i, (sx, sz) in enumerate(SIGNS):
-            self.put("arms", P.arm(m, sx, sz, reach, y1, y2, arm_w * 1.5, pad, 1.2 * k, fine), P.leg(m, sx, sz, reach, y1, y2, ground, arm_w, leg_back, fine, k))
+            self.put("arms", P.arm(m, sx, sz, reach, y1, y2, arm_w * 1.5, pad, 1.2 * k, fine))
+            self.leg(sx, sz, reach, y1, y2, ground, arm_w, leg_back, k=k)
             if fine: self.put("arms", P.motor_wires(m, sx, sz, 2.4 * k, reach * math.sqrt(2) - motor["r"] * 0.9, y2, wires, ties, arm_w, arm_t))
         brace = 0.14 * k
         if fine: self.put("frame", box(-half, y2, board_z - 1.75 * k, half, y2 + brace, board_z + 1.75 * k, carbon, bottom=None, left=edge, right=edge, front=edge, back=edge))
@@ -175,7 +181,8 @@ class Drone:
         self.put("frame", box(-0.85, -0.97, -2.6, 0.85, y0 - 0.03, 2.6, m("printed", M.BLACK), top=None))
         self.put("frame", plate(cut(2.3, 5.6, 0.5, 0, 0.6), deck, top, m("carbon", seed=2), edge, [cut(1.0, 0.8, 0.2, 0, 2.7)] if fine else ()))
         for sx, sz in SIGNS:
-            self.put("arms", P.arm(m, sx, sz, reach, y0, y1, 0.95, 0.92, 0.6, fine), P.leg(m, sx, sz, reach, y0, y1, ground, 0.76, 1.75, fine, 0.62))
+            self.put("arms", P.arm(m, sx, sz, reach, y0, y1, 0.95, 0.92, 0.6, fine))
+            self.leg(sx, sz, reach, y0, y1, ground, 0.76, 1.75, k=0.62)
             if fine: self.put("arms", P.motor_wires(m, sx, sz, 1.5, 7.0, y1, 0.42, (3.4,), 0.76, 0.25))
         for x, z in ((0.95, -1.7), (0.95, 2.9)):
             for s in (-1, 1):

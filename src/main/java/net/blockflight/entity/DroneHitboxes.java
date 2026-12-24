@@ -36,6 +36,8 @@ public final class DroneHitboxes {
 	private static final double BELLY = -1.5;
 	/** The weight (g) a warhead's model is drawn for; its volume follows its weight. */
 	private static final double WARHEAD_GRAMS = 900;
+	/** Room between a payload and the ground the drone stands on, for which its legs get longer. */
+	private static final double CLEARANCE = 0.3;
 	/** Halvings when looking for the nearest part, plenty for blocks. */
 	private static final int NEAREST_STEPS = 20;
 
@@ -44,9 +46,11 @@ public final class DroneHitboxes {
 	}
 
 	private final List<Box> boxes;
+	private final double longerLegs;
 
-	private DroneHitboxes(List<Box> boxes) {
+	private DroneHitboxes(List<Box> boxes, double longerLegs) {
 		this.boxes = List.copyOf(boxes);
+		this.longerLegs = longerLegs;
 	}
 
 	/**
@@ -58,7 +62,20 @@ public final class DroneHitboxes {
 	public static DroneHitboxes of(Frame frame, @Nullable WarheadType warhead, double payloadGrams, int bombs, int brokenProps) {
 		double unit = UNIT * frame.modelScale;
 		List<Box> boxes = new ArrayList<>(5);
-		double[] body = {-2, BELLY, -8.5, 2, 4, 6}; // x, y, z from and to
+		double[] body = body(warhead, payloadGrams, bombs);
+		boxes.add(new Box(FRAME, body[0] * unit, body[1] * unit, body[2] * unit, body[3] * unit, body[4] * unit, body[5] * unit));
+		for (int i = 0; i < 4; i++) {
+			if ((brokenProps >> i & 1) != 0) continue;
+			double x = i % 2 == 0 ? -ARM : ARM;
+			double z = i < 2 ? -ARM : ARM;
+			boxes.add(new Box(i, (x - BLADE) * unit, MOTOR_LOW * unit, (z - BLADE) * unit, (x + BLADE) * unit, PROP_HIGH * unit, (z + BLADE) * unit));
+		}
+		return new DroneHitboxes(boxes, longerLegs(frame, warhead, payloadGrams, bombs));
+	}
+
+	/** The frame with what hangs under it, in model units: x, y, z from and to. */
+	private static double[] body(@Nullable WarheadType warhead, double payloadGrams, int bombs) {
+		double[] body = {-2, BELLY, -8.5, 2, 4, 6};
 		if (warhead != null) {
 			double size = Math.cbrt(Math.max(0, payloadGrams) / WARHEAD_GRAMS);
 			switch (warhead) {
@@ -69,14 +86,7 @@ public final class DroneHitboxes {
 		} else if (bombs >= 0) {
 			hang(body, 1, 1, bombs > 0 ? 3.4 : 1, -6.5, 6.5);
 		}
-		boxes.add(new Box(FRAME, body[0] * unit, body[1] * unit, body[2] * unit, body[3] * unit, body[4] * unit, body[5] * unit));
-		for (int i = 0; i < 4; i++) {
-			if ((brokenProps >> i & 1) != 0) continue;
-			double x = i % 2 == 0 ? -ARM : ARM;
-			double z = i < 2 ? -ARM : ARM;
-			boxes.add(new Box(i, (x - BLADE) * unit, MOTOR_LOW * unit, (z - BLADE) * unit, (x + BLADE) * unit, PROP_HIGH * unit, (z + BLADE) * unit));
-		}
-		return new DroneHitboxes(boxes);
+		return body;
 	}
 
 	/** Makes the frame's box reach around something hanging under it. */
@@ -86,6 +96,29 @@ public final class DroneHitboxes {
 		body[2] = Math.min(body[2], front * size);
 		body[3] = Math.max(body[3], halfWidth * size);
 		body[5] = Math.max(body[5], back * size);
+	}
+
+	/** How far (blocks) below its centre a drone's feet are, with its normal legs. It rests on the ground at that height. */
+	public static double legs(Frame frame) {
+		return frame.defaultHardware().hitboxHeight() / 2;
+	}
+
+	/**
+	 * How much longer (blocks) than normal the legs are, so that what hangs under the drone clears the ground: 0 if there's room
+	 * for it. A dropper always has the legs for its bombs, or they would get shorter in flight with the last one gone. The
+	 * parameters are those of {@link #of}.
+	 */
+	public static double longerLegs(Frame frame, @Nullable WarheadType warhead, double payloadGrams, int bombs) {
+		if (warhead == null && bombs < 0) {
+			return 0;
+		}
+		double lowest = -body(warhead, payloadGrams, Math.max(1, bombs))[1];
+		return Math.max(0, (lowest + CLEARANCE) * UNIT * frame.modelScale - legs(frame));
+	}
+
+	/** {@link #longerLegs(Frame, WarheadType, double, int)} of this drone. */
+	public double longerLegs() {
+		return longerLegs;
 	}
 
 	/** How wide the drone is (blocks) from prop tip to prop tip. */

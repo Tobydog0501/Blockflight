@@ -34,6 +34,8 @@ public final class DroneMesh {
 	private final Mesh payloads;
 	private final Part frame;
 	private final Part arms;
+	private final Part legs;
+	private final Part feet;
 	private final Part camera;
 	private final Part bell;
 	private final Part pack;
@@ -54,6 +56,8 @@ public final class DroneMesh {
 		ObjModel m = mesh.model;
 		frame = m.part("frame");
 		arms = m.part("arms");
+		legs = m.part("legs");
+		feet = m.part("feet");
 		camera = m.part("camera");
 		bell = m.part("bell");
 		pack = m.part("pack");
@@ -91,6 +95,7 @@ public final class DroneMesh {
 	private void solid(DroneLook look, Mesh.At at, VertexConsumer out, int light, int overlay, int color) {
 		Mesh.draw(frame, at, out, light, overlay, color);
 		Mesh.draw(arms, at, out, light, overlay, color);
+		legs(look.longerLegs, at, out, light, overlay, color);
 		Mesh.draw(camera, at.move(cameraPivot).turnX((float) Math.toRadians(look.cameraAngle)), out, light, overlay, color);
 		Mesh.draw(antennas.get(look.vtx), at, out, light, overlay, color);
 		if (look.pack) {
@@ -108,6 +113,15 @@ public final class DroneMesh {
 				Mesh.draw(blade, turned.turnY(b * (float) (Math.PI * 2 / 3)), out, light, overlay, color);
 			}
 		}
+	}
+
+	/** The legs, this much longer than normal: their struts are stretched down from the arms, and the feet go with them. */
+	private void legs(float longer, Mesh.At at, VertexConsumer out, int light, int overlay, int color) {
+		float[] b = legs.bounds();
+		float top = b[4];
+		Mesh.At strut = longer == 0 ? at : at.move(0, top, 0).stretch(1 + longer / (top - b[1])).move(0, -top, 0);
+		Mesh.draw(legs, strut, out, light, overlay, color);
+		Mesh.draw(feet, longer == 0 ? at : at.move(0, -longer, 0), out, light, overlay, color);
 	}
 
 	/** Diagonal motors turn the same way. */

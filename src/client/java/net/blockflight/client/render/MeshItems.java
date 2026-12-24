@@ -131,8 +131,7 @@ public final class MeshItems {
 			float[] b;
 			if (m.parts().containsKey("frame")) {
 				// A drone, which stands on its legs. The props reach furthest out.
-				float[] legs = m.part("arms").bounds();
-				b = new float[] {-m.size / 2, legs[1], -m.size / 2, m.size / 2, m.part("frame").bounds()[4], m.size / 2};
+				b = new float[] {-m.size / 2, m.part("feet").bounds()[1], -m.size / 2, m.size / 2, m.part("frame").bounds()[4], m.size / 2};
 			} else {
 				ObjModel.Part shape = m.part(part.equals(ITEM) && m.part(ITEM).faces() == 0 ? "he" : part);
 				b = shape.bounds();

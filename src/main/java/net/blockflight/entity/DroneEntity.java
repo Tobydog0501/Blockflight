@@ -45,6 +45,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.ExtraCodecs;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -157,6 +158,8 @@ public class DroneEntity extends Entity {
 	private static final FlightInput IDLE = new FlightInput();
 	/** How deep (blocks) under a resting drone to look for what holds it up. */
 	private static final double SUPPORT_PROBE = 0.01;
+	/** How far (blocks) above a drone's physics position {@link #gapBelow} starts to look. */
+	private static final double LIFT_PROBE = 0.01;
 
 	/** Set by the client entrypoint: true for the drone the local player is flying. */
 	public static Predicate<DroneEntity> localPilotCheck = d -> false;
@@ -199,6 +202,9 @@ public class DroneEntity extends Entity {
 
 	/** Where it can be hit, or null if that has to be worked out again. The Entity constructor asks for it already. */
 	private @Nullable DroneHitboxes hitboxes;
+	/** How much higher (blocks) it's shown, and can be hit, than where the physics have it, now and a tick ago ({@link #updateLift}). */
+	private double lift;
+	private double liftO;
 	/** The last shot that hit it (its entity's id), when (our tickCount), the part it hit, its damage and what that took. */
 	private int shotBy = -1;
 	private int shotTick;
@@ -288,7 +294,7 @@ public class DroneEntity extends Entity {
 		Vec3 at = position();
 	*///?}
 		Quaternionfc q = getEntityData().get(DATA_ROTATION);
-		return DroneBox.of(hitboxes(), at.add(0, CENTER_OFFSET, 0), new Quaterniond(q.x(), q.y(), q.z(), q.w()));
+		return DroneBox.of(hitboxes(), at.add(0, CENTER_OFFSET + lift, 0), new Quaterniond(q.x(), q.y(), q.z(), q.w()));
 	}
 
 	/** The room it needs to be put down, an upright box around it that's bigger than the drone. */
@@ -433,6 +439,51 @@ public class DroneEntity extends Entity {
 		} else {
 			serverTick((ServerLevel) level());
 		}
+		updateLift();
+	}
+
+	/**
+	 * With a payload too big for its normal legs a drone has longer ones ({@link DroneHitboxes#longerLegs}). The physics rest
+	 * it at the height of the normal ones, which would leave the longer ones in the ground. So there it's shown higher, by as
+	 * much as they would be in it: all of it on the ground, less and less as it takes off, nothing in the air or on its back.
+	 */
+	private void updateLift() {
+		liftO = lift;
+		double now = 0;
+		double longer = hitboxes().longerLegs();
+		if (longer > 0) {
+			Quaternionfc q = getEntityData().get(DATA_ROTATION);
+			double upright = 1 - 2 * (q.x() * q.x() + q.z() * q.z()); // 1 level, 0 on its side, -1 on its back
+			if (upright > 0) {
+				now = Math.max(0, longer * upright - gapBelow(longer * upright));
+			}
+		}
+		if (tickCount <= 1) {
+			liftO = now; // just put down, or come into sight: no rising out of the ground
+		}
+		if (now != lift) {
+			lift = now;
+			setBoundingBox(makeBoundingBox());
+		}
+	}
+
+	/** How far (blocks) the ground is under its physics box, or {@code reach} if it's further than that. */
+	private double gapBelow(double reach) {
+		// Looked for from a little higher up: positions are rounded on their way to the client, which can put the box into the ground.
+		Vector3d from = new Vector3d(getX(), getY() + CENTER_OFFSET + LIFT_PROBE, getZ());
+		Vector3d down = new Vector3d(0, -(reach + LIFT_PROBE), 0);
+		return -new LevelCollider(level()).collide(from, physicsBox(frame().hardware()), down, new Vector3d()).y - LIFT_PROBE;
+	}
+
+	/** Half the size of the box the physics have for it, at its attitude. */
+	private Vector3d physicsBox(DroneProfile p) {
+		Quaternionfc q = getEntityData().get(DATA_ROTATION);
+		return TiltBox.half(new Quaterniond(q.x(), q.y(), q.z(), q.w()), p, new Vector3d());
+	}
+
+	/** How much higher (blocks) it's shown in this frame than where the physics have it ({@link #updateLift}). */
+	public double lift(float partialTicks) {
+		return Mth.lerp(partialTicks, liftO, lift);
 	}
 
 	private void clientTick() {
@@ -537,8 +588,7 @@ public class DroneEntity extends Entity {
 	 * shapes as {@link LevelCollider}, so it agrees with the physics about what can be stood on.
 	 */
 	private boolean supported(ServerLevel level, DroneProfile p) {
-		Quaternionfc q = getEntityData().get(DATA_ROTATION);
-		Vector3d half = TiltBox.half(new Quaterniond(q.x(), q.y(), q.z(), q.w()), p, new Vector3d());
+		Vector3d half = physicsBox(p);
 		double bottom = getY() + CENTER_OFFSET - half.y;
 		AABB below = new AABB(getX() - half.x, bottom - SUPPORT_PROBE, getZ() - half.z, getX() + half.x, bottom, getZ() + half.z);
 		return level.getBlockCollisions(null, below).iterator().hasNext();

@@ -94,7 +94,8 @@ on the model (blades snap shorter) and in the OSD's *Props* element (green / yel
 
 You can see what a drone carries, in the world and in your hand: its LiPo (its lights are on while one is in), the antenna
 of its VTX, its warhead (olive HE, grey-green thermobaric with a red band, black AP, purple creative ones) or the dropper
-with the bombs left in it. The camera sits at its pilot's uptilt.
+with the bombs left in it. If those are too big for its legs, it gets longer ones, so that they stay clear of the ground. The
+camera sits at its pilot's uptilt.
 
 ### Being shot at
 

@@ -53,11 +53,14 @@ def write_obj(name, sheet_name, sheet, groups, pivots=None, size=None):
     return sum(len(s.faces) for s in groups.values())
 
 
+# What stands still on a drone: these parts throw shadows on each other, and on the pack and the antennas.
+BODY = ("frame", "arms", "legs", "feet")
+
+
 def bake(groups, pool=1):
-    body = [f for k in ("frame", "arms") if k in groups for f in groups[k].faces]
     for name, s in groups.items():
-        around = body if name.startswith(("pack", "vtx")) else groups["arms"].faces if name == "frame" else groups["frame"].faces if name == "arms" else ()
-        shade.bake(s.faces, around, pool=pool)
+        around = [k for k in BODY if k in groups and k != name] if name.startswith(BODY + ("pack", "vtx")) else ()
+        shade.bake(s.faces, [f for k in around for f in groups[k].faces], pool=pool)
 
 
 def drone(frame):
@@ -87,8 +90,7 @@ def assembled(d, pack=True, vtx="400mw", tilt=30.0, spin=(10, 40, 70, 20), left=
     """All faces of a drone where the game puts them."""
     out = []
     def put(name, move=lambda s: s): out.extend(move(d.groups[name]).faces if name in d.groups else ())
-    put("frame")
-    put("arms")
+    for name in BODY: put(name)
     put("camera", lambda s: s.turn("x", tilt).move(*d.pivots["camera"]))
     put("vtx_" + vtx)
     if pack:

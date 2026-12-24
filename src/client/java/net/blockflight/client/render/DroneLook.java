@@ -6,6 +6,7 @@ import java.util.Objects;
 import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.DroneHitboxes;
 import net.blockflight.item.DroneItem;
 import net.blockflight.payload.Loadout;
 import net.blockflight.payload.Warhead;
@@ -32,6 +33,8 @@ public final class DroneLook {
 	public boolean dropper;
 	/** The dropper's bombs by slot, the next to drop first: the names of their parts, see {@link #part}. */
 	public String[] bombs = {};
+	/** How much longer than normal its legs are (centimetres), to keep a big payload off the ground. */
+	public float longerLegs;
 	/** Health of the four props (0..1), front left, front right, rear left, rear right. */
 	public final float[] props = {1, 1, 1, 1};
 	/** The camera's uptilt (degrees). */
@@ -50,6 +53,11 @@ public final class DroneLook {
 		return (float) Math.cbrt(grams / 900.0);
 	}
 
+	/** Blocks in the unit of the models. */
+	private static float centimetres(double blocks) {
+		return (float) (blocks * 100);
+	}
+
 	public static DroneLook of(DroneEntity drone, float partialTicks) {
 		DroneLook look = new DroneLook();
 		look.frame = drone.frame();
@@ -63,6 +71,7 @@ public final class DroneLook {
 			look.bombs = new String[drone.bombCount()];
 			for (int i = 0; i < look.bombs.length; i++) look.bombs[i] = part(drone.bombType(i), drone.creativeBomb(i));
 		}
+		look.longerLegs = centimetres(drone.hitboxes().longerLegs());
 		FpvSession session = FpvSession.get();
 		if (session.active() && session.drone() == drone) {
 			// Spun per frame by the session: a freecam rig has no synced motor, and a paused replay doesn't tick.
@@ -96,6 +105,8 @@ public final class DroneLook {
 			look.dropper = true;
 			look.bombs = load.stream().limit(Loadout.MAX_BOMBS).map(w -> part(w.type(), w.isCreative())).toArray(String[]::new);
 		}
+		look.longerLegs = centimetres(DroneHitboxes.longerLegs(look.frame, warhead != null ? warhead.type() : null, warhead != null ? warhead.grams() : 0,
+			look.dropper ? look.bombs.length : -1));
 		List<Float> props = ItemData.get(stack, ModComponents.PROP_HEALTH);
 		for (int i = 0; props != null && i < 4 && i < props.size(); i++) look.props[i] = props.get(i);
 		return look;

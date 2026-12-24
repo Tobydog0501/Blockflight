@@ -93,8 +93,8 @@ class ModelFilesTest {
 		for (Frame f : Frame.values()) {
 			for (String far : new String[] {"", "_far"}) {
 				ObjModel m = ObjModel.load("drone_" + f.id + far);
-				List<String> parts = new ArrayList<>(List.of("frame", "arms", "camera", "bell", "pack"));
-				if (far.isEmpty()) parts.add("glow");
+				List<String> parts = new ArrayList<>(List.of("frame", "arms", "legs", "camera", "bell", "pack"));
+				if (far.isEmpty()) parts.addAll(List.of("feet", "glow"));
 				for (String b : BLADES) parts.add("blade_" + b);
 				for (Vtx v : Vtx.values()) parts.add("vtx_" + v.id);
 				for (String p : parts) assertTrue(m.part(p).faces() > 0, f + far + " has no " + p);
@@ -133,7 +133,7 @@ class ModelFilesTest {
 
 	private static int faces(ObjModel m, String antenna) {
 		int n = 0;
-		for (String p : new String[] {"frame", "arms", "camera", "pack", "glow", antenna}) n += m.part(p).faces();
+		for (String p : new String[] {"frame", "arms", "legs", "feet", "camera", "pack", "glow", antenna}) n += m.part(p).faces();
 		return n + 4 * (m.part("bell").faces() + 3 * m.part("blade_100").faces());
 	}
 
@@ -209,6 +209,35 @@ class ModelFilesTest {
 	/** How much room there may be in it: the frame's box is made for the widest one, a prop's also holds the motor's base and the end of the arm under it. */
 	private static final double[] FRAME_ROOM = {0.6, 0.6, 1.3, 0.6, 1.3, 1.3};
 	private static final double[] PROP_ROOM = {0.5, 1.6, 0.5, 0.5, 0.6, 0.5};
+
+	/**
+	 * A drone rests on its feet, and whatever hangs under it clears the ground: its legs get longer for a payload that wouldn't
+	 * fit, but no longer than that takes.
+	 */
+	@Test
+	void payloadsClearTheGround() {
+		ObjModel payloads = ObjModel.load("payloads");
+		StringBuilder bad = new StringBuilder();
+		for (Frame frame : Frame.values()) {
+			double feet = -DroneHitboxes.legs(frame) / CM;
+			assertEquals(feet, ObjModel.load("drone_" + frame.id).part("feet").bounds()[1], 0.02, frame + " stands on its feet");
+			assertEquals(feet, ObjModel.load("drone_" + frame.id + "_far").part("legs").bounds()[1], 0.15, frame + " stands on its legs far away");
+			assertEquals(0, DroneHitboxes.longerLegs(frame, null, 0, -1), frame + " with nothing under it");
+			for (int load = 0; load <= 3 * 9; load++) {
+				// 0: a dropper with bombs, then each warhead with 1 to 8 TNT and the creative one's 1.2 kg. On every frame, as a server may allow it.
+				WarheadType warhead = load == 0 ? null : WarheadType.values()[(load - 1) / 9];
+				double grams = load == 0 ? 0 : (load - 1) % 9 == 8 ? 1200 : 300 * ((load - 1) % 9 + 1);
+				float lowest = warhead != null ? payloads.part(warhead.id).bounds()[1] * (float) Math.cbrt(grams / 900)
+					: Math.min(payloads.part("bomb_he").bounds()[1], Math.min(payloads.part("bomb_thermal").bounds()[1], payloads.part("bomb_ap").bounds()[1]));
+				double longer = DroneHitboxes.longerLegs(frame, warhead, grams, load == 0 ? 5 : -1) / CM;
+				double room = (BELLY + lowest) * frame.modelScale - (feet - longer);
+				if (room < 0.15 * frame.modelScale || longer > 0 && room > 0.45 * frame.modelScale) {
+					bad.append(String.format(Locale.ROOT, "%s, %s of %.0f g: legs %.2f cm longer, %.2f cm of room%n", frame, warhead, grams, longer, room));
+				}
+			}
+		}
+		assertTrue(bad.isEmpty(), "\n" + bad);
+	}
 
 	/** Where you see a drone you can hit it, whatever it carries, and hardly anywhere else. */
 	@Test

@@ -221,6 +221,10 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
+A drone's legs are two parts of their own, the struts (`legs`) and the `feet`: for a warhead too big to fit under the drone,
+`DroneMesh` makes the struts longer. `DroneHitboxes.longerLegs` says how much. The physics don't know about it, so `DroneEntity`
+shows the drone that much higher on the ground (`updateLift`), and moves its hitboxes with it.
+
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions
   (which also forward sounds, particles and explosions near a drone to its pilot, through `mixin/PlayerListMixin`,
   `mixin/ServerLevelMixin` and, with TaCZ, `mixin/compat/TaczSoundMixin`).

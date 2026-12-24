@@ -30,7 +30,7 @@ public final class DroneHitboxLines {
 
 	/** Only while Minecraft collects its debug shapes. */
 	public static void draw(DroneEntity drone, float partialTicks) {
-		Vec3 center = drone.getPosition(partialTicks).add(0, DroneEntity.CENTER_OFFSET, 0);
+		Vec3 center = drone.getPosition(partialTicks).add(0, DroneEntity.CENTER_OFFSET + drone.lift(partialTicks), 0);
 		Quaternionf rot = DroneRenderer.attitude(drone, partialTicks, new Quaternionf());
 		for (DroneHitboxes.Box b : drone.hitboxes().boxes()) {
 			// The corners: bit 0 = the far x, bit 1 = the far y, bit 2 = the far z.
@@ -54,7 +54,7 @@ public final class DroneHitboxLines {
 	/*// pose: at the drone's position, as Minecraft draws its own hitbox.
 	public static void draw(PoseStack pose, VertexConsumer lines, DroneEntity drone, float partialTicks) {
 		pose.pushPose();
-		pose.translate(0, DroneEntity.CENTER_OFFSET, 0);
+		pose.translate(0, DroneEntity.CENTER_OFFSET + drone.lift(partialTicks), 0);
 		pose.mulPose(DroneRenderer.attitude(drone, partialTicks, new Quaternionf()));
 		for (DroneHitboxes.Box b : drone.hitboxes().boxes()) {
 			boolean frame = b.part() == DroneHitboxes.FRAME;

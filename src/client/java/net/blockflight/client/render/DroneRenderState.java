@@ -7,5 +7,7 @@ import org.joml.Quaternionf;
 public class DroneRenderState extends EntityRenderState {
 	public final Quaternionf rotation = new Quaternionf();
 	public DroneLook look = new DroneLook();
+	/** How much higher it's drawn than where the physics have it (blocks). */
+	public double lift;
 }
 //?}

@@ -217,6 +217,15 @@ final class Looks {
 		ctx.waitTicks(40);
 		shot("looks-05-broken-props", 30, -0.25, 0.65, 0.45, -0.25, 0.05, 0);
 		clear();
+
+		// The heaviest warheads each frame carries, parked: on longer legs, clear of the ground.
+		drone(-0.8, 0, 0, 235, Frame.FIVE, true, warhead(WarheadType.AP, 3), null);
+		drone(-0.2, 0, 0, 235, Frame.SEVEN, true, warhead(WarheadType.THERMAL, 5), null);
+		drone(0.6, 0, 0, 235, Frame.TEN, true, warhead(WarheadType.THERMAL, 8), null);
+		ctx.waitTicks(40);
+		shot("looks-05b-parked-payloads", 40, 0, 0.35, 1.7, 0, 0.1, 0);
+		shot("looks-05c-parked-10in", 30, 0.75, 0.12, 0.95, 0.6, 0.1, 0);
+		clear();
 	}
 
 	private void flying() {

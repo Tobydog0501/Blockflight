@@ -1611,6 +1611,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand(fill(stage.offset(-6, -1, -6), stage.offset(6, -1, 6), "minecraft:smooth_stone"));
 		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %d.5 %d %d.5 0 0", stage.getX(), stage.getY(), stage.getZ()));
 		ctx.waitTicks(10);
+		longerLegs(ctx, world, stage);
 		crosshairFindsTheParts(ctx, world, stage);
 		bulletThatHurtsTwice(ctx, world, stage);
 		shotsForTheWholeDrone(ctx, world, stage);
@@ -1621,6 +1622,78 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand(fill(stage.offset(-6, -1, -6), stage.offset(6, -1, 6), "minecraft:air"));
 		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.3f %.3f %.3f 0 0", home.x, home.y, home.z));
 		ctx.waitTicks(10);
+	}
+
+	/** How a drone stands: its height over {@code ground} by the physics, how much higher it's shown, its feet and its lowest hitbox (cm over the ground). */
+	private static double[] stand(net.blockflight.entity.@org.jspecify.annotations.Nullable DroneEntity d, double ground) {
+		if (d == null) return new double[] {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+		double middle = d.getY() + net.blockflight.entity.DroneEntity.CENTER_OFFSET - ground;
+		double feet = middle + d.lift(1F) - net.blockflight.entity.DroneHitboxes.legs(d.frame()) - d.hitboxes().longerLegs();
+		return new double[] {100 * middle, 100 * d.lift(1F), 100 * feet, 100 * (d.getBoundingBox().minY - ground)};
+	}
+
+	/**
+	 * 0.9.1: a payload too big for a drone's legs used to sink into the ground. Now the legs are longer and it's shown, and can be hit, that much
+	 * higher: only on the ground, on whatever it stands, and as long as the payload is on it.
+	 */
+	private void longerLegs(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.core.BlockPos stage) {
+		net.minecraft.core.BlockPos slab = stage.offset(-3, 0, 3);
+		world.getServer().runCommand(fill(slab.offset(-1, 0, -1), slab.offset(1, 0, 1), "minecraft:smooth_stone_slab"));
+		java.util.function.BiFunction<java.util.UUID, Double, double[][]> look = (id, ground) -> new double[][] {
+			world.getServer().computeOnServer(srv -> stand((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id), ground)),
+			ctx.computeOnClient(mc -> {
+				for (var e : mc.level.entitiesForRendering()) {
+					if (e.getUUID().equals(id)) return stand((net.blockflight.entity.DroneEntity) e, ground);
+				}
+				return stand(null, ground);
+			})};
+		Object[][] cases = {{Frame.FIVE, 3, false}, {Frame.SEVEN, 5, false}, {Frame.TEN, 8, false}, {Frame.TEN, 8, true}};
+		for (Object[] c : cases) {
+			Frame frame = (Frame) c[0];
+			Warhead warhead = Warhead.of(WarheadType.THERMAL, (Integer) c[1]);
+			boolean onSlab = (Boolean) c[2];
+			double ground = stage.getY() + (onSlab ? 0.5 : 0);
+			net.minecraft.world.phys.Vec3 at = new net.minecraft.world.phys.Vec3((onSlab ? slab.getX() : stage.getX()) + 0.5, ground + 1.2, stage.getZ() + 3.5);
+			double longer = 100 * net.blockflight.entity.DroneHitboxes.longerLegs(frame, warhead.type(), warhead.grams(), -1);
+			double legs = 100 * net.blockflight.entity.DroneHitboxes.legs(frame);
+			java.util.UUID id = world.getServer().computeOnServer(srv -> spawnDrone(srv, at, frame, true, warhead, null));
+			ctx.waitTicks(3);
+			String name = frame.label + " with " + c[1] + " TNT" + (onSlab ? " on a slab" : "");
+			for (double[] s : look.apply(id, ground)) assertTrue(s[1] == 0, name + " falling: not raised, got " + s[1] + " cm");
+			java.util.function.Consumer<String> settle = what -> {
+				waitForServer(ctx, world, srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).isResting(), 100, name + what + " should come to rest");
+				ctx.waitTicks(5);
+			};
+			settle.accept("");
+			double[][] on = look.apply(id, ground);
+			world.getServer().runOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).setWarhead(null));
+			ctx.waitTicks(5);
+			double[][] off = look.apply(id, ground);
+			world.getServer().runOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).setWarhead(warhead));
+			ctx.waitTicks(5);
+			double[][] again = look.apply(id, ground);
+			world.getServer().runOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).applyState(at.x, ground + 0.3, at.z, 0, 0, 0,
+				new org.joml.Quaterniond().rotateZ(Math.PI), 0, false));
+			ctx.waitTicks(5);
+			world.getServer().runOnServer(srv -> ((net.blockflight.entity.DroneEntity) srv.overworld().getEntity(id)).setWarhead(warhead)); // wakes it up
+			settle.accept(" on its back");
+			double[][] flipped = look.apply(id, ground);
+			for (int side = 0; side < 2; side++) {
+				String who = name + (side == 0 ? ", server" : ", client");
+				System.out.printf(java.util.Locale.ROOT, "[blockflight-test] legs, %s: %.2f cm longer; shown %.2f cm higher, feet at %.2f, warhead %.2f cm over the ground%n",
+					who, longer, on[side][1], on[side][2], on[side][3]);
+				assertTrue(longer > 0.4 && Math.abs(on[side][1] - longer) < 0.1, who + " is shown higher by its longer legs, got " + on[side][1]);
+				assertTrue(Math.abs(on[side][0] - legs) < 0.1, who + ": the physics rest it as before, " + on[side][0]);
+				assertTrue(Math.abs(on[side][2]) < 0.1, who + " has its feet on the ground: " + on[side][2]);
+				assertTrue(on[side][3] > 0.2, who + ": the warhead is clear of the ground: " + on[side][3]);
+				assertTrue(off[side][1] == 0 && Math.abs(off[side][2]) < 0.1, who + " without its warhead stands on its normal legs: " + off[side][1]);
+				assertTrue(Math.abs(again[side][1] - longer) < 0.1, who + " with a warhead put on where it stands: " + again[side][1]);
+				assertTrue(flipped[side][1] == 0, who + " on its back isn't raised: " + flipped[side][1]);
+			}
+			world.getServer().runCommand("kill @e[type=blockflight:drone]");
+			ctx.waitTicks(3);
+		}
+		world.getServer().runCommand(fill(slab.offset(-1, 0, -1), slab.offset(1, 0, 1), "minecraft:air"));
 	}
 
 	/** Looking at a parked drone: the crosshair finds a prop, and a little beside it, but not further off. */

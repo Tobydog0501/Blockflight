@@ -57,8 +57,8 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		return drone.rotO.slerp(drone.rot, partialTicks, dest);
 	}
 
-	private static void toDrone(PoseStack pose, Quaternionf rotation) {
-		pose.translate(0, DroneEntity.CENTER_OFFSET, 0);
+	private static void toDrone(PoseStack pose, double lift, Quaternionf rotation) {
+		pose.translate(0, DroneEntity.CENTER_OFFSET + lift, 0);
 		//? if >=26.1 {
 		pose.rotate(rotation);
 		//?} else {
@@ -78,6 +78,7 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 		super.extractRenderState(entity, state, partialTicks);
 		state.y += LIFT;
 		state.look = DroneLook.of(entity, partialTicks);
+		state.lift = entity.lift(partialTicks);
 		attitude(entity, partialTicks, state.rotation);
 	}
 
@@ -90,7 +91,7 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 	public void submit(DroneRenderState state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
 		pose.pushPose();
 		pose.translate(0, -LIFT, 0);
-		toDrone(pose, state.rotation);
+		toDrone(pose, state.lift, state.rotation);
 		DroneMesh mesh = DroneMesh.of(state.look.frame, state.distanceToCameraSq > FAR * FAR);
 		Mesh.Sink sink = Mesh.sink(collector);
 		mesh.draw(state.look, pose, sink, state.lightCoords, OverlayTexture.NO_OVERLAY);
@@ -110,7 +111,7 @@ public class DroneRenderer<T extends DroneEntity> extends EntityRenderer<T, Dron
 	public void render(T entity, float yaw, float partialTicks, PoseStack pose, MultiBufferSource buffers, int light) {
 		this.shadowRadius = SHADOW * entity.frame().modelScale;
 		pose.pushPose();
-		toDrone(pose, attitude(entity, partialTicks, new Quaternionf()));
+		toDrone(pose, entity.lift(partialTicks), attitude(entity, partialTicks, new Quaternionf()));
 		DroneMesh.of(entity.frame(), entityRenderDispatcher.distanceToSqr(entity) > FAR * FAR)
 			.draw(DroneLook.of(entity, partialTicks), pose, Mesh.sink(buffers), light, OverlayTexture.NO_OVERLAY);
 		pose.popPose();

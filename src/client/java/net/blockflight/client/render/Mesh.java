@@ -117,6 +117,11 @@ public final class Mesh {
 			return new At(new Matrix4f(pose).scale(k), normal, mirrored);
 		}
 
+		/** Longer upwards and downwards by this factor. */
+		public At stretch(float k) {
+			return new At(new Matrix4f(pose).scale(1, k, 1), new Matrix3f(normal).scale(1, 1 / k, 1), mirrored);
+		}
+
 		/** Left and right swapped. */
 		public At mirror() {
 			return new At(new Matrix4f(pose).scale(-1, 1, 1), new Matrix3f(normal).scale(-1, 1, 1), !mirrored);

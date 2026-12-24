@@ -136,17 +136,22 @@ def motor_wires(m, sx, sz, r0, r1, y, w, ties=(), arm_w=1.2, arm_h=0.5):
 
 
 def leg(m, sx, sz, reach, y0, y1, ground, arm_w, back=2.6, fine=True, k=1.0):
-    """A printed leg on an arm (y0 to y1): a clamp around it, a strut down and out, and a rubber foot on the ground. k: how thick it is, against the 5"."""
+    """
+    A printed leg on an arm (y0 to y1) in three pieces: a clamp around the arm, a strut down and out, and a rubber foot on the ground. The game makes the strut
+    longer, and puts the foot lower, for a payload that wouldn't fit under the drone (DroneMesh.java). k: how thick it is, against the 5". From far away it's
+    just the strut.
+    """
     r = reach * math.sqrt(2) - back
     drop = y0 - ground
     out = 0.42 * drop
     mat = m("printed", M.BLACK)
-    if not fine: return bar([(0, y0, r), (0, ground, r + out)], 0.5 * k, 0.4 * k, mat, ends=False).turn("y", heading(sx, sz))
-    s = box(-arm_w / 2 - 0.16 * k, y0 - 0.16 * k, r - 0.55 * k, arm_w / 2 + 0.16 * k, y1 + 0.2 * k, r + 0.55 * k, mat)
-    s.add(bar([(0, y0 - 0.1 * k, r), (0, y0 - 0.45 * drop, r + 0.30 * out), (0, ground + 0.2 * k, r + out)], 0.62 * k, 0.36 * k, mat, ends=False))
-    s.add(box(-0.18 * k, y0 - 0.55 * k, r + 0.1 * k, 0.18 * k, y0 - 0.1 * k, r + 0.75 * k, mat, top=None))
-    s.add(box(-0.52 * k, ground, r + out - 0.42 * k, 0.52 * k, ground + 0.24 * k, r + out + 0.48 * k, m("rubber", M.DARK)))
-    return s.turn("y", heading(sx, sz))
+    turned = lambda s: s.turn("y", heading(sx, sz))
+    if not fine: return None, turned(bar([(0, y0, r), (0, ground, r + out)], 0.5 * k, 0.4 * k, mat, ends=False)), None
+    clamp = box(-arm_w / 2 - 0.16 * k, y0 - 0.16 * k, r - 0.55 * k, arm_w / 2 + 0.16 * k, y1 + 0.2 * k, r + 0.55 * k, mat)
+    strut = bar([(0, y0 - 0.1 * k, r), (0, y0 - 0.45 * drop, r + 0.30 * out), (0, ground + 0.2 * k, r + out)], 0.62 * k, 0.36 * k, mat, ends=False)
+    clamp.add(box(-0.18 * k, y0 - 0.55 * k, r + 0.1 * k, 0.18 * k, y0 - 0.1 * k, r + 0.75 * k, mat, top=None))
+    foot = box(-0.52 * k, ground, r + out - 0.42 * k, 0.52 * k, ground + 0.24 * k, r + out + 0.48 * k, m("rubber", M.DARK))
+    return turned(clamp), turned(strut), turned(foot)
 
 
 def standoff(m, x, z, y0, y1, color, r=0.23, fine=True):
