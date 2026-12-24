@@ -49,6 +49,19 @@ public final class FpvCamera {
 	public static Vec3 lastPosition = Vec3.ZERO;
 	public static final Quaterniond lastRotation = new Quaterniond();
 
+	//? if <1.20.5 {
+	/*// Before 1.20.5 Minecraft doesn't turn its view by the camera's whole rotation, but by its yaw and pitch and a roll (degrees) that it gets from
+	// Forge's ViewportEvent.ComputeCameraAngles (BlockflightForgeClient).
+	public static float viewRoll;
+
+	// The roll in a camera rotation that has this yaw and pitch (degrees).
+	public static float rollOf(Quaternionf rotation, float yRot, float xRot) {
+		Quaternionf level = new Quaternionf().rotationYXZ((float) (Math.PI - Math.toRadians(yRot)), (float) -Math.toRadians(xRot), 0);
+		Quaternionf roll = level.conjugate().mul(rotation);
+		return (float) -Math.toDegrees(2 * Math.atan2(roll.z, roll.w));
+	}
+
+	*///?}
 	public boolean compute(FpvSession session, float partialTicks) {
 		Minecraft mc = Minecraft.getInstance();
 		if (!session.active() || mc.player == null || mc.level == null) {

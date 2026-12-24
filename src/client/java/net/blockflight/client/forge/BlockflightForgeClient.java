@@ -11,6 +11,7 @@ import net.blockflight.client.render.DroneModel;
 import net.blockflight.client.render.DroneRenderer;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.client.screen.FpvMenuScreen;
+import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModEntities;
@@ -22,6 +23,7 @@ import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.GameShuttingDownEvent;
@@ -79,6 +81,9 @@ public final class BlockflightForgeClient {
 			if (HIDDEN_IN_FPV.contains(event.getOverlay().id()) && FpvSession.lookingThroughGoggles()) {
 				event.setCanceled(true);
 			}
+		});
+		game.addListener((ViewportEvent.ComputeCameraAngles event) -> {
+			if (FpvCamera.viewRoll != 0) event.setRoll(FpvCamera.viewRoll);
 		});
 		game.addListener((TickEvent.ClientTickEvent event) -> {
 			if (event.phase == TickEvent.Phase.END) BlockflightClient.onClientTick(Minecraft.getInstance());

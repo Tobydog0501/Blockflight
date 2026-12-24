@@ -11,7 +11,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MouseHandlerMixin {
 	/** The pilot's head stays still while wearing goggles. */
 	@Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
+	//? if >=1.20.5 {
 	private void blockflight$noTurn(double mousea, CallbackInfo ci) {
+	//?} else {
+	/*private void blockflight$noTurn(CallbackInfo ci) {
+	*///?}
 		if (FpvSession.lookingThroughGoggles()) {
 			ci.cancel();
 		}

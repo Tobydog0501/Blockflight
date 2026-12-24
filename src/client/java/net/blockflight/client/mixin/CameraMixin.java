@@ -39,10 +39,15 @@ public abstract class CameraMixin {
 	@Shadow @Final private static Vector3fc FORWARDS;
 	@Shadow @Final private static Vector3fc UP;
 	@Shadow @Final private static Vector3fc LEFT;
-	//?} else {
+	//?} elif >=1.20.5 {
 	/*@Shadow @Final private static Vector3f FORWARDS;
 	@Shadow @Final private static Vector3f UP;
 	@Shadow @Final private static Vector3f LEFT;
+	*///?} else {
+	/*// This old camera looks along +Z. The later ones, and ours, look along -Z.
+	@Unique private static final Vector3f FORWARDS = new Vector3f(0, 0, 1);
+	@Unique private static final Vector3f UP = new Vector3f(0, 1, 0);
+	@Unique private static final Vector3f LEFT = new Vector3f(1, 0, 0);
 	*///?}
 	@Shadow @Final private Quaternionf rotation;
 	@Shadow @Final private Vector3f forwards;
@@ -77,6 +82,9 @@ public abstract class CameraMixin {
 	/*@Inject(method = "setup", at = @At("TAIL"))
 	private void blockflight$alignWithDrone(BlockGetter level, Entity cameraEntity, boolean thirdPerson, boolean mirrored, float partialTicks, CallbackInfo ci) {
 	*///?}
+		//? if <1.20.5 {
+		/*FpvCamera.viewRoll = 0;
+		*///?}
 		FpvSession session = FpvSession.get();
 		VideoReceiver watch = VideoReceiver.get();
 		FpvCamera cam = blockflight$camera;
@@ -91,11 +99,17 @@ public abstract class CameraMixin {
 		}
 		if (cam.fullRotation) {
 			rotation.set(cam.rotation);
+			//? if <1.20.5 {
+			/*rotation.rotateY((float) Math.PI);
+			*///?}
 			FORWARDS.rotate(rotation, forwards);
 			UP.rotate(rotation, up);
 			LEFT.rotate(rotation, left);
 			yRot = (float) Math.toDegrees(Math.atan2(-forwards.x(), forwards.z()));
 			xRot = (float) -Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, forwards.y()))));
+			//? if <1.20.5 {
+			/*FpvCamera.viewRoll = FpvCamera.rollOf(cam.rotation, yRot, xRot);
+			*///?}
 			//? if >=26.1 {
 			matrixPropertiesDirty |= 3;
 			//?}
