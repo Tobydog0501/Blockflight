@@ -4,6 +4,7 @@ import static net.blockflight.gametest.FpvClientGameTest.assertTrue;
 import static net.blockflight.gametest.FpvClientGameTest.clickBlock;
 import static net.blockflight.gametest.FpvClientGameTest.setBox;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -14,6 +15,8 @@ import net.blockflight.block.entity.RadarBlockEntity;
 import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.config.ClientConfig;
+import net.blockflight.client.render.Gfx;
+import net.blockflight.client.screen.ServerRulesScreen;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
@@ -25,6 +28,7 @@ import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModItems;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -47,8 +51,9 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The Drone Interceptor with its missiles, and the Drone Radar's switch: placing, linking, loading by hand, hopper and dropper, breaking;
- * friends spared, the 2 seconds before a shot and the one after it, getting away behind a wall, a button's single shot, the radar's own
- * signal, blocked tubes, two interceptors on one radar, the server rules, armed warheads, and Freecam.
+ * friends spared, the 2 seconds before a shot, and after it a time that depends on how far away the drone is, getting away behind a wall
+ * or out of range, a button's single shot, the radar's own signal, blocked tubes, two interceptors on one radar, the server rules, armed
+ * warheads, and Freecam.
  */
 final class InterceptorTest {
 	private final ClientGameTestContext ctx;
@@ -59,6 +64,8 @@ final class InterceptorTest {
 	private final BlockPos post = feet.offset(4, 0, -5);
 	private final BlockPos beside = radar.west();
 	private final BlockPos spare = feet.offset(-6, 0, -3);
+	/** How many blocks farther north than usual the drone hangs. Usually it's 11 blocks from the interceptor's tubes. */
+	private double away;
 
 	private InterceptorTest(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		this.ctx = ctx;
@@ -91,16 +98,21 @@ final class InterceptorTest {
 		friendsAreSpared();
 		aFoeIsShotDown();
 		hidingInTime();
+		fartherTakesLonger();
+		theTimeFollowsTheDistance();
+		outOfRangeGetsAway();
+		theCounters();
 		aButtonsShot();
 		aButtonsShotWaits();
 		theRadarsOwnSignal();
 		blockedThenOneMissileForTwo();
 		theRules();
+		theRulesOnTheScreen();
 		armedWarhead();
 		freecam();
 
 		ServerConfig cfg = ServerConfig.get();
-		assertTrue(cfg.interceptorRange == 160 && cfg.interceptorDelaySeconds == 2, "the test should leave the rules as they were");
+		assertTrue(cfg.interceptorRange == 160 && cfg.interceptorDelaySeconds == 2 && cfg.interceptorSpeedKmh == 180, "the test should leave the rules as they were");
 		assertTrue(shots(post) == 0 && shots(beside) == 0, "no shot is left under way");
 		server((level, player) -> {
 			player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
@@ -159,6 +171,29 @@ final class InterceptorTest {
 		return server((level, player) -> level.getBlockEntity(pos) instanceof InterceptorBlockEntity be ? be.shots() : 0);
 	}
 
+	/** Whether a shot of the interceptor is in its last second, with the whoosh. */
+	private boolean whoosh() {
+		return server((level, player) -> ((InterceptorBlockEntity) level.getBlockEntity(post)).lastSeconds() > 0);
+	}
+
+	/** How many missiles the interceptor has shot, and how many drones it has shot down. */
+	private String counted() {
+		return server((level, player) -> {
+			InterceptorBlockEntity be = (InterceptorBlockEntity) level.getBlockEntity(post);
+			return be.fired() + " fired, " + be.hits() + " hits";
+		});
+	}
+
+	private void missileSpeed(int kmh) {
+		server((level, player) -> ServerConfig.get().interceptorSpeedKmh = kmh);
+	}
+
+	/** How long a shot at the drone where it hangs now should take. */
+	private int shotTicks() {
+		double distance = hangsAt().distanceTo(Vec3.atCenterOf(post.above()));
+		return server((level, player) -> Math.max(InterceptorBlockEntity.SHORTEST_TICKS, ServerConfig.get().interceptorTicks(distance)));
+	}
+
 	/** For how many ticks the radar has had the enemy it sees now on its scope, 0 without one. (The last drone, shot down, stays on it for 2 seconds.) */
 	private int tracked() {
 		return server((level, player) -> radarAt(level, radar).enemies().stream().filter(RadarTracks.Enemy::seen).mapToInt(RadarTracks.Enemy::tracked).max().orElse(0));
@@ -183,9 +218,25 @@ final class InterceptorTest {
 		return ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
 	}
 
+	private Vec3 hangsAt() {
+		return new Vec3(radar.getX() + 9.5, radar.getY() + 8, radar.getZ() - 6.5 - away);
+	}
+
 	/** Keeps the drone hanging in the radar's view. */
 	private void hang(int ticks) {
-		FpvClientGameTest.hang(ctx, radar.getX() + 9.5, radar.getY() + 8, radar.getZ() - 6.5, ticks);
+		Vec3 at = hangsAt();
+		FpvClientGameTest.hang(ctx, at.x, at.y, at.z, ticks);
+	}
+
+	/** Takes it there, 3 blocks each tick. How many ticks that took. */
+	private int moveTo(double blocks) {
+		int ticks = 0;
+		while (away != blocks) {
+			away += Math.max(-3, Math.min(3, blocks - away));
+			hang(1);
+			ticks++;
+		}
+		return ticks;
 	}
 
 	/** The same until something is so. How many ticks that took; fails after {@code most}. */
@@ -203,7 +254,7 @@ final class InterceptorTest {
 
 	/** The drone is shot down now, and its pilot back in their body. Returns how many ticks that took. */
 	private int waitForTheBlast(UUID drone) {
-		int ticks = hangUntil("the drone should be shot down", () -> gone(drone), 40);
+		int ticks = hangUntil("the drone should be shot down", () -> gone(drone), 100);
 		ctx.waitFor(mc -> !FpvSession.get().active(), 60);
 		ctx.waitTicks(3);
 		return ticks;
@@ -409,25 +460,31 @@ final class InterceptorTest {
 		assertTrue(missiles(post) == 4, "no shot at once");
 	}
 
+	/** Close to it: the shortest shot there is. */
 	private void aFoeIsShotDown() {
 		UUID drone = ctx.computeOnClient(mc -> FpvSession.get().drone().getUUID());
 		hangUntil("a shot", () -> missiles(post) == 3, 60);
 		int after = tracked();
-		assertTrue(shots(post) == 1 && !gone(drone), "the shot is under way");
-		hang(8);
-		ctx.takeScreenshot("65b-interceptor-shot");
-		int blast = 8 + waitForTheBlast(drone);
+		assertTrue(shots(post) == 1 && whoosh() && !gone(drone), "the shot is under way, and its whoosh starts with it");
+		int blast = waitForTheBlast(drone);
 		ctx.takeScreenshot("65c-interceptor-blast");
 		System.out.println("[blockflight-test] interceptor: shot after " + after + " ticks on the scope, drone gone " + blast + " ticks later");
 		assertTrue(after >= 40 && after <= 43, "the shot comes 2 seconds after the radar found it, got " + after + " ticks");
-		assertTrue(blast >= 18 && blast <= 23, "the drone blows up a second later, got " + blast + " ticks");
+		assertTrue(shotTicks() == InterceptorBlockEntity.SHORTEST_TICKS, "11 blocks away is close, got " + shotTicks());
+		takesAsLongAsItShould("close to it", blast);
 		assertTrue(missiles(post) == 3, "one missile is enough");
+		assertTrue(counted().equals("1 fired, 1 hits"), "it counts them: " + counted());
 		assertTrue(dropped(radar.offset(9, 0, -7), ModItems.DRONE) == 0, "it's wrecked, not dropped as an item");
 		assertTrue(dropped(post, ModItems.INTERCEPTOR_MISSILE) == 0, "a shot uses the missile up, it doesn't fall out");
 		for (String end : new String[] {"", "_detonated", "_released"}) {
 			String key = "message.blockflight.intercepted" + end;
 			assertTrue(ctx.computeOnClient(mc -> !Component.translatable(key).getString().equals(key)), "no text for " + key);
 		}
+	}
+
+	private void takesAsLongAsItShould(String where, int blast) {
+		int due = shotTicks();
+		assertTrue(blast >= due - 2 && blast <= due + 3, where + " the drone should blow up " + due + " ticks after the shot, got " + blast);
 	}
 
 	private void hidingInTime() {
@@ -443,10 +500,97 @@ final class InterceptorTest {
 		// It's still on, so it goes on once the radar has found the drone again.
 		hangUntil("another shot", () -> missiles(post) == 1, 100);
 		waitForTheBlast(drone);
+		assertTrue(counted().equals("3 fired, 2 hits"), "a wasted one is no hit: " + counted());
 		power(post, false);
 	}
 
+	/** The next shot at a drone that hangs this many blocks farther north. */
+	private UUID shotAt(double blocks) {
+		away = blocks;
+		setMissiles(post, 4);
+		power(post, true);
+		UUID drone = fly();
+		hangUntil("a shot", () -> missiles(post) == 3, 120);
+		return drone;
+	}
+
+	private void fartherTakesLonger() {
+		int[] took = new int[2];
+		missileSpeed(90);
+		for (int i = 0; i < 2; i++) {
+			UUID drone = shotAt(i == 0 ? 13 : 39); // 22 and 48 blocks from the tubes
+			if (i == 1) {
+				assertTrue(!whoosh(), "a longer shot has no whoosh yet");
+				took[i] = hangUntil("the whoosh", this::whoosh, 100);
+				ctx.takeScreenshot("65b-interceptor-shot");
+			}
+			int last = waitForTheBlast(drone);
+			took[i] += last;
+			System.out.println("[blockflight-test] interceptor: " + (int) hangsAt().distanceTo(Vec3.atCenterOf(post.above())) + " blocks away, drone gone " + took[i] + " ticks after the shot, "
+				+ last + " of them with the whoosh");
+			takesAsLongAsItShould((int) away + " blocks farther away", took[i]);
+			if (i == 1) assertTrue(last >= 17 && last <= 22, "the whoosh comes in the last second, got " + last + " ticks");
+			power(post, false);
+		}
+		assertTrue(took[1] >= took[0] + 15, "twice as far takes twice as long: " + took[0] + " and " + took[1] + " ticks");
+		away = 0;
+		missileSpeed(180);
+	}
+
+	private void theTimeFollowsTheDistance() {
+		missileSpeed(50);
+		// Flying away: as long as a shot at where it is then.
+		UUID drone = shotAt(13);
+		int asItWas = shotTicks();
+		int blast = moveTo(39);
+		blast += waitForTheBlast(drone);
+		System.out.println("[blockflight-test] interceptor: flying away, drone gone after " + blast + " ticks instead of " + asItWas);
+		takesAsLongAsItShould("flying away", blast);
+		assertTrue(shotTicks() > asItWas + 30, "the test should fly farther away than that");
+		power(post, false);
+		// Towards it: sooner.
+		drone = shotAt(39);
+		asItWas = shotTicks();
+		blast = moveTo(6);
+		blast += waitForTheBlast(drone);
+		System.out.println("[blockflight-test] interceptor: flying towards it, drone gone after " + blast + " ticks instead of " + asItWas);
+		assertTrue(blast > 20 && blast < asItWas - 25, "flying towards it the shot is shorter than " + asItWas + " ticks, got " + blast);
+		power(post, false);
+		away = 0;
+		missileSpeed(180);
+	}
+
+	private void outOfRangeGetsAway() {
+		missileSpeed(50);
+		server((level, player) -> ServerConfig.get().interceptorRange = 30);
+		String before = counted();
+		UUID drone = shotAt(13);
+		moveTo(39);
+		hang(3);
+		assertTrue(shots(post) == 0 && !gone(drone), "out of its range there's no shot any more");
+		hang(70);
+		assertTrue(!gone(drone) && missiles(post) == 3, "it gets away, and it isn't shot at out there");
+		assertTrue(!counted().equals(before) && counted().endsWith(before.substring(before.indexOf(','))), "fired, but no hit: " + before + ", now " + counted());
+		server((level, player) -> ServerConfig.get().interceptorRange = 160);
+		missileSpeed(180);
+		moveTo(0);
+		hangUntil("a shot, now that it's back", () -> missiles(post) == 2, 100);
+		waitForTheBlast(drone);
+		power(post, false);
+	}
+
+	/** Maps read them with /data, and they're still there when the world is opened again. */
+	private void theCounters() {
+		int[] saved = server((level, player) -> {
+			InterceptorBlockEntity be = (InterceptorBlockEntity) level.getBlockEntity(post);
+			var tag = be.saveWithoutMetadata(level.registryAccess());
+			return new int[] {tag.getIntOr("fired", -1), tag.getIntOr("hits", -1)};
+		});
+		assertTrue(counted().equals(saved[0] + " fired, " + saved[1] + " hits") && saved[0] > saved[1] && saved[1] > 0, "saved: " + saved[0] + " and " + saved[1] + ", counted " + counted());
+	}
+
 	private void aButtonsShot() {
+		missileSpeed(50); // so that the button is out again before the drone blows up
 		setMissiles(post, 4);
 		UUID drone = fly();
 		hangUntil("an enemy on the scope for more than 2 seconds", () -> tracked() > 50, 120);
@@ -459,6 +603,7 @@ final class InterceptorTest {
 		waitForTheBlast(drone);
 		ctx.waitTicks(20);
 		assertTrue(missiles(post) == 3, "one shot for a button");
+		missileSpeed(180);
 	}
 
 	private void aButtonsShotWaits() {
@@ -486,7 +631,10 @@ final class InterceptorTest {
 		assertTrue(missiles(post) == 2, "the one that's off stays out of it");
 	}
 
+	/** With a long shot: the other one has to stay out of it all the time. */
 	private void blockedThenOneMissileForTwo() {
+		away = 39;
+		missileSpeed(50);
 		setMissiles(post, 2);
 		setMissiles(beside, 0);
 		put(post.above().north(), Blocks.STONE);
@@ -496,10 +644,12 @@ final class InterceptorTest {
 		assertTrue(missiles(post) == 2, "it doesn't shoot at what's right in front of its tubes");
 		setMissiles(beside, 2);
 		put(post.above().north(), Blocks.AIR);
-		waitForTheBlast(drone);
+		assertTrue(waitForTheBlast(drone) > 50, "that should be a long shot");
 		ctx.waitTicks(20);
 		assertTrue(missiles(post) + missiles(beside) == 3, "two interceptors on a radar shoot at an enemy one at a time: " + missiles(post) + " + " + missiles(beside) + " left");
 		put(beside, Blocks.AIR);
+		away = 0;
+		missileSpeed(180);
 	}
 
 	private void theRules() {
@@ -529,6 +679,21 @@ final class InterceptorTest {
 			return null;
 		});
 		power(post, false);
+	}
+
+	/** They're at the end of the server rules, a list that's longer than the screen. */
+	private void theRulesOnTheScreen() {
+		ctx.setScreen(() -> new ServerRulesScreen(null));
+		ctx.waitFor(mc -> Gfx.screen() instanceof ServerRulesScreen r && r.loaded(), 100);
+		ctx.runOnClient(mc -> Gfx.screen().mouseScrolled(100, 200, 0, -1000));
+		ctx.waitTicks(3);
+		List<String> shown = ctx.computeOnClient(mc -> Gfx.screen().children().stream().filter(AbstractWidget.class::isInstance).map(w -> ((AbstractWidget) w).getMessage().getString()).toList());
+		ctx.takeScreenshot("65d-interceptor-rules");
+		for (String rule : new String[] {"Interceptor range: 160 blocks", "Interceptor delay: 2.0 s", "Missile speed: 180 km/h"}) {
+			assertTrue(shown.contains(rule), "the server rules should show \"" + rule + "\", they show " + shown);
+		}
+		ctx.setScreen(() -> null);
+		ctx.waitTicks(3);
 	}
 
 	/** An armed warhead goes off too: 3 TNT digs into dirt 2.5 blocks away, which the interceptor's own blast doesn't. */

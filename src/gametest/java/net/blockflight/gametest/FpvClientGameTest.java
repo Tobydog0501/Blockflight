@@ -1684,14 +1684,16 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			double[][] flipped = look.apply(id, ground);
 			for (int side = 0; side < 2; side++) {
 				String who = name + (side == 0 ? ", server" : ", client");
+				// Minecraft doesn't send a client moves of less than 2.8 mm, except every 3 seconds. So its drone may be that much off.
+				double near = side == 0 ? 0.1 : 0.3;
 				System.out.printf(java.util.Locale.ROOT, "[blockflight-test] legs, %s: %.2f cm longer; shown %.2f cm higher, feet at %.2f, warhead %.2f cm over the ground%n",
 					who, longer, on[side][1], on[side][2], on[side][3]);
-				assertTrue(longer > 0.4 && Math.abs(on[side][1] - longer) < 0.1, who + " is shown higher by its longer legs, got " + on[side][1]);
-				assertTrue(Math.abs(on[side][0] - legs) < 0.1, who + ": the physics rest it as before, " + on[side][0]);
+				assertTrue(longer > 0.4 && Math.abs(on[side][1] - longer) < near, who + " is shown higher by its longer legs, got " + on[side][1]);
+				assertTrue(Math.abs(on[side][0] - legs) < near, who + ": the physics rest it as before, " + on[side][0]);
 				assertTrue(Math.abs(on[side][2]) < 0.1, who + " has its feet on the ground: " + on[side][2]);
 				assertTrue(on[side][3] > 0.2, who + ": the warhead is clear of the ground: " + on[side][3]);
-				assertTrue(off[side][1] == 0 && Math.abs(off[side][2]) < 0.1, who + " without its warhead stands on its normal legs: " + off[side][1]);
-				assertTrue(Math.abs(again[side][1] - longer) < 0.1, who + " with a warhead put on where it stands: " + again[side][1]);
+				assertTrue(off[side][1] == 0 && Math.abs(off[side][2]) < near, who + " without its warhead stands on its normal legs: " + off[side][1]);
+				assertTrue(Math.abs(again[side][1] - longer) < near, who + " with a warhead put on where it stands: " + again[side][1]);
 				assertTrue(flipped[side][1] == 0, who + " on its back isn't raised: " + flipped[side][1]);
 			}
 			world.getServer().runCommand("kill @e[type=blockflight:drone]");

@@ -44,8 +44,12 @@ public final class ServerConfig {
 	/** Largest range of a Drone Interceptor (blocks), and the longest it can wait before it shoots (seconds). */
 	public static final int MAX_INTERCEPTOR_RANGE = 512;
 	public static final float MAX_INTERCEPTOR_DELAY = 30;
+	/** Slowest and fastest missile of a Drone Interceptor (km/h). */
+	public static final int MIN_INTERCEPTOR_SPEED = 50;
+	public static final int MAX_INTERCEPTOR_SPEED = 1000;
 	private static final int DEFAULT_INTERCEPTOR_RANGE = 160;
 	private static final float DEFAULT_INTERCEPTOR_DELAY = 2;
+	private static final int DEFAULT_INTERCEPTOR_SPEED = 180;
 	private static final Gson COMPACT = new Gson();
 	private static ServerConfig instance = new ServerConfig();
 
@@ -117,11 +121,10 @@ public final class ServerConfig {
 	public float radarDelaySeconds = 1;
 	/** Drone Interceptors shoot at drones this close to them (blocks) that their radar tracks. 0 = off. */
 	public int interceptorRange = DEFAULT_INTERCEPTOR_RANGE;
-	/**
-	 * How long (seconds) a radar has to have tracked an enemy before an interceptor shoots at it. The drone blows up another second later, if
-	 * the radar still sees it then.
-	 */
+	/** How long (seconds) a radar has to have tracked an enemy before an interceptor shoots at it. */
 	public float interceptorDelaySeconds = DEFAULT_INTERCEPTOR_DELAY;
+	/** How fast (km/h) a missile is: the farther away the drone, the longer from the shot until it blows up ({@link #interceptorTicks}). */
+	public int interceptorSpeedKmh = DEFAULT_INTERCEPTOR_SPEED;
 	/**
 	 * Hostile ranged mobs (skeletons, pillagers, witches, blazes, ghasts...) shoot at piloted drones they can see, before
 	 * their own target.
@@ -225,6 +228,11 @@ public final class ServerConfig {
 		cfg.configVersion = CURRENT_VERSION;
 	}
 
+	/** How long a Drone Interceptor's shot takes at a drone this far away (blocks), in ticks. */
+	public int interceptorTicks(double distance) {
+		return (int) Math.round(distance / (interceptorSpeedKmh / 3.6) * 20);
+	}
+
 	/** Reads a config file's contents, updated and sanitized; null for an empty file. */
 	static @Nullable ServerConfig parse(String json) {
 		return parse(json, null);
@@ -266,6 +274,7 @@ public final class ServerConfig {
 		cfg.interceptorRange = Math.max(0, Math.min(MAX_INTERCEPTOR_RANGE, cfg.interceptorRange));
 		cfg.interceptorDelaySeconds = Float.isFinite(cfg.interceptorDelaySeconds)
 			? Math.max(0, Math.min(MAX_INTERCEPTOR_DELAY, cfg.interceptorDelaySeconds)) : DEFAULT_INTERCEPTOR_DELAY;
+		cfg.interceptorSpeedKmh = Math.max(MIN_INTERCEPTOR_SPEED, Math.min(MAX_INTERCEPTOR_SPEED, cfg.interceptorSpeedKmh));
 		cfg.handheldJammerAngle = Float.isFinite(cfg.handheldJammerAngle) ? Math.max(1, Math.min(90, cfg.handheldJammerAngle)) : 20;
 		return cfg;
 	}

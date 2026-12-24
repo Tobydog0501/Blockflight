@@ -99,7 +99,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.9.2 && git push origin v0.9.2`.
+  2. Tag the commit: `git tag v0.9.3 && git push origin v0.9.3`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -166,10 +166,13 @@ The game test covers:
   in the air or on its back. The alarms' sirens: one each for a foe, none for a friend, gone once they've run down, and at once
   when the alarm is broken;
 - 0.9.2, the interceptor (`InterceptorTest`): placing it, linked, and only with room for both halves; loading by hand, hopper and
-  dropper, unloading, and what each way of breaking it drops; the radar's switch; friends spared, a foe shot down 2 seconds after
-  the radar found it and a second after the shot; getting away behind a wall; a button's one shot, and one that waits; the radar's
-  own signal; blocked tubes; two interceptors on one radar using one missile; both server rules, and blasts switched off; an armed
-  warhead going off; Freecam left alone (`65-*`);
+  dropper, unloading, and what each way of breaking it drops; the radar's switch; friends spared, a foe shot at 2 seconds after the
+  radar found it; getting away behind a wall; a button's one shot, and one that waits; the radar's own signal; blocked tubes; two
+  interceptors on one radar using one missile; the server rules, and blasts switched off; an armed warhead going off; Freecam left
+  alone (`65-*`);
+- 0.9.3, how long a shot takes: half a second up close, twice as long twice as far away, longer for a drone that flies away and shorter for
+  one that comes closer; the whoosh in the last second only; getting away out of the interceptor's range; `fired` and `hits`, counted
+  and saved;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -221,7 +224,7 @@ Scripts make all of them, in plain Python with nothing to install. Run these fro
 - `tools/gen_textures.py` draws the radar's scope.
 - `tools/gen_sounds.py [--copies FOLDER] [sound...]` computes the sounds: the alarm's siren, one wail that `client/sound/AlarmSound` plays in
   a loop, and an interceptor's shot, once as it's heard at the tubes and once as it's heard at the drone, where it swells for as long as
-  `InterceptorBlockEntity.SHOT_TICKS`. How they sound is in the numbers at the top of each. Only packing them needs a tool, `oggenc`
+  `InterceptorBlockEntity.WHOOSH_TICKS`. How they sound is in the numbers at the top of each. Only packing them needs a tool, `oggenc`
   (vorbis-tools), or Docker to run that in. `--copies` also writes WAV files, to listen to.
 
 The mod draws the models in `assets/blockflight/meshes/` itself: `.obj` files, so Blender opens them. The game reads them with

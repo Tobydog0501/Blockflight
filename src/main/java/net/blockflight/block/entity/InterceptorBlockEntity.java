@@ -1,6 +1,9 @@
 package net.blockflight.block.entity;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.blockflight.Blockflight;
@@ -37,17 +40,21 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A Drone Interceptor at work. While redstone has it switched on, it shoots at the enemies its radar has tracked for long enough, one
- * missile each. A shot is a countdown: when it's up the drone blows up, if the radar still sees it. A pilot who has got out of the
- * radar's view by then gets away, and the missile is wasted.
+ * missile each. A shot is a countdown, longer the farther away the drone is: when it's up the drone blows up, if the radar still sees it.
+ * A pilot who has got out of the radar's view by then gets away, and the missile is wasted.
  *
  * <p>A short signal, as from a button, asks for one shot. One that stays on keeps it shooting.
  *
  * <p>What there is to see and hear of a shot: a roar at the tubes and a column of smoke that shoots out of them, a whoosh around the
- * drone that swells until the time is up, and a dark cloud where the drone blew up.
+ * drone that swells in the last second until the time is up, and a dark cloud where the drone blew up.
  */
 public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
-	/** From the shot until the drone blows up. */
-	public static final int SHOT_TICKS = 20;
+	/** How long the whoosh around the drone swells: the end of a shot. */
+	public static final int WHOOSH_TICKS = 20;
+	/** The shortest shot, at a drone right in front of the tubes. Its whoosh plays twice as fast, which is as fast as Minecraft can. */
+	public static final int SHORTEST_TICKS = WHOOSH_TICKS / 2;
+	/** For how long an interceptor tells the radar that it has a shot under way. It does that every tick. */
+	private static final int CLAIM_TICKS = 2;
 	/** A signal that's on for longer than this isn't a button's (a wooden one's lasts this long). */
 	private static final int BUTTON_TICKS = 30;
 	/** How much longer than an enemy has to be tracked a button's shot waits for one. */
@@ -61,8 +68,8 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 	public static final int LAUNCH_RANGE = 160;
 	public static final int INCOMING_RANGE = 48;
 	/**
-	 * The shot at the tubes, and at the drone, where it swells for {@link #SHOT_TICKS} (tools/gen_sounds.py). Not in the registry: Minecraft
-	 * sends such a sound by its name, and a client without the mod just doesn't play it.
+	 * The shot at the tubes, and at the drone, where it swells for {@link #WHOOSH_TICKS} (tools/gen_sounds.py). Not in the registry:
+	 * Minecraft sends such a sound by its name, and a client without the mod just doesn't play it.
 	 */
 	public static final SoundEvent LAUNCH = SoundEvent.createFixedRangeEvent(Blockflight.id("interceptor.launch"), LAUNCH_RANGE);
 	public static final SoundEvent INCOMING = SoundEvent.createFixedRangeEvent(Blockflight.id("interceptor.incoming"), INCOMING_RANGE);
@@ -80,8 +87,22 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 	private int pause;
 	/** How long the smoke column is that's shooting out of the tubes, or -1 if none is. */
 	private int column = -1;
-	/** The shots under way: at which drone, and when they're up (game time). Not saved. */
-	private final Map<UUID, Long> shots = new HashMap<>();
+	/** The shots under way, by the drone they're for. Not saved. */
+	private final Map<UUID, Shot> shots = new HashMap<>();
+	/** How many missiles it has shot, and how many drones it has shot down with them. For commands: a map can read them with /data. */
+	private int fired;
+	private int hits;
+
+	/** A shot under way: since when, and once its last second has begun, when it's up (game time). */
+	private static final class Shot {
+		static final long OPEN = Long.MAX_VALUE;
+		final long start;
+		long end = OPEN;
+
+		Shot(long start) {
+			this.start = start;
+		}
+	}
 
 	public InterceptorBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlockEntities.INTERCEPTOR, pos, state);
@@ -101,6 +122,21 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 		return shots.size();
 	}
 
+	/** How many of them are in their last second, so that the pilot hears a whoosh. */
+	public int lastSeconds() {
+		return (int) shots.values().stream().filter(shot -> shot.end != Shot.OPEN).count();
+	}
+
+	/** How many missiles it has shot. */
+	public int fired() {
+		return fired;
+	}
+
+	/** How many drones it has shot down. */
+	public int hits() {
+		return hits;
+	}
+
 	@Override
 	public void serverTick(ServerLevel level, BlockPos pos, BlockState state) {
 		if (column >= 0) {
@@ -110,7 +146,7 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 		RadarBlockEntity radar = cfg.interceptorRange > 0 ? RadarBlockEntity.find(level, link()) : null;
 		long time = level.getGameTime();
 		if (!shots.isEmpty()) {
-			finishShots(level, radar, time);
+			countDown(level, pos, radar, cfg, time);
 			if (isRemoved()) {
 				return; // broken by the blast
 			}
@@ -134,9 +170,9 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 			return;
 		}
 		for (RadarTracks.Enemy enemy : radar.enemies()) {
-			if (enemy.tracked() > delay && enemy.seen() && inRange(level, pos, enemy.id(), cfg.interceptorRange)
-				&& radar.claim(enemy.id(), time + SHOT_TICKS + 1)) {
-				shoot(level, pos, state, enemy.id(), time);
+			if (enemy.tracked() > delay && enemy.seen() && !shots.containsKey(enemy.id()) && level.getEntity(enemy.id()) instanceof DroneEntity drone
+				&& distance(pos, drone) <= cfg.interceptorRange && radar.claim(enemy.id(), pos, time + CLAIM_TICKS)) {
+				shoot(level, pos, state, drone, cfg, time);
 				return;
 			}
 		}
@@ -147,8 +183,9 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 		level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 1.2F);
 	}
 
-	private static boolean inRange(ServerLevel level, BlockPos pos, UUID drone, int range) {
-		return level.getEntity(drone) instanceof DroneEntity d && d.distanceToSqr(Vec3.atCenterOf(pos.above())) <= (double) range * range;
+	/** From the tubes to the drone, in blocks. */
+	private static double distance(BlockPos pos, DroneEntity drone) {
+		return Math.sqrt(drone.distanceToSqr(Vec3.atCenterOf(pos.above())));
 	}
 
 	/** Whether it's loaded and nothing is right in front of its tubes, which point up at 45 degrees. */
@@ -171,18 +208,18 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 		return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
 	}
 
-	private void shoot(ServerLevel level, BlockPos pos, BlockState state, UUID drone, long time) {
-		shots.put(drone, time + SHOT_TICKS);
+	private void shoot(ServerLevel level, BlockPos pos, BlockState state, DroneEntity drone, ServerConfig cfg, long time) {
+		Shot shot = new Shot(time);
+		shots.put(drone.getUUID(), shot);
+		fired++;
+		setChanged();
 		pause = PAUSE_TICKS;
 		wanted = 0;
 		InterceptorBlock.setMissiles(level, pos, state, state.getValue(InterceptorBlock.MISSILES) - 1);
 		Direction facing = state.getValue(InterceptorBlock.FACING);
 		Vec3 box = Vec3.atCenterOf(pos.above());
 		level.playSound(null, box.x, box.y, box.z, LAUNCH, SoundSource.BLOCKS, 1.0F, 0.96F + 0.08F * level.getRandom().nextFloat());
-		if (level.getEntity(drone) instanceof DroneEntity d) {
-			// It goes with the drone, and stops with it when that blows up. With its own pitch, or it would take longer than the shot.
-			level.playSound(null, d, INCOMING, SoundSource.NEUTRAL, 1.0F, 1.0F);
-		}
+		lastSecond(level, pos, drone, shot, cfg, time);
 		// Fire comes out of the tubes' front, and smoke out of both ends.
 		particles(level, ParticleTypes.FLAME, box.add(facing.getStepX() * 0.7, 0.7, facing.getStepZ() * 0.7), 20, 0.12, 0.08);
 		particles(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, box.add(facing.getStepX() * -0.7, -0.5, facing.getStepZ() * -0.7), 16, 0.35, 0.03);
@@ -231,16 +268,47 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 		}
 	}
 
-	/** The shots whose time is up: a drone the radar still sees blows up. */
-	private void finishShots(ServerLevel level, @Nullable RadarBlockEntity radar, long time) {
-		// The blast may break this block, or anything else: first forget the shots, then set it off.
-		for (UUID drone : shots.entrySet().stream().filter(shot -> time >= shot.getValue()).map(Map.Entry::getKey).toList()) {
-			shots.remove(drone);
-			if (radar != null && radar.seesEnemy(drone) && level.getEntity(drone) instanceof DroneEntity d) {
-				Vec3 at = new Vec3(d.getX(), d.getY() + DroneEntity.CENTER_OFFSET, d.getZ());
-				d.intercept(level, owner != null ? level.getServer().getPlayerList().getPlayer(owner) : null);
-				cloud(level, at);
+	/**
+	 * Begins a shot's last second if it's time for that. When that is depends on how far away the drone is now, so flying away makes the shot
+	 * longer. From here on its end is fixed, and a whoosh swells around the drone until then.
+	 */
+	private static void lastSecond(ServerLevel level, BlockPos pos, DroneEntity drone, Shot shot, ServerConfig cfg, long time) {
+		int left = cfg.interceptorTicks(distance(pos, drone)) - (int) (time - shot.start);
+		if (left > WHOOSH_TICKS) {
+			return;
+		}
+		left = Math.max(SHORTEST_TICKS, left);
+		shot.end = time + left;
+		// It goes with the drone, and stops with it when that blows up. Its pitch makes it last exactly that long.
+		level.playSound(null, drone, INCOMING, SoundSource.NEUTRAL, 1.0F, (float) WHOOSH_TICKS / left);
+	}
+
+	/** The shots under way: when one is up, its drone blows up if the radar still sees it. One that has got out of range has got away. */
+	private void countDown(ServerLevel level, BlockPos pos, @Nullable RadarBlockEntity radar, ServerConfig cfg, long time) {
+		List<DroneEntity> hit = new ArrayList<>();
+		for (Iterator<Map.Entry<UUID, Shot>> it = shots.entrySet().iterator(); it.hasNext();) {
+			Map.Entry<UUID, Shot> entry = it.next();
+			UUID id = entry.getKey();
+			Shot shot = entry.getValue();
+			if (radar == null || !(level.getEntity(id) instanceof DroneEntity drone) || distance(pos, drone) > cfg.interceptorRange) {
+				it.remove();
+			} else if (time >= shot.end) {
+				it.remove();
+				if (radar.seesEnemy(id)) hit.add(drone);
+			} else {
+				radar.claim(id, pos, time + CLAIM_TICKS);
+				if (shot.end == Shot.OPEN) lastSecond(level, pos, drone, shot, cfg, time);
 			}
+		}
+		if (!hit.isEmpty()) {
+			hits += hit.size();
+			setChanged();
+		}
+		// The blast may break this block, or anything else: it comes after the shots are forgotten and counted.
+		for (DroneEntity drone : hit) {
+			Vec3 at = new Vec3(drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ());
+			drone.intercept(level, owner != null ? level.getServer().getPlayerList().getPlayer(owner) : null);
+			cloud(level, at);
 		}
 	}
 
@@ -255,36 +323,48 @@ public class InterceptorBlockEntity extends RadarLinkedBlockEntity {
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.storeNullable("owner", UUIDUtil.CODEC, owner);
+		output.putInt("fired", fired);
+		output.putInt("hits", hits);
 	}
 
 	@Override
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
+		fired = input.getIntOr("fired", 0);
+		hits = input.getIntOr("hits", 0);
 	}
 	//?} elif >=1.20.5 {
 	/*@Override
 	protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.saveAdditional(tag, registries);
 		if (owner != null) tag.putUUID("owner", owner);
+		tag.putInt("fired", fired);
+		tag.putInt("hits", hits);
 	}
 
 	@Override
 	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.loadAdditional(tag, registries);
 		owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
+		fired = tag.getInt("fired");
+		hits = tag.getInt("hits");
 	}
 	*///?} else {
 	/*@Override
 	protected void saveAdditional(CompoundTag tag) {
 		super.saveAdditional(tag);
 		if (owner != null) tag.putUUID("owner", owner);
+		tag.putInt("fired", fired);
+		tag.putInt("hits", hits);
 	}
 
 	@Override
 	public void load(CompoundTag tag) {
 		super.load(tag);
 		owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
+		fired = tag.getInt("fired");
+		hits = tag.getInt("hits");
 	}
 	*///?}
 }

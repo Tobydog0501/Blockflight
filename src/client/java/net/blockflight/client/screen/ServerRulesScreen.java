@@ -167,7 +167,11 @@ public class ServerRulesScreen extends SettingsScreen {
 			"Drone Interceptors shoot at enemies this close to them that their radar tracks. 0 = interceptors off.");
 		number(s, "Interceptor delay", () -> r.interceptorDelaySeconds, v -> r.interceptorDelaySeconds = (float) v, 0, ServerConfig.MAX_INTERCEPTOR_DELAY,
 			0.5, String.format("%.1f s", r.interceptorDelaySeconds), "%.1f s",
-			"How long after its radar has detected a drone an interceptor shoots. The drone blows up a second later, unless it's out of the radar's view by then.");
+			"How long after its radar has detected a drone an interceptor shoots.");
+		number(s, "Missile speed", () -> r.interceptorSpeedKmh, v -> r.interceptorSpeedKmh = (int) Math.round(v), ServerConfig.MIN_INTERCEPTOR_SPEED,
+			ServerConfig.MAX_INTERCEPTOR_SPEED, 10, r.interceptorSpeedKmh + " km/h", "%.0f km/h",
+			"The farther away the drone, the longer from an interceptor's shot until the drone blows up. At 180 km/h it's 1 second for every 50 blocks. "
+				+ "A drone that's out of the radar's view by then gets away.");
 		return s;
 	}
 

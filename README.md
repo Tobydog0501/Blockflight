@@ -244,16 +244,20 @@ points) its radar tracks, as long as redstone has it switched on.
 - **By itself:** with a lever on, or on the radar's own redstone signal, it shoots at every enemy the radar has tracked for 2
   seconds. **By button:** one shot. If the radar has only just found the enemy, that shot waits until the 2 seconds are up.
 - **The shot:** a rocket's roar at the tubes, heard up to 160 blocks away, and a column of smoke that shoots 25 blocks out of them and
-  hangs there for a few seconds. At the drone you hear a whoosh that swells for one second. Then the drone blows up and leaves a
-  dark cloud with falling sparks, if the radar sees it at that moment.
-- **Getting away:** you don't see a missile fly, and turning doesn't help. When you hear the whoosh, leave the radar's view: drop to
-  less than 3 blocks above the radar, or put a hill or a wall between you and it. Then the missile is wasted and goes by.
+  hangs there for a few seconds. The farther away the drone, the longer the missile takes: 1 second for every 50 blocks, but never less
+  than half a second. In the last second you hear a whoosh around the drone that swells. Then the drone blows up and leaves a dark cloud
+  with falling sparks, if the radar sees it at that moment.
+- **Getting away:** you don't see a missile fly, and turning doesn't help. Leave the radar's view before the time is up: drop to less
+  than 3 blocks above the radar, or put a hill or a wall between you and it. Then the missile is wasted and goes by. Flying away gives
+  you more time, and beyond the interceptor's or the radar's range you're safe.
 - **One missile at a time** for each enemy, however many interceptors are linked to the radar.
 - **Where to put it:** with free space in front of the tubes (they point up at 45°, the way you looked when you placed it), up to
   160 blocks from the drones it should reach, and a few blocks from the radar, or it hides low drones on its side.
 - An armed warhead on the drone goes off too. The missile's own blast is that of a 1 TNT HE warhead, so people nearby get hurt.
   Kills count for whoever placed the interceptor.
-- Server rules: *Interceptor range* (0 = off) and *Interceptor delay*, the 2 seconds.
+- Server rules: *Interceptor range* (0 = off), *Interceptor delay*, the 2 seconds, and *Missile speed* (180 km/h).
+- For maps with commands: `/data get block` shows how many missiles it has shot (`fired`) and how many drones it has shot down (`hits`). Ask
+  its lower half.
 
 ## Keys
 
@@ -315,7 +319,7 @@ arrow keys pitch and roll.
   `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
   `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),
-  `interceptorDelaySeconds`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
+  `interceptorDelaySeconds`, `interceptorSpeedKmh`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
   `5in`, `7in`, `10in`; a value left out keeps its default).
 
 **Upgrading to 0.6.0:** old Kamikaze Drones still work: placed ones, and old items when you place them, are a 5" with

@@ -6,7 +6,7 @@ Computes the mod's own sounds and writes them to src/main/resources/assets/block
                             openings past a housing with as many, and each chops the air into a tone. With 10 and 12 openings the two are a minor third apart. The
                             wail comes from switching the motor on and off: the rotors speed up, and run down again.
   interceptor_launch.ogg    a Drone Interceptor's shot, heard at its tubes: a crack, then the roar of a rocket that gets duller and quieter as it goes.
-  interceptor_incoming.ogg  the same shot, heard at the drone: a whoosh that swells for one second, until the drone blows up. If it doesn't, the rest is how it goes by.
+  interceptor_incoming.ogg  the last second of a shot, heard at the drone: a whoosh that swells until the drone blows up. If it doesn't, the rest is how it goes by.
 
 Run from the repo root: python3 tools/gen_sounds.py [--copies FOLDER] [sound...]. Takes about ten seconds and needs nothing but Python to compute them. Packing them
 takes oggenc and oggdec (vorbis-tools); without them it runs those in a container with Docker. --copies also writes them as WAV files.
@@ -146,7 +146,7 @@ def siren():
 
 
 # ---------------------------------------------------------------- the interceptor
-SHOT = 1.0                # seconds from the shot until the drone blows up: InterceptorBlockEntity.SHOT_TICKS
+SHOT = 1.0                # seconds until the drone blows up: InterceptorBlockEntity.WHOOSH_TICKS
 GOING = 0.9               # how fast the launch gets duller and quieter, in seconds: more = it stays longer
 CRACKLE = 0.9             # how much a rocket's roar tears: 0 = an even rush
 SWELL = 2.9               # how much louder the whoosh gets within its second: more = it starts quieter

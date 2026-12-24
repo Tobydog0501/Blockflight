@@ -140,6 +140,24 @@ class ServerConfigTest {
 		assertEquals(0, cfg.interceptorRange);
 		assertEquals(0F, cfg.interceptorDelaySeconds);
 		assertEquals(3.5F, ServerConfig.parse("{\"interceptorDelaySeconds\": 3.5}").interceptorDelaySeconds);
+		assertEquals(180, ServerConfig.parse("{\"interceptorRange\": 100}").interceptorSpeedKmh);
+		assertEquals(ServerConfig.MIN_INTERCEPTOR_SPEED, ServerConfig.parse("{\"interceptorSpeedKmh\": 0}").interceptorSpeedKmh);
+		assertEquals(ServerConfig.MAX_INTERCEPTOR_SPEED, ServerConfig.parse("{\"interceptorSpeedKmh\": 99999}").interceptorSpeedKmh);
+		assertEquals(300, ServerConfig.parse("{\"interceptorSpeedKmh\": 300}").interceptorSpeedKmh);
+	}
+
+	/** As the README says: at 180 km/h it's a second for every 50 blocks. */
+	@Test
+	void aShotTakesLongerTheFartherAwayTheDroneIs() {
+		ServerConfig cfg = ServerConfig.parse("{}");
+		assertEquals(0, cfg.interceptorTicks(0));
+		assertEquals(10, cfg.interceptorTicks(25));
+		assertEquals(20, cfg.interceptorTicks(50));
+		assertEquals(32, cfg.interceptorTicks(80));
+		assertEquals(40, cfg.interceptorTicks(100));
+		assertEquals(64, cfg.interceptorTicks(160));
+		cfg.interceptorSpeedKmh = 360;
+		assertEquals(32, cfg.interceptorTicks(160));
 	}
 
 	@Test

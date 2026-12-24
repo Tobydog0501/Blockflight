@@ -50,9 +50,9 @@ class SoundFilesTest {
 		assertTrue(ours > 0, "no sound of our own in sounds.json");
 	}
 
-	/** The whoosh of an interceptor's shot swells until the drone blows up and then goes by, so it has to be a little longer than the shot. */
+	/** The whoosh at the end of an interceptor's shot swells until the drone blows up and then goes by, so it has to be a little longer than that. */
 	@Test
-	void theIncomingWhooshFitsTheShot() throws IOException {
+	void theIncomingWhooshFitsTheEndOfTheShot() throws IOException {
 		byte[] file = asset("sounds/interceptor_incoming.ogg");
 		int first = 27 + (file[26] & 0xFF);
 		int rate = (file[first + 12] & 0xFF) | (file[first + 13] & 0xFF) << 8 | (file[first + 14] & 0xFF) << 16;
@@ -61,8 +61,10 @@ class SoundFilesTest {
 		long samples = 0;
 		for (int i = 7; i >= 0; i--) samples = samples << 8 | file[last + 6 + i] & 0xFF;
 		double seconds = (double) samples / rate;
-		double shot = net.blockflight.block.entity.InterceptorBlockEntity.SHOT_TICKS / 20.0;
-		assertTrue(seconds > shot + 0.2 && seconds < shot + 0.8, "it lasts " + seconds + " s, the shot " + shot + " s");
+		double swells = net.blockflight.block.entity.InterceptorBlockEntity.WHOOSH_TICKS / 20.0;
+		assertTrue(seconds > swells + 0.2 && seconds < swells + 0.8, "it lasts " + seconds + " s, and should swell for " + swells + " s");
+		double pitch = (double) net.blockflight.block.entity.InterceptorBlockEntity.WHOOSH_TICKS / net.blockflight.block.entity.InterceptorBlockEntity.SHORTEST_TICKS;
+		assertTrue(pitch <= 2, "Minecraft plays no sound faster than twice, the shortest shot wants " + pitch);
 	}
 
 	/** How far they carry is written twice: the server sends them that far, and the client fades them out over it. */

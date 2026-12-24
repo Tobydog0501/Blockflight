@@ -56,14 +56,18 @@ public class RadarBlockEntity extends BlockEntity {
 	private static final RadarBeam.Cell NOTHING = RadarBeam.Cell.full(0);
 
 	private final RadarTracks tracks = new RadarTracks();
-	/** The enemies that an interceptor is shooting at, and until when (game time). */
-	private final Map<UUID, Long> claims = new HashMap<>();
+	/** The enemies that an interceptor is shooting at. */
+	private final Map<UUID, Claim> claims = new HashMap<>();
 	/** Who placed it: their drones are friends. Null (placed by a command): nobody's are. */
 	private @Nullable UUID owner;
 	/** Its owner's drones are enemies too, to practise against their own defences. */
 	private boolean everyoneIsEnemy;
 	private long lastTick = Long.MIN_VALUE;
 	private long lastContact = Long.MIN_VALUE;
+
+	/** Which interceptor is at an enemy, and until when (game time) that holds unless it says so again. */
+	private record Claim(BlockPos by, long until) {
+	}
 
 	public RadarBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlockEntities.RADAR, pos, state);
@@ -112,13 +116,19 @@ public class RadarBlockEntity extends BlockEntity {
 	}
 
 	/**
-	 * A Drone Interceptor linked to this radar is about to shoot at an enemy, and will be done with it at the given game time. False if
-	 * another one is already at it: however many interceptors there are, they shoot at an enemy one at a time.
+	 * A Drone Interceptor linked to this radar is about to shoot at an enemy, or has a shot at it under way. That holds until the given game
+	 * time, so it has to say so again and again. False if another one is already at it: however many interceptors there are, they shoot at an
+	 * enemy one at a time.
 	 */
-	public boolean claim(UUID enemy, long until) {
+	public boolean claim(UUID enemy, BlockPos by, long until) {
 		long time = lastTick;
-		claims.values().removeIf(end -> end <= time);
-		return claims.putIfAbsent(enemy, until) == null;
+		claims.values().removeIf(claim -> claim.until <= time);
+		Claim now = claims.get(enemy);
+		if (now != null && !now.by.equals(by)) {
+			return false;
+		}
+		claims.put(enemy, new Claim(by, until));
+		return true;
 	}
 
 	/** Whether there's something on the scope, or was a moment ago (its watchers need to see it go). */
