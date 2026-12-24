@@ -1,5 +1,6 @@
 package net.blockflight.client;
 
+import net.blockflight.block.entity.AlarmBlockEntity;
 import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.config.ClientConfig;
@@ -42,6 +43,8 @@ public final class BlockflightClient {
 				Gfx.setScreen(BlastPowerScreen.forHand(mc.player, hand));
 			}
 		};
+
+		AlarmBlockEntity.siren = DroneSounds::ring;
 
 		// A Replay Mod replay plays back the recorded player's packets too: a recorded flight must not start (or end
 		// the viewer's own freecam flight), so session packets are only for live games.

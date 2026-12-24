@@ -139,11 +139,12 @@
       }
     ]
   },
-  "alarm": {
-    "subtitle": "subtitles.blockflight.alarm",
+  "siren": {
+    "subtitle": "subtitles.blockflight.siren",
     "sounds": [
       {
-        "name": "minecraft:note/bit"
+        "name": "blockflight:siren",
+        "attenuation_distance": 128
       }
     ]
   }

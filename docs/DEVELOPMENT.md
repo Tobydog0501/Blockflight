@@ -97,7 +97,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.9.0 && git push origin v0.9.0`.
+  2. Tag the commit: `git tag v0.9.1 && git push origin v0.9.1`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -159,6 +159,10 @@ The game test covers:
   frame; with every prop shot off it lies still when it's armed (`64-armed-without-props`); a bullet that hurts twice (as
   TaCZ's do) counting as one shot; what takes the whole drone down; what the crosshair finds on a parked drone; F3+B
   (`62-hitboxes`). The mobs that shoot drones down have perfect aim, so their shots go between the props into the frame;
+- 0.9.1: a parked 5", 7" and 10" with the heaviest warhead it carries stands on longer legs, with its feet on the ground (also on a
+  slab) and the warhead clear of it, on the server and on the client; back on its normal legs without the warhead, and not raised
+  in the air or on its back. The alarms' sirens: one each for a foe, none for a friend, gone once they've run down, and at once
+  when the alarm is broken;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -167,6 +171,19 @@ The game test covers:
   Mod's HUD hidden while flying (check the `replay-*` screenshots).
 
 It writes screenshots to `versions/<mc>/build/run/clientGameTest/screenshots/`.
+
+**Hearing the game without speakers.** The OpenAL library that Minecraft brings can write what it plays to a WAV file. Put this in a
+file and start any client or game test with `ALSOFT_CONF=<that file>`:
+
+```ini
+[general]
+drivers = wave
+frequency = 44100
+channels = stereo
+sample-type = int16
+[wave]
+file = /tmp/what-the-player-hears.wav
+```
 
 `BLOCKFLIGHT_TEST_ONLY=looks` (`Looks.java`) only takes pictures, `looks-*`: the drones with all their parts, near and far, every item in
 the hand, on the ground, in item frames and in slots, the goggles on a head, the blocks by day and night. `BLOCKFLIGHT_LOOKS=drones,items`
@@ -186,7 +203,7 @@ Notes for porting:
     buffers. `DroneRenderer`, `WarheadRenderer` and the block entity renderers use it, and so does `MeshItems`, which is a
     `SpecialModelRenderer` on 1.21.11+ and a `BlockEntityWithoutLevelRenderer` before.
 
-## Models and textures
+## Models, textures and sounds
 
 Scripts make all of them, in plain Python with nothing to install. Run these from the repo root:
 
@@ -195,12 +212,18 @@ Scripts make all of them, in plain Python with nothing to install. Run these fro
   `shapes.py` has what they're built from: boxes, plates and eight-sided parts, all flat, no curves. `mats.py` paints the materials.
 - `tools/gen_data.py` writes how items are held, the item model files, the block states and most recipes.
 - `tools/gen_textures.py` draws the radar's scope.
+- `tools/gen_sounds.py` computes the alarm's siren (`sounds/siren.ogg`), one wail that `client/sound/AlarmSound` plays in a loop. How it
+  sounds is in the numbers at the top. Only packing it needs a tool, `oggenc` (vorbis-tools), or Docker to run that in.
 
 The mod draws the models in `assets/blockflight/meshes/` itself: `.obj` files, so Blender opens them. The game reads them with
 `model/ObjModel` and expects what the script writes: lengths in centimetres with a drone's nose to -z, each part that can move or be left
 out as a group (`g blade_58`), the point it turns around as a comment (`# pivot motor ...`), its texture as `usemtl`, and a corner's shade
 as a grey vertex colour. Beyond 10 blocks a drone is drawn from its simple `_far` model. The four blocks are normal block models; only what
 turns on them (the radar's antenna, the alarm's light) is a mesh.
+
+A drone's legs are two parts of their own, the struts (`legs`) and the `feet`: for a warhead too big to fit under the drone,
+`DroneMesh` makes the struts longer. `DroneHitboxes.longerLegs` says how much. The physics don't know about it, so `DroneEntity`
+shows the drone that much higher on the ground (`updateLift`), and moves its hitboxes with it.
 
 The texture of every model comes with a normal map (`_n`) and a specular map (`_s`) for shader packs, in the [LabPBR](https://shaderlabs.org/wiki/LabPBR_Material_Standard)
 format. `ModelFilesTest` checks that the models are sound, don't have too many faces and fit the hitboxes in `entity/DroneHitboxes`. If you
@@ -221,10 +244,6 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
-A drone's legs are two parts of their own, the struts (`legs`) and the `feet`: for a warhead too big to fit under the drone,
-`DroneMesh` makes the struts longer. `DroneHitboxes.longerLegs` says how much. The physics don't know about it, so `DroneEntity`
-shows the drone that much higher on the ground (`updateLift`), and moves its hitboxes with it.
-
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions
   (which also forward sounds, particles and explosions near a drone to its pilot, through `mixin/PlayerListMixin`,
   `mixin/ServerLevelMixin` and, with TaCZ, `mixin/compat/TaczSoundMixin`).
@@ -234,4 +253,4 @@ shows the drone that much higher on the ground (`updateLift`), and moves its hit
   (`record/`; `FrameGrabber` holds all of its GPU calls).
 - `src/gametest`: the automated client game test.
 - `versions/<mc>/`: Stonecutter's per-version build output (generated, not committed).
-- `tools/`: the scripts that make the models, textures, item files and recipes, see above.
+- `tools/`: the scripts that make the models, textures, sounds, item files and recipes, see above.

@@ -8,6 +8,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -59,5 +61,18 @@ public class AlarmBlock extends RadarLinkedBlock {
 	@Override
 	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
 		return new AlarmBlockEntity(pos, state);
+	}
+
+	/** On the client an alarm that's on sounds its siren. */
+	@Override
+	public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+		if (!level.isClientSide()) {
+			return super.getTicker(level, state, type);
+		}
+		return !state.getValue(POWERED) ? null : (l, pos, s, be) -> {
+			if (be instanceof AlarmBlockEntity alarm) {
+				AlarmBlockEntity.siren.accept(alarm);
+			}
+		};
 	}
 }

@@ -193,7 +193,7 @@ with the payload armed, all its warheads fall live.
 | Drone Radar | copper, ender eye, copper / lightning rod / iron, redstone block, iron | Tracks the drones flying above it. Gives a full redstone signal while it tracks a red one. |
 | Portable Radar Map | lightning rod / copper, glass pane, copper / iron, redstone, iron | Shows the radar's scope on your screen while you hold it. The white arrow is you. |
 | Radar Screen | 3 iron / 3 glass panes / copper, redstone, copper | Shows the scope on its front, for everyone within 64 blocks. |
-| Drone Alarm | red stained glass / iron, note block, iron / iron, redstone, iron | A siren (heard 64 blocks away) and a flashing light. |
+| Drone Alarm | red stained glass / iron, note block, iron / iron, redstone, iron | An air-raid siren, heard up to 128 blocks away, and a flashing light. |
 
 **Linking:** right-click the radar with the map, the screen or the alarm in your hand, then place it if it's a block.
 Sneak to place a block against the radar instead. To link a placed block to another radar, break it and link it again.

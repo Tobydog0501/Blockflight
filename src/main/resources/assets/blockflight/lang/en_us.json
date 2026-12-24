@@ -142,5 +142,5 @@
   "tooltip.blockflight.radar_screen": "Place it to show the radar's scope on its front",
   "tooltip.blockflight.drone_alarm": "Goes off on redstone, or when its radar tracks a drone that isn't the radar owner's",
   "message.blockflight.radar_linked": "Linked to the radar at %s, %s, %s.",
-  "subtitles.blockflight.alarm": "Drone alarm sounds"
+  "subtitles.blockflight.siren": "Siren wails"
 }

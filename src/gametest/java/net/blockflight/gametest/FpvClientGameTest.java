@@ -4278,6 +4278,34 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/** Waits until this many Drone Alarms wail. (Without an audio device their sirens are started again and again, so there may be a tick without them.) */
+	private static void waitForSirens(ClientGameTestContext ctx, int count, String when) {
+		int[] seen = {-1};
+		for (int i = 0; i < 100 && seen[0] != count; i++) {
+			seen[0] = ctx.computeOnClient(mc -> net.blockflight.client.sound.DroneSounds.sirens());
+			if (seen[0] != count) ctx.waitTicks(1);
+		}
+		assertTrue(seen[0] == count, count + " sirens " + when + ", got " + seen[0]);
+	}
+
+	/** The siren loads from assets/blockflight/sounds.json with its own file, and carries as far as AlarmSound says. */
+	private static void sirenSound(ClientGameTestContext ctx) {
+		String problem = ctx.computeOnClient(mc -> {
+			var sounds = mc.getSoundManager().getSoundEvent(net.blockflight.client.sound.DroneSounds.sirenEvent().location());
+			if (sounds == null) return "no such sound event";
+			var sound = sounds.getSound(net.minecraft.util.RandomSource.create(1));
+			if (!sound.getLocation().toString().equals("blockflight:siren")) return "it plays " + sound.getLocation();
+			//? if >=26.1 {
+			int range = (int) sound.getAttenuationDistance(0F);
+			//?} else {
+			/*int range = sound.getAttenuationDistance();
+			*///?}
+			int expected = net.blockflight.client.sound.DroneSounds.sirenRange();
+			return range == expected ? null : "it carries " + range + " blocks, AlarmSound says " + expected;
+		});
+		assertTrue(problem == null, "the siren: " + problem);
+	}
+
 	/**
 	 * The Drone Radar with a Portable Radar Map, a Radar Screen and two Drone Alarms (one beside the radar on its redstone,
 	 * one linked): height, delay, terrain in the way, friend or foe, the rules, a drone let go of in the air, and Freecam.
@@ -4346,6 +4374,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				level.getBlockState(linked).getValue(net.blockflight.block.AlarmBlock.POWERED));
 		});
 		RadarNow quiet = new RadarNow(0, false, 0, false, false, false);
+		sirenSound(ctx);
+		waitForSirens(ctx, 0, "while nothing flies");
 
 		enterQuickDeploy(ctx);
 		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.LINE_OF_SIGHT);
@@ -4368,6 +4398,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		System.out.println("[blockflight-test] radar: detected after " + waited + " ticks, " + seen);
 		assertTrue(waited > 20 && waited < 45, "detected just after a second, got " + waited + " ticks");
 		assertTrue(seen.equals(new RadarNow(1, false, 8, true, true, true)), "a foe: a red contact, redstone and both alarms, got " + seen);
+		waitForSirens(ctx, 2, "for a foe");
 		for (boolean hand : new boolean[] {false, true}) {
 			String shown = ctx.computeOnClient(mc -> {
 				var p = hand ? net.blockflight.client.radar.RadarPictures.handheld(radar) : net.blockflight.client.radar.RadarPictures.screen(screen);
@@ -4402,6 +4433,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		assertTrue(now.get().contacts == 1, "the track coasts behind the wall");
 		hang(ctx, x, radar.getY() + 8, z, 35);
 		assertTrue(now.get().equals(quiet), "a stone wall hides the drone: " + now.get());
+		waitForSirens(ctx, 0, "once the alarm is over and they have run down");
 		wall.accept(net.minecraft.world.level.block.Blocks.OAK_LEAVES);
 		hang(ctx, x, radar.getY() + 8, z, 45);
 		assertTrue(now.get().contacts == 1, "leaves don't: " + now.get());
@@ -4477,6 +4509,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		hang(ctx, x, radar.getY() + 8, z, 50);
 		RadarNow own = now.get();
 		assertTrue(own.equals(new RadarNow(1, true, 8, false, false, false)), "the owner's drone is a friend: green, no alarm, got " + own);
+		waitForSirens(ctx, 0, "for a friend");
 		ctx.takeScreenshot("55b-radar-friend");
 
 		// Goggles off in the air: it falls out of sight, and the scope is empty once the track has coasted out.
@@ -4531,6 +4564,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.waitTicks(25);
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getBlockState(linked).getValue(net.blockflight.block.AlarmBlock.POWERED)),
 			"redstone sets a linked alarm off");
+		waitForSirens(ctx, 1, "on redstone");
+		world.getServer().runOnServer(srv -> srv.overworld().setBlock(linked, air.defaultBlockState(), 3));
+		ctx.waitTicks(4);
+		assertTrue(ctx.computeOnClient(mc -> net.blockflight.client.sound.DroneSounds.sirens()) == 0, "a broken alarm is silent at once");
 		assertTrue(ctx.computeOnClient(mc -> {
 			var p = net.blockflight.client.radar.RadarPictures.screen(screen);
 			return p != null && p.status() == net.blockflight.network.ModPayloads.RadarS2C.NO_SIGNAL;
