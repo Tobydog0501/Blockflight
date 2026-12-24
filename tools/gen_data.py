@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the item models and recipes for drones, LiPos, warheads, the dropper, VTXs and the radar. Run from the repo root."""
+"""Generates the item model files and blockstates, and the recipes for drones, LiPos, warheads, the dropper, VTXs and the radar. Run from the repo root."""
 import json
 import os
 
@@ -15,13 +15,84 @@ def write(path, obj):
 
 
 # ---------------------------------------------------------------- item models
-ITEMS = ["drone_3in", "drone_7in", "drone_10in", "lipo_battery_3in", "lipo_battery_7in", "lipo_battery_10in",
-         "he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead", "payload_dropper", "vtx_1w", "vtx_1g3"]
-for item in ITEMS:
+# Items are 3D models everywhere but in a slot, where they're a picture of it. The files are written for 1.21.4 and newer (items/); older versions read
+# models/item/, which their build scripts turn into the form they want.
+def rounded(v): return [round(x, 3) for x in v]
+
+
+def pose(rotation, translation, scale):
+    return {"rotation": rounded(rotation), "translation": rounded(translation), "scale": [round(scale, 3)] * 3}
+
+
+def display(first, third, ground=0.5, fixed=((0, 0, 0), (0, 0, 0), 0.9), **more):
+    """
+    How an item is held. Its model fills one block; every pose is a rotation, a move (pixels) and a size. "fixed" is an item frame; a shelf (1.21.9 and newer)
+    shows things from the other side, so there it's turned by half a turn.
+    """
+    (rx, ry, rz), (x, y, z), size = fixed
+    d = {"firstperson_righthand": pose(*first), "thirdperson_righthand": pose(*third),
+         "ground": pose((0, 0, 0), (0, 2, 0), ground), "fixed": pose(*fixed), "on_shelf": pose((-rx, (ry + 180) % 360, rz), (-x, y, -z), size)}
+    d.update({k: pose(*v) for k, v in more.items()})
+    return d
+
+
+def item_model(name, obj):
+    write(os.path.join(ASSETS, "models", "item", name + ".json"), obj)
+
+
+def pictured(item, model, cases=()):
+    """An item that shows this model, and its picture in a slot. cases: other models in other places."""
+    texture = "blockflight:item/" + item
+    slot = {"type": "minecraft:model", "model": texture + "_slot"}
     write(os.path.join(ASSETS, "items", item + ".json"),
-          {"model": {"type": "minecraft:model", "model": "blockflight:item/" + item}})
-    write(os.path.join(ASSETS, "models", "item", item + ".json"),
-          {"parent": "minecraft:item/generated", "textures": {"layer0": "blockflight:item/" + item}})
+          {"model": {"type": "minecraft:select", "property": "minecraft:display_context",
+                     "cases": [{"when": "gui", "model": slot}] + list(cases), "fallback": model}})
+    # The picture on one flat face; "generated" items would get a side for every pixel at its edge.
+    item_model(item + "_slot", {"gui_light": "front", "textures": {"particle": texture, "slot": texture},
+                                "elements": [{"from": [0, 0, 8], "to": [16, 16, 8], "faces": {"south": {"uv": [0, 0, 16, 16], "texture": "#slot"}}}]})
+
+
+def mesh(item, name, part=None):
+    """A model from meshes/, drawn by the mod (client/render/MeshItems.java) and held as models/item/<item>.json says."""
+    return {"type": "minecraft:special", "base": "blockflight:item/" + item, "model": dict({"type": "blockflight:mesh", "mesh": name}, **({"part": part} if part else {}))}
+
+
+def held(item, poses, texture=None):
+    item_model(item, {"textures": {"particle": "blockflight:item/" + (texture or item)}, "display": poses})
+
+
+def mesh_item(item, name, poses, part=None, head=None):
+    pictured(item, mesh(item, name, part), [{"when": "head", "model": mesh(item, name, head)}] if head else [])
+    held(item, poses)
+
+
+FACING_OUT = (-90, 180, 0)   # turned so that its top faces out of an item frame
+# Drones as big as in the world: 5" 30 cm, 3" 19, 7" 40, 10" 56 (the third person hand is 0.9375 of a block's scale).
+for item, name, cm in (("drone_3in", "drone_3in", 19.2), ("drone", "drone_5in", 29.6), ("drone_7in", "drone_7in", 40), ("drone_10in", "drone_10in", 56.2),
+                       ("kamikaze_drone", "drone_5in", 29.6), ("creative_kamikaze_drone", "drone_5in", 29.6)):
+    k = cm / 93.75
+    mesh_item(item, name, display(((14, 28, 0), (-3.2, 4.6, -1.0 - 3 * k), 0.55 + 0.35 * k), ((75, 0, 0), (0, 1.5, -2.0), k * 1.1), 0.35 + 0.5 * k, fixed=(FACING_OUT, (0, 0, 0), 0.95)))
+for size, k in (("3in", 0.7), ("5in", 0.85), ("7in", 1.0), ("10in", 1.15)):
+    item = "lipo_battery" + ("" if size == "5in" else "_" + size)
+    mesh_item(item, "lipo_" + size, display(((12, -62, 0), (-1.0, 3.8, 0), 0.55 * k), ((0, 90, 0), (0, 2.5, 1), 0.34 * k), 0.4 * k, fixed=((0, 90, 0), (0, 0, 0), 0.9)))
+mesh_item("radio", "radio", display(((58, 6, 0), (-3.6, 5.4, -1.0), 0.66), ((60, 0, 0), (0, 2.5, -1.5), 0.42), 0.4, fixed=(FACING_OUT, (0, 0, 0), 0.9)))
+mesh_item("radar_map", "radar_map", display(((62, 4, 0), (-7.0, 4.6, -1.0), 0.62), ((60, 0, 0), (0, 3.0, -1.5), 0.44), 0.45, fixed=(FACING_OUT, (0, 0, 0), 0.95)))
+mesh_item("goggles", "goggles", display(((8, 148, 0), (-2.6, 5.2, -1.0), 0.60), ((75, 0, 0), (0, 2.5, -1.5), 0.42), 0.45, fixed=((0, 0, 0), (0, 0, 0), 0.9),
+                                        head=((0, 0, 0), (0, 0, 0), 1)), head="worn")
+for item, k in (("vtx_1w", 0.52), ("vtx_1g3", 0.64)):
+    mesh_item(item, item, display(((20, -34, 0), (-1.6, 4.8, 0), k), ((75, 0, 0), (0, 3.0, -1.0), 0.65 * k), 0.8 * k, fixed=((-34, 222, 0), (0, 0, -4), 0.95)))
+mesh_item("spare_props", "spare_props", display(((52, 0, 0), (-2.0, 4.8, 0), 0.56), ((75, 0, 0), (0, 2.5, -1.5), 0.36), 0.42, fixed=(FACING_OUT, (0, 0, 0), 0.9)))
+# Warheads: these poses are for 900 g; the game draws heavier ones bigger.
+for item in ("he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead"):
+    mesh_item(item, "payloads", display(((10, 38, 0), (-2.4, 4.6, -1.0), 0.50), ((62, 0, 0), (0, 3.5, -2.5), 0.40), 0.42, fixed=((0, 90, 0), (0, 0, 0), 0.8)))
+mesh_item("payload_dropper", "payloads", display(((-14, 62, 0), (-1.6, 4.4, 0), 0.62), ((0, 0, 0), (0, 2.5, 1), 0.40), 0.45, fixed=((0, 90, 0), (0, 0, 0), 0.8)), part="dropper")
+
+# The Handheld Jammer: carried with its barrels down, and aimed while it's jamming, when both arms point forward. In the first person that pose makes up for
+# the way Minecraft turns a bow as it's drawn.
+aiming = {"type": "minecraft:condition", "property": "minecraft:using_item", "on_true": mesh("handheld_jammer_aimed", "handheld_jammer"), "on_false": mesh("handheld_jammer", "handheld_jammer")}
+pictured("handheld_jammer", aiming)
+held("handheld_jammer", display(((6, 14, 0), (-1.6, 1.3, -1.3), 1.2), ((38, 0, 0), (0, 2.0, -3.0), 0.9), 0.7, fixed=((0, 90, 0), (0, 0, 0), 1.0)))
+held("handheld_jammer_aimed", display(((21.2, 14, 4), (-0.17, 0, -1.33), 1.15), ((0, 0, 0), (0, 1.0, -3.0), 0.9)), "handheld_jammer")
 
 
 # ---------------------------------------------------------------- recipes
@@ -71,20 +142,7 @@ for kind, casing in (("he", COPPER), ("thermal", REDSTONE), ("ap", IRON)):
         shapeless(name, [casing] + ["minecraft:tnt"] * tnt, "blockflight:" + kind + "_warhead", {"blockflight:tnt": tnt})
 
 
-# ---------------------------------------------------------------- radar, its displays and the alarm
-def model(name, obj):
-    write(os.path.join(ASSETS, "models", name + ".json"), obj)
-
-
-def box(a, b, sides, top=None, uv=None):
-    faces = {}
-    for f in ("north", "south", "east", "west", "up", "down"):
-        faces[f] = {"texture": top if top and f in ("up", "down") else sides}
-        if uv and not (top and f in ("up", "down")):
-            faces[f]["uv"] = uv
-    return {"from": a, "to": b, "faces": faces}
-
-
+# ---------------------------------------------------------------- blocks (their models: gen_models.py)
 def drop_self(name):
     write(os.path.join(DATA, "loot_table", "blocks", name + ".json"),
           {"type": "minecraft:block",
@@ -94,51 +152,26 @@ def drop_self(name):
            "random_sequence": "blockflight:blocks/" + name})
 
 
-def block_item(name, model_name):
-    write(os.path.join(ASSETS, "items", name + ".json"),
-          {"model": {"type": "minecraft:model", "model": "blockflight:" + model_name}})
-    model("item/" + name, {"parent": "blockflight:" + model_name})
+def block_item(name, model_name, first, **more):
+    pictured(name, {"type": "minecraft:model", "model": "blockflight:item/" + name})
+    item_model(name, {"parent": "blockflight:block/" + model_name, "display": {k: pose(*v) for k, v in dict(more, firstperson_righthand=first).items()}})
 
 
-BLOCK_PARENT = "minecraft:block/block"
-BLOCK_TEX = "blockflight:block/"
-radar_body = [box([1, 0, 1], [15, 4, 15], "#base", "#top"), box([6, 4, 6], [10, 9, 10], "#top")]
-for suffix in ("", "_on"):
-    model("block/drone_radar" + suffix,
-          {"parent": BLOCK_PARENT, "textures": {"base": BLOCK_TEX + "drone_radar_base" + suffix, "top": BLOCK_TEX + "drone_radar_top",
-                                                "particle": BLOCK_TEX + "drone_radar_top"}, "elements": radar_body})
-write(os.path.join(ASSETS, "blockstates", "drone_radar.json"),
-      {"variants": {"powered=false": {"model": BLOCK_TEX + "drone_radar"}, "powered=true": {"model": BLOCK_TEX + "drone_radar_on"}}})
-# The placed block's antenna turns (RadarRenderer); the item has it standing still.
-model("block/drone_radar_item",
-      {"parent": BLOCK_PARENT, "textures": {"base": BLOCK_TEX + "drone_radar_base", "top": BLOCK_TEX + "drone_radar_top",
-                                            "particle": BLOCK_TEX + "drone_radar_top"},
-       "elements": radar_body + [box([1, 9, 7], [15, 16, 9], "#top"), box([7, 11.5, 4], [9, 13.5, 7], "#base")]})
-block_item("drone_radar", "block/drone_radar_item")
-drop_self("drone_radar")
+def variants(name, states):
+    write(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": {k: dict({"model": "blockflight:block/" + m}, **({"y": y} if y else {})) for k, m, y in states}})
 
-model("block/radar_screen", {"parent": "minecraft:block/orientable",
-                             "textures": {"top": BLOCK_TEX + "radar_screen_side", "front": BLOCK_TEX + "radar_screen_front",
-                                          "side": BLOCK_TEX + "radar_screen_side"}})
-write(os.path.join(ASSETS, "blockstates", "radar_screen.json"),
-      {"variants": {"facing=" + f: dict({"model": BLOCK_TEX + "radar_screen"}, **({"y": y} if y else {}))
-                    for f, y in (("north", 0), ("east", 90), ("south", 180), ("west", 270))}})
-block_item("radar_screen", "block/radar_screen")
+
+for name in ("drone_jammer", "drone_radar", "drone_alarm"):
+    variants(name, [("powered=false", name, 0), ("powered=true", name + "_on", 0)])
+    drop_self(name)
+variants("radar_screen", [("facing=" + f, "radar_screen", y) for f, y in (("north", 0), ("east", 90), ("south", 180), ("west", 270))])
 drop_self("radar_screen")
-
-for suffix in ("", "_on"):
-    model("block/drone_alarm" + suffix,
-          {"parent": BLOCK_PARENT, "textures": {"base": BLOCK_TEX + "drone_alarm_base", "dome": BLOCK_TEX + "drone_alarm_dome" + suffix,
-                                                "particle": BLOCK_TEX + "drone_alarm_base"},
-           "elements": [box([3, 0, 3], [13, 4, 13], "#base"), box([5, 4, 5], [11, 11, 11], "#dome")]})
-write(os.path.join(ASSETS, "blockstates", "drone_alarm.json"),
-      {"variants": {"powered=false": {"model": BLOCK_TEX + "drone_alarm"}, "powered=true": {"model": BLOCK_TEX + "drone_alarm_on"}}})
-write(os.path.join(ASSETS, "textures", "block", "drone_alarm_dome_on.png.mcmeta"), {"animation": {"frametime": 5}})
-block_item("drone_alarm", "block/drone_alarm")
-drop_self("drone_alarm")
-
-write(os.path.join(ASSETS, "items", "radar_map.json"), {"model": {"type": "minecraft:model", "model": "blockflight:item/radar_map"}})
-model("item/radar_map", {"parent": "minecraft:item/generated", "textures": {"layer0": "blockflight:item/radar_map"}})
+# The placed radar's antenna turns (RadarRenderer); the item has it standing still.
+# With its antennas the jammer is nearly two blocks high.
+block_item("drone_jammer", "drone_jammer", ((4, 150, 0), (-1.0, 1.0, 0), 0.40), on_shelf=((0, 180, 0), (0, 0, 0), 0.85))
+block_item("drone_radar", "drone_radar_item", ((6, 150, 0), (-1.0, 3.4, 0), 0.44))
+block_item("radar_screen", "radar_screen", ((4, 150, 0), (-1.0, 2.4, 0), 0.40))
+block_item("drone_alarm", "drone_alarm", ((8, 20, 0), (-1.2, 5.0, 0), 0.50), fixed=((0, 0, 0), (0, 1.8, 0), 0.7))
 
 PANE = "minecraft:glass_pane"
 shaped("drone_radar", ["CEC", " L ", "IBI"], {"C": COPPER, "E": EYE, "L": ROD, "I": IRON, "B": BLOCK}, "blockflight:drone_radar")

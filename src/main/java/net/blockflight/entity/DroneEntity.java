@@ -135,7 +135,7 @@ public class DroneEntity extends Entity {
 	private static final EntityDataAccessor<Integer> DATA_PAYLOAD = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
 	/** The kamikaze warhead's type (ordinal), plus {@link #CREATIVE_FLAG} for a creative one. */
 	private static final EntityDataAccessor<Integer> DATA_WARHEAD = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
-	/** The dropper's warheads, 2 bits each (type ordinal + 1, 0 = empty), first to drop in the lowest bits. */
+	/** The dropper's warheads, 2 bits each (type ordinal + 1, 0 = empty), first to drop in the lowest bits. Above them a bit each: a creative one. */
 	private static final EntityDataAccessor<Integer> DATA_BOMBS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
 	/** Everything carried on top of the frame (grams). */
 	private static final EntityDataAccessor<Float> DATA_PAYLOAD_GRAMS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
@@ -830,6 +830,11 @@ public class DroneEntity extends Entity {
 		return WarheadType.byOrdinal(((getEntityData().get(DATA_BOMBS) >> (2 * i)) & 3) - 1);
 	}
 
+	/** Whether the dropper's i-th warhead is a creative one (both sides). */
+	public boolean creativeBomb(int i) {
+		return ((getEntityData().get(DATA_BOMBS) >> (2 * Loadout.MAX_BOMBS + i)) & 1) != 0;
+	}
+
 	/** Extra mass (grams) this drone carries on top of its frame: a warhead, or the dropper and its load (both sides). */
 	public double payloadGrams() {
 		return getEntityData().get(DATA_PAYLOAD_GRAMS);
@@ -868,6 +873,7 @@ public class DroneEntity extends Entity {
 		if (dropper != null) {
 			for (int i = 0; i < dropper.size() && i < Loadout.MAX_BOMBS; i++) {
 				bits |= (dropper.get(i).type().ordinal() + 1) << (2 * i);
+				if (dropper.get(i).isCreative()) bits |= 1 << (2 * Loadout.MAX_BOMBS + i);
 			}
 		}
 		getEntityData().set(DATA_BOMBS, bits);

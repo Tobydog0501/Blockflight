@@ -101,6 +101,8 @@ tasks {
 			"logo_key" to if (sc.current.parsed >= "26.1") "iconFile" else "logoFile",
 		)
 		inputs.properties(props)
+		// Gradle doesn't see changes to the filters below: bump this when editing them.
+		inputs.property("rewrites", 1)
 		filesMatching(listOf("META-INF/neoforge.mods.toml", "*.mixins.json")) {
 			expand(props)
 		}
@@ -116,6 +118,32 @@ tasks {
 						"$indent$key{\"item\": \"$id\"}$comma"
 					} ?: line
 				}
+			}
+			// Item models are written for 1.21.4 and newer, where items/ says that a slot shows a picture and everything else the 3D model. Before that, a model
+			// from NeoForge itself does it: "base" is the 3D model, a block's or one that the mod draws ("builtin/entity", MeshItems), and "gui" the picture.
+			filesMatching("assets/blockflight/models/item/*.json") {
+				if (!name.endsWith("_slot.json")) {
+					val item = name.removeSuffix(".json")
+					// While it's used, the Handheld Jammer has another pose (registered in the client entry point).
+					val using = if (item == "handheld_jammer") {
+						""""overrides": [{"predicate": {"blockflight:using": 1}, "model": "blockflight:item/${item}_aimed"}], """
+					} else ""
+					val picture = item.removeSuffix("_aimed")
+					val outer = """{"loader": "neoforge:separate_transforms", "gui_light": "front", "textures": {"particle": "blockflight:item/$picture"}, $using""" +
+						""""perspectives": {"gui": {"parent": "blockflight:item/${picture}_slot"}}, "base": {"""
+					filter { line ->
+						when {
+							line == "{" -> outer
+							line == "}" -> "}}"
+							line.startsWith("  \"textures\"") -> "  \"parent\": \"minecraft:builtin/entity\",\n$line"
+							else -> line
+						}
+					}
+				}
+			}
+			// Lamps on blocks shine in the dark: "light_emission" of a box is NeoForge's own setting there.
+			filesMatching("assets/blockflight/models/block/*.json") {
+				filter { line -> line.replace(Regex(""""light_emission":(\d+)"""), """"neoforge_data":{"block_light":$1,"sky_light":$1}""") }
 			}
 		}
 	}

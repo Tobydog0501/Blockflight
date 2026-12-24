@@ -30,7 +30,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 //?}
 
-/** Draws the scope ({@link RadarScope}) on the front of a Radar Screen, lit by itself, the way Minecraft draws maps. */
+/** Draws the scope ({@link RadarScope}) on the glass of a Radar Screen, lit by itself, the way Minecraft draws maps. */
 //? if >=1.21.11 {
 public class RadarScreenRenderer implements BlockEntityRenderer<RadarScreenBlockEntity, RadarScreenRenderer.State> {
 //?} else {
@@ -39,7 +39,9 @@ public class RadarScreenRenderer implements BlockEntityRenderer<RadarScreenBlock
 	private static final int FULL_BRIGHT = 0xF000F0;
 	/** The glass is 14 pixels of the block's 16. */
 	private static final float SCALE = 14F / 16F / RadarScope.SIZE;
-	/** Each piece lies this far (blocks) in front of the one before it, the first this far off the block. */
+	/** How far (blocks) the glass lies behind the front of the block (tools/models/blocks.py). */
+	private static final float DEPTH = 0.8F / 16F;
+	/** Each piece lies this far (blocks) in front of the one before it, the first this far off the glass. */
 	private static final float LAYER = 0.001F;
 
 	/** A piece of the scope: its corners (top left, bottom left, bottom right, top right) as x, y pairs, and its texture. */
@@ -68,7 +70,7 @@ public class RadarScreenRenderer implements BlockEntityRenderer<RadarScreenBlock
 		return quads;
 	}
 
-	/** Moves to the front of the block: x to the right and y down on the glass, in scope pixels, z into the block. */
+	/** Moves to the glass: x to the right and y down on the glass, in scope pixels, z into the block. */
 	private static void toGlass(PoseStack pose, float facingYaw) {
 		pose.translate(0.5F, 0.5F, 0.5F);
 		//? if >=26.1 {
@@ -78,7 +80,7 @@ public class RadarScreenRenderer implements BlockEntityRenderer<RadarScreenBlock
 		/*pose.mulPose(Axis.YP.rotationDegrees(180 - facingYaw));
 		pose.mulPose(Axis.ZP.rotationDegrees(180));
 		*///?}
-		pose.translate(0, 0, -0.5F);
+		pose.translate(0, 0, DEPTH - 0.5F);
 		pose.scale(SCALE, SCALE, 1);
 		pose.translate(-RadarScope.SIZE / 2F, -RadarScope.SIZE / 2F, 0);
 	}

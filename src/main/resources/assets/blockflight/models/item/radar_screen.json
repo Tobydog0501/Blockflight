@@ -1,3 +1,22 @@
 {
-  "parent": "blockflight:block/radar_screen"
+  "parent": "blockflight:block/radar_screen",
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        4,
+        150,
+        0
+      ],
+      "translation": [
+        -1.0,
+        2.4,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    }
+  }
 }

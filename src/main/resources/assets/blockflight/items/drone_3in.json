@@ -1,6 +1,23 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "blockflight:item/drone_3in"
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": "gui",
+        "model": {
+          "type": "minecraft:model",
+          "model": "blockflight:item/drone_3in_slot"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:special",
+      "base": "blockflight:item/drone_3in",
+      "model": {
+        "type": "blockflight:mesh",
+        "mesh": "drone_3in"
+      }
+    }
   }
 }

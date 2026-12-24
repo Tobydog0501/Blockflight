@@ -1,6 +1,23 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "blockflight:item/lipo_battery"
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": "gui",
+        "model": {
+          "type": "minecraft:model",
+          "model": "blockflight:item/lipo_battery_slot"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:special",
+      "base": "blockflight:item/lipo_battery",
+      "model": {
+        "type": "blockflight:mesh",
+        "mesh": "lipo_5in"
+      }
+    }
   }
 }

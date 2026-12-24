@@ -1,6 +1,92 @@
 {
-  "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "blockflight:item/vtx_1w"
+    "particle": "blockflight:item/vtx_1w"
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        20,
+        -34,
+        0
+      ],
+      "translation": [
+        -1.6,
+        4.8,
+        0
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        3.0,
+        -1.0
+      ],
+      "scale": [
+        0.338,
+        0.338,
+        0.338
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.416,
+        0.416,
+        0.416
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        -34,
+        222,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        -4
+      ],
+      "scale": [
+        0.95,
+        0.95,
+        0.95
+      ]
+    },
+    "on_shelf": {
+      "rotation": [
+        34,
+        42,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        4
+      ],
+      "scale": [
+        0.95,
+        0.95,
+        0.95
+      ]
+    }
   }
 }

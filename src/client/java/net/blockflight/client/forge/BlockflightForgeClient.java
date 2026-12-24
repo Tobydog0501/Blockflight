@@ -4,19 +4,23 @@ package net.blockflight.client.forge;
 /*import java.util.Set;
 import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.binding.Bindings;
+import net.blockflight.client.radar.AlarmRenderer;
 import net.blockflight.client.radar.RadarHud;
 import net.blockflight.client.radar.RadarRenderer;
 import net.blockflight.client.radar.RadarScreenRenderer;
-import net.blockflight.client.render.DroneModel;
 import net.blockflight.client.render.DroneRenderer;
+import net.blockflight.client.render.MeshItems;
 import net.blockflight.client.render.OsdRenderer;
+import net.blockflight.client.render.WarheadRenderer;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModEntities;
+import net.blockflight.registry.ModItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.EntityRenderersEvent;
@@ -24,6 +28,7 @@ import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.client.extensions.common.IClientItemExtensions;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.GameShuttingDownEvent;
@@ -31,6 +36,8 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 
 /^* Forge (1.20.1) client entry point, called by BlockflightForge on the client. ^/
 public final class BlockflightForgeClient {
@@ -53,15 +60,26 @@ public final class BlockflightForgeClient {
 			event.register(key);
 			return key;
 		}));
-		modBus.addListener((EntityRenderersEvent.RegisterLayerDefinitions event) ->
-			event.registerLayerDefinition(DroneModel.LAYER, DroneModel::createLayer));
+		// Items ask for their renderer when they are made, which only the item classes could answer; so it's put in afterwards.
+		modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> {
+			MeshItems.Renderer renderer = new MeshItems.Renderer();
+			IClientItemExtensions drawing = new IClientItemExtensions() {
+				@Override
+				public MeshItems.Renderer getCustomRenderer() {
+					return renderer;
+				}
+			};
+			MeshItems.registerProperties();
+			for (Item item : ModItems.withModels()) ObfuscationReflectionHelper.setPrivateValue(Item.class, item, drawing, "renderProperties");
+		}));
 		modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
 			event.registerEntityRenderer(ModEntities.DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
-			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, WarheadRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR, RadarRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);
+			event.registerBlockEntityRenderer(ModBlockEntities.ALARM, AlarmRenderer::new);
 		});
 
 		// The Mods list's Config button opens the Blockflight menu (the one on K).

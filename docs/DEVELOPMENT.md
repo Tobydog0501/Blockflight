@@ -40,6 +40,8 @@ For each version, Stonecutter writes a copy of `src/` with the right blocks comm
   (`tools/gen_textures.py`); if you move something in the texture, change its position there too.
 - **Resources:** recipes are written in the 1.21.2+ format; the NeoForge build rewrites their ingredients to the
   1.21.1 format, and the Forge build to 1.20.1 (also `"item"`/`"nbt"` results, plural data folders, a `pack.mcmeta`).
+  Item models are written for 1.21.4+ (`items/`: a picture in a slot, the 3D model everywhere else). For 1.21.1 and
+  1.20.1 the same two builds wrap `models/item/` in their loader's `separate_transforms` model, which does that there.
 
 Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the foojay toolchain resolver.
 
@@ -56,10 +58,15 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, mobs, 0.8, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
 ```
+
+**Short of memory?** For each NeoForge and Forge version, ModDevGradle decompiles Minecraft in a process that may take 4 GB.
+With `CI=true` in front of `./gradlew` it patches Minecraft's jar instead, as on GitHub (then your IDE has no Minecraft
+sources for them). Add `--max-workers=2` when you build several versions at once.
 
 `-Preplaymod` also puts Replay Mod in `runClient`. The mod itself only talks to Replay Mod by reflection
 (`client/compat/ReplayModCompat`) and two optional `@Pseudo` mixins that hide its HUD in the goggles
@@ -90,7 +97,7 @@ before you commit. Builds don't depend on the active version, because each versi
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
   1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.8.2 && git push origin v0.8.2`.
+  2. Tag the commit: `git tag v0.9.0 && git push origin v0.9.0`.
   3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
@@ -148,7 +155,7 @@ The game test covers:
   sight when the video is lost (`61*`); a jammer 19 blocks away in the open, behind ten blocks of stone and behind iron; a
   thermobaric charge lighting TNT, leaving its debris in stacks and setting off another armed thermobaric drone (that
   used to crash the server); a drone dropped on its side or let go of on its edge coming to rest flat;
-- 0.8.1, the hitboxes: they fit the model for every frame and payload; arrows and a snowball at a flying drone's props and
+- 0.8.1, the hitboxes (that they fit the models is a unit test, `ModelFilesTest`): arrows and a snowball at a flying drone's props and
   frame; with every prop shot off it lies still when it's armed (`64-armed-without-props`); a bullet that hurts twice (as
   TaCZ's do) counting as one shot; what takes the whole drone down; what the crosshair finds on a parked drone; F3+B
   (`62-hitboxes`). The mobs that shoot drones down have perfect aim, so their shots go between the props into the frame;
@@ -161,6 +168,11 @@ The game test covers:
 
 It writes screenshots to `versions/<mc>/build/run/clientGameTest/screenshots/`.
 
+`BLOCKFLIGHT_TEST_ONLY=looks` (`Looks.java`) only takes pictures, `looks-*`: the drones with all their parts, near and far, every item in
+the hand, on the ground, in item frames and in slots, the goggles on a head, the blocks by day and night. `BLOCKFLIGHT_LOOKS=drones,items`
+picks some of them (drones, flying, far, items, worn, slots, blocks, cost); `cost` prints how long a drone takes to draw,
+near and far.
+
 Notes for porting:
 
 - Minecraft 26.x uses **SDL3** for windowing and input; 1.21.x uses GLFW. `JoystickManager` reads controllers through
@@ -170,7 +182,29 @@ Notes for porting:
 - Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
   - `CameraMixin` overrides the camera quaternion;
   - the HUD goes through Fabric's `HudElementRegistry` (NeoForge: its GUI layer events);
-  - the drone uses a standard entity renderer.
+  - drones, bombs and items are drawn by one small class, `client/render/Mesh`, which writes a model's faces into Minecraft's
+    buffers. `DroneRenderer`, `WarheadRenderer` and the block entity renderers use it, and so does `MeshItems`, which is a
+    `SpecialModelRenderer` on 1.21.11+ and a `BlockEntityWithoutLevelRenderer` before.
+
+## Models and textures
+
+Scripts make all of them, in plain Python with nothing to install. Run these from the repo root:
+
+- `tools/gen_models.py [model...]` writes the drones, items and blocks with their textures, the slot pictures and the icon. Each model is code in
+  `tools/models/`: `drones.py`, `parts.py` (motors, blades, legs, packs...), `payloads.py`, `gear.py` (the other items) and `blocks.py`.
+  `shapes.py` has what they're built from: boxes, plates and eight-sided parts, all flat, no curves. `mats.py` paints the materials.
+- `tools/gen_data.py` writes how items are held, the item model files, the block states and most recipes.
+- `tools/gen_textures.py` draws the radar's scope.
+
+The mod draws the models in `assets/blockflight/meshes/` itself: `.obj` files, so Blender opens them. The game reads them with
+`model/ObjModel` and expects what the script writes: lengths in centimetres with a drone's nose to -z, each part that can move or be left
+out as a group (`g blade_58`), the point it turns around as a comment (`# pivot motor ...`), its texture as `usemtl`, and a corner's shade
+as a grey vertex colour. Beyond 10 blocks a drone is drawn from its simple `_far` model. The four blocks are normal block models; only what
+turns on them (the radar's antenna, the alarm's light) is a mesh.
+
+The texture of every model comes with a normal map (`_n`) and a specular map (`_s`) for shader packs, in the [LabPBR](https://shaderlabs.org/wiki/LabPBR_Material_Standard)
+format. `ModelFilesTest` checks that the models are sound, don't have too many faces and fit the hitboxes in `entity/DroneHitboxes`. If you
+change a drone's size, change those too.
 
 ## Layout
 
@@ -183,6 +217,7 @@ Notes for porting:
 - `src/main/java/net/blockflight/payload`: warheads, loadout rules, HE/thermobaric/AP/drop maths (pure Java, unit
   tested against little test worlds, the HE crater also against a copy of vanilla's explosion rays);
   `server/WarheadEffects` applies them in the world (`server/WarheadBlocks` reads and breaks the blocks).
+- `src/main/java/net/blockflight/model`: reads the 3D models (pure Java, unit tested), see above.
 - `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
@@ -195,5 +230,4 @@ Notes for porting:
   (`record/`; `FrameGrabber` holds all of its GPU calls).
 - `src/gametest`: the automated client game test.
 - `versions/<mc>/`: Stonecutter's per-version build output (generated, not committed).
-- `tools/gen_textures.py`: regenerates the pixel-art textures; `tools/gen_data.py` the item models and the frame,
-  LiPo, dropper and warhead recipes.
+- `tools/`: the scripts that make the models, textures, item files and recipes, see above.

@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Where a drone can be hit: five boxes that fit the quad you see and turn with it. One is the main frame with its battery,
  * camera and payload; the others are the props, each with its motor and the end of its arm. A prop that's gone has none.
- * Measured from the drone's model (DroneModel; the game test checks that they still fit).
+ * Measured from the drones' models (assets/blockflight/meshes; ModelFilesTest checks that they still fit). Legs, wires and
+ * antennas stick out.
  *
  * <p>The boxes are in blocks from the quad's centre, along its own axes: right +X, up +Y, nose -Z. Points are from the centre
  * too, but along the world's axes, so everything that takes one takes the quad's attitude as well.
@@ -28,6 +29,9 @@ public final class DroneHitboxes {
 	/** Model units from the centre to a motor, along X and along Z, and from there to the tip of a blade. */
 	private static final double ARM = 8.5;
 	private static final double BLADE = 6.3;
+	/** From the underside of a motor to the top of its prop. */
+	private static final double MOTOR_LOW = -1.35;
+	private static final double PROP_HIGH = 2.15;
 	/** The underside of the frame, where a payload hangs. */
 	private static final double BELLY = -1.5;
 	/** The weight (g) a warhead's model is drawn for; its volume follows its weight. */
@@ -70,7 +74,7 @@ public final class DroneHitboxes {
 			if ((brokenProps >> i & 1) != 0) continue;
 			double x = i % 2 == 0 ? -ARM : ARM;
 			double z = i < 2 ? -ARM : ARM;
-			boxes.add(new Box(i, (x - BLADE) * unit, -0.4 * unit, (z - BLADE) * unit, (x + BLADE) * unit, 2.7 * unit, (z + BLADE) * unit));
+			boxes.add(new Box(i, (x - BLADE) * unit, MOTOR_LOW * unit, (z - BLADE) * unit, (x + BLADE) * unit, PROP_HIGH * unit, (z + BLADE) * unit));
 		}
 		return new DroneHitboxes(boxes);
 	}

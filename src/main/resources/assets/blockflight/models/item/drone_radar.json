@@ -1,3 +1,22 @@
 {
-  "parent": "blockflight:block/drone_radar_item"
+  "parent": "blockflight:block/drone_radar_item",
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        6,
+        150,
+        0
+      ],
+      "translation": [
+        -1.0,
+        3.4,
+        0
+      ],
+      "scale": [
+        0.44,
+        0.44,
+        0.44
+      ]
+    }
+  }
 }

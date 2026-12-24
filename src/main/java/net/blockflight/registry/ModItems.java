@@ -182,6 +182,13 @@ public final class ModItems {
 		return null;
 	}
 
+	/** The items drawn as a 3D model in the hand (all but the blocks, which have block models). */
+	public static Item[] withModels() {
+		return new Item[] {DRONE_3IN, DRONE, DRONE_7IN, DRONE_10IN, KAMIKAZE_DRONE, CREATIVE_KAMIKAZE_DRONE, GOGGLES, RADIO, LIPO_BATTERY_3IN, LIPO_BATTERY,
+			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, VTX_1W, VTX_1G3,
+			HANDHELD_JAMMER, RADAR_MAP};
+	}
+
 	/** The mod's items, in its own creative tab ({@link ModTabs}). */
 	public static void creativeTabItems(Consumer<ItemStack> output) {
 		for (Frame f : Frame.values()) {

@@ -1,6 +1,35 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "blockflight:item/handheld_jammer"
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": "gui",
+        "model": {
+          "type": "minecraft:model",
+          "model": "blockflight:item/handheld_jammer_slot"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:condition",
+      "property": "minecraft:using_item",
+      "on_true": {
+        "type": "minecraft:special",
+        "base": "blockflight:item/handheld_jammer_aimed",
+        "model": {
+          "type": "blockflight:mesh",
+          "mesh": "handheld_jammer"
+        }
+      },
+      "on_false": {
+        "type": "minecraft:special",
+        "base": "blockflight:item/handheld_jammer",
+        "model": {
+          "type": "blockflight:mesh",
+          "mesh": "handheld_jammer"
+        }
+      }
+    }
   }
 }

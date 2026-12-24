@@ -8,6 +8,7 @@ import net.blockflight.client.net.ClientNet;
 import net.blockflight.client.radar.RadarPictures;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.render.Gfx;
+import net.blockflight.client.render.Mesh;
 import net.blockflight.client.screen.BlastPowerScreen;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.screen.ServerRulesScreen;
@@ -33,6 +34,7 @@ public final class BlockflightClient {
 	public static void init() {
 		ClientConfig.load();
 		ProfileStore.load();
+		Mesh.preload();
 
 		CreativeWarheadItem.openScreen = hand -> {
 			Minecraft mc = Minecraft.getInstance();

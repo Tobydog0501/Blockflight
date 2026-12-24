@@ -96,6 +96,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
 			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / 0.8 / hitboxes / kamikaze: just that part (quicker when working on it).
+			// looks: pictures of every drone, item and block, only on request.
+			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				Looks.run(ctx, world);
+				return;
+			}
 			if ("kamikaze".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				kamikaze(ctx, world);
 				return;
@@ -1591,8 +1596,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	// ------------------------------------------------------------------ 0.8.1: hitboxes
 
 	/**
-	 * The five hitboxes: they fit the model that's drawn, a shot at a prop only takes that prop, the crosshair finds them, and
-	 * F3+B shows them. On a clean platform high above everything the other tests did.
+	 * The five hitboxes: a shot at a prop only takes that prop, the crosshair finds them, and F3+B shows them. (That they fit the
+	 * models is up to the unit test ModelFilesTest.) On a clean platform high above everything the other tests did.
 	 */
 	private void hitboxes(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		world.getServer().runCommand("gamemode creative @a");
@@ -1600,7 +1605,6 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
 			ClientConfig.get().cameraView = ClientConfig.CameraView.FPV;
 		});
-		hitboxesFitTheModel(ctx);
 		net.minecraft.world.phys.Vec3 home = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).position());
 		net.minecraft.core.BlockPos stage = net.minecraft.core.BlockPos.containing(home).above(25);
 		world.getServer().runCommand(fill(stage.offset(-6, 0, -6), stage.offset(6, 6, 6), "minecraft:air"));
@@ -1617,72 +1621,6 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand(fill(stage.offset(-6, -1, -6), stage.offset(6, -1, 6), "minecraft:air"));
 		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.3f %.3f %.3f 0 0", home.x, home.y, home.z));
 		ctx.waitTicks(10);
-	}
-
-	/** Every frame with every payload: the frame's box is exactly around the model's body and payload, the props' around theirs. */
-	private void hitboxesFitTheModel(ClientGameTestContext ctx) {
-		String bad = ctx.computeOnClient(mc -> {
-			StringBuilder sb = new StringBuilder();
-			var root = mc.getEntityModels().bakeLayer(net.blockflight.client.render.DroneModel.LAYER);
-			var model = new net.blockflight.client.render.DroneModel(root);
-			java.util.List<Object> loads = new java.util.ArrayList<>(java.util.List.of("bare", java.util.List.of(),
-				java.util.Collections.nCopies(5, Warhead.of(WarheadType.HE, 1))));
-			for (WarheadType type : WarheadType.values()) {
-				loads.add(Warhead.of(type, 1));
-				loads.add(Warhead.of(type, 8));
-			}
-			java.util.List<String> motors = java.util.List.of("motor_fl", "motor_fr", "motor_rl", "motor_rr");
-			for (Frame frame : Frame.values()) {
-				for (Object load : loads) {
-					var drone = new net.blockflight.entity.DroneEntity(net.blockflight.registry.ModEntities.DRONE, mc.level);
-					drone.setFrame(frame);
-					if (load instanceof Warhead w) drone.setWarhead(w);
-					if (load instanceof java.util.List<?> bombs) drone.setDropper(bombs.stream().map(b -> (Warhead) b).toList());
-					@SuppressWarnings("unchecked")
-					var renderer = (net.blockflight.client.render.DroneRenderer<net.blockflight.entity.DroneEntity>)
-						(Object) mc.getEntityRenderDispatcher().getRenderer(drone);
-					var state = renderer.createRenderState();
-					renderer.extractRenderState(drone, state, 1F);
-					model.setupAnim(state);
-					// What the model fills, by part, in blocks from the quad's centre.
-					java.util.Map<Integer, double[]> seen = new java.util.TreeMap<>();
-					root.visit(new com.mojang.blaze3d.vertex.PoseStack(), (pose, path, index, cube) -> {
-						String[] names = path.split("/"); // "/motor_fl/prop/blade0"
-						int part = motors.indexOf(names[1]);
-						boolean body = java.util.List.of("body", "battery", "camera").contains(names[1])
-							|| names[1].equals("payload") && state.warhead == 0 || names[1].equals("payload_thermal") && state.warhead == 1
-							|| names[1].equals("payload_ap") && state.warhead == 2 || names[1].equals("dropper") && state.dropper
-							&& (names.length == 2 || names[2].endsWith("_he") && names[2].charAt(4) - '0' < state.bombs.length);
-						if (part < 0 && !body) return; // the arms (under both), the thin antenna, and what isn't shown
-						double[] b = seen.computeIfAbsent(part, k -> new double[] {9, 9, 9, -9, -9, -9});
-						for (int c = 0; c < 8; c++) {
-							var v = pose.pose().transformPosition(new org.joml.Vector3f(((c & 1) == 0 ? cube.minX : cube.maxX) / 16,
-								((c & 2) == 0 ? cube.minY : cube.maxY) / 16, ((c & 4) == 0 ? cube.minZ : cube.maxZ) / 16)).mul(0.16F * state.frameScale);
-							for (int a = 0; a < 3; a++) {
-								b[a] = Math.min(b[a], v.get(a));
-								b[a + 3] = Math.max(b[a + 3], v.get(a));
-							}
-						}
-					});
-					for (var box : drone.hitboxes().boxes()) {
-						double[] want = {box.x0(), box.y0(), box.z0(), box.x1(), box.y1(), box.z1()};
-						double[] got = seen.get(box.part());
-						for (int a = 0; a < 6; a++) {
-							// A prop's box also holds the end of its arm (below the motor) and the blades' whole circle.
-							double inside = a < 3 ? got[a] - want[a] : want[a] - got[a];
-							double most = box.part() < 0 ? 1e-4 : a % 3 == 1 ? 0.0085 * frame.modelScale : 0.03 * frame.modelScale;
-							if (inside < (box.part() < 0 ? -1e-4 : -1e-3 * frame.modelScale) || inside > most) {
-								sb.append(String.format(java.util.Locale.ROOT, "%s %s part %d side %d: box %.4f, model %.4f; ", frame, load, box.part(), a, want[a], got[a]));
-							}
-						}
-					}
-					if (seen.size() != 5) sb.append(frame).append(": ").append(seen.keySet());
-				}
-			}
-			return sb.toString();
-		});
-		System.out.println("[blockflight-test] hitboxes vs the model: " + (bad.isEmpty() ? "all frames and payloads fit" : bad));
-		assertTrue(bad.isEmpty(), "the hitboxes must fit the model: " + bad);
 	}
 
 	/** Looking at a parked drone: the crosshair finds a prop, and a little beside it, but not further off. */
@@ -2639,7 +2577,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		return spawnDrone(srv, new net.minecraft.world.phys.Vec3(base.getX() + 2.5, base.getY() + 1.0, base.getZ() + 0.5), frame, true, warhead, dropper);
 	}
 
-	private static java.util.UUID spawnDrone(net.minecraft.server.MinecraftServer srv, net.minecraft.world.phys.Vec3 at, Frame frame, boolean battery,
+	static java.util.UUID spawnDrone(net.minecraft.server.MinecraftServer srv, net.minecraft.world.phys.Vec3 at, Frame frame, boolean battery,
 		@org.jspecify.annotations.Nullable Warhead warhead, java.util.@org.jspecify.annotations.Nullable List<Warhead> dropper) {
 		var player = srv.getPlayerList().getPlayers().get(0);
 		var level = player.level();

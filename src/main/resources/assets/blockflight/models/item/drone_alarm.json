@@ -1,3 +1,39 @@
 {
-  "parent": "blockflight:block/drone_alarm"
+  "parent": "blockflight:block/drone_alarm",
+  "display": {
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        1.8,
+        0
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        8,
+        20,
+        0
+      ],
+      "translation": [
+        -1.2,
+        5.0,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    }
+  }
 }

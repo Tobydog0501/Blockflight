@@ -9,6 +9,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   action also has a key; on/off actions can be *Hold* or *Toggle*.
 - **Drones built from parts:** 3", 5", 7" and 10" frames with researched hardware, a LiPo per frame size, replaceable
   props (you can see the damage), stronger video transmitters, and HE, thermobaric or AP warheads or a payload dropper.
+- **Detailed models:** every frame looks like a real build and shows the parts that are on it. Shader packs get material
+  maps for everything (LabPBR).
 - **Betaflight-style OSD** with a drag-and-drop editor, an analog video link with static and range, video channels
   you can watch, and full static when the drone is destroyed or the link is lost.
 - **DVR recording** to MP4 (ffmpeg, GPU encoder) or a built-in MOV.
@@ -89,6 +91,10 @@ Right-click a placed drone nobody is flying:
 A drone keeps its charge and prop damage between flights, including a crash after you've left the goggles (it flies
 on and hits what's ahead). In survival (`persistentWear`) only a LiPo and Spare Props fix them; in creative **R** gives a fresh pack and new props. Freecam starts every flight fresh. Damaged props show
 on the model (blades snap shorter) and in the OSD's *Props* element (green / yellow / red per prop).
+
+You can see what a drone carries, in the world and in your hand: its LiPo (its lights are on while one is in), the antenna
+of its VTX, its warhead (olive HE, grey-green thermobaric with a red band, black AP, purple creative ones) or the dropper
+with the bombs left in it. The camera sits at its pilot's uptilt.
 
 ### Being shot at
 

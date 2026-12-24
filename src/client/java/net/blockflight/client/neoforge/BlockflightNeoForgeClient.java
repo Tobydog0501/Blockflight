@@ -5,12 +5,14 @@ package net.blockflight.client.neoforge;
 import net.blockflight.Blockflight;
 import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.binding.Bindings;
+import net.blockflight.client.radar.AlarmRenderer;
 import net.blockflight.client.radar.RadarHud;
 import net.blockflight.client.radar.RadarRenderer;
 import net.blockflight.client.radar.RadarScreenRenderer;
-import net.blockflight.client.render.DroneModel;
 import net.blockflight.client.render.DroneRenderer;
+import net.blockflight.client.render.MeshItems;
 import net.blockflight.client.render.OsdRenderer;
+import net.blockflight.client.render.WarheadRenderer;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.registry.ModBlockEntities;
@@ -26,10 +28,18 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+//? if >=1.21.11 {
+import net.neoforged.neoforge.client.event.RegisterSpecialModelRendererEvent;
+//?}
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+//? if <1.21.11 {
+/^import net.blockflight.registry.ModItems;
+import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+^///?}
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
 
@@ -61,15 +71,28 @@ public class BlockflightNeoForgeClient {
 				return key;
 			});
 		});
-		modBus.addListener(EntityRenderersEvent.RegisterLayerDefinitions.class,
-			event -> event.registerLayerDefinition(DroneModel.LAYER, DroneModel::createLayer));
+		//? if >=1.21.11 {
+		modBus.addListener(RegisterSpecialModelRendererEvent.class, event -> event.register(MeshItems.ID, MeshItems.Unbaked.CODEC));
+		//?} else {
+		/^modBus.addListener(RegisterClientExtensionsEvent.class, event -> event.registerItem(new IClientItemExtensions() {
+			private MeshItems.@org.jspecify.annotations.Nullable Renderer renderer;
+
+			@Override
+			public MeshItems.Renderer getCustomRenderer() {
+				if (renderer == null) renderer = new MeshItems.Renderer();
+				return renderer;
+			}
+		}, ModItems.withModels()));
+		modBus.addListener(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent.class, event -> event.enqueueWork(MeshItems::registerProperties));
+		^///?}
 		modBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> {
 			event.registerEntityRenderer(ModEntities.DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
-			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, WarheadRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR, RadarRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);
+			event.registerBlockEntityRenderer(ModBlockEntities.ALARM, AlarmRenderer::new);
 		});
 
 		// The Mods list's Config button opens the Blockflight menu (the one on K).

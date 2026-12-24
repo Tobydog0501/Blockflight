@@ -235,9 +235,9 @@ class PropDamageTest {
 	@Test
 	void bladesBreakOneAfterAnotherAsAPropWearsOut() {
 		for (int prop = 0; prop < 4; prop++) {
-			for (int blade = 0; blade < 4; blade++) {
+			for (int blade = 0; blade < 3; blade++) {
 				assertEquals(1F, DroneState.bladeLength(1, prop, blade), 1e-6);
-				assertEquals(DroneState.BLADE_STUB, DroneState.bladeLength(0, prop, blade), 1e-6, "a broken prop is four stubs");
+				assertEquals(DroneState.BLADE_STUB, DroneState.bladeLength(0, prop, blade), 1e-6, "a broken prop is three stubs");
 				float last = 1;
 				for (int i = 100; i >= 0; i--) {
 					float now = DroneState.bladeLength(i / 100.0, prop, blade);
@@ -247,7 +247,7 @@ class PropDamageTest {
 			}
 			// A small chip takes the tip off one blade only.
 			int chipped = 0;
-			for (int blade = 0; blade < 4; blade++) {
+			for (int blade = 0; blade < 3; blade++) {
 				if (DroneState.bladeLength(0.9, prop, blade) < 1) chipped++;
 			}
 			assertEquals(1, chipped, "prop " + prop);

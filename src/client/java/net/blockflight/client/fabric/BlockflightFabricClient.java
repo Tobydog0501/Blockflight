@@ -4,12 +4,14 @@ package net.blockflight.client.fabric;
 import net.blockflight.Blockflight;
 import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.binding.Bindings;
+import net.blockflight.client.radar.AlarmRenderer;
 import net.blockflight.client.radar.RadarHud;
 import net.blockflight.client.radar.RadarRenderer;
 import net.blockflight.client.radar.RadarScreenRenderer;
-import net.blockflight.client.render.DroneModel;
 import net.blockflight.client.render.DroneRenderer;
+import net.blockflight.client.render.MeshItems;
 import net.blockflight.client.render.OsdRenderer;
+import net.blockflight.client.render.WarheadRenderer;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModEntities;
@@ -22,13 +24,12 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.client.renderer.special.SpecialModelRenderers;
 import net.minecraft.resources.Identifier;
 //? if >=26.1 {
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 //?} else {
 /*import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
 *///?}
 
 /** Fabric client entry point (fabric.mod.json "client"). */
@@ -57,17 +58,17 @@ public class BlockflightFabricClient implements ClientModInitializer {
 		BlockflightClient.init();
 		//? if >=26.1 {
 		Bindings.registerKeys(KeyMappingHelper::registerKeyMapping);
-		ModelLayerRegistry.registerModelLayer(DroneModel.LAYER, DroneModel::createLayer);
 		//?} else {
 		/*Bindings.registerKeys(KeyBindingHelper::registerKeyBinding);
-		EntityModelLayerRegistry.registerModelLayer(DroneModel.LAYER, DroneModel::createLayer);
 		*///?}
+		SpecialModelRenderers.ID_MAPPER.put(MeshItems.ID, MeshItems.Unbaked.CODEC);
 		EntityRendererRegistry.register(ModEntities.DRONE, DroneRenderer::new);
 		EntityRendererRegistry.register(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
 		EntityRendererRegistry.register(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
-		EntityRendererRegistry.register(ModEntities.DROPPED_WARHEAD, net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+		EntityRendererRegistry.register(ModEntities.DROPPED_WARHEAD, WarheadRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.RADAR, RadarRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);
+		BlockEntityRenderers.register(ModBlockEntities.ALARM, AlarmRenderer::new);
 
 		HudElementRegistry.addLast(Blockflight.id("radar"), new RadarHud());
 		HudElementRegistry.addLast(Blockflight.id("osd"), new OsdRenderer());
