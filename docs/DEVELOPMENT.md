@@ -20,9 +20,10 @@ For each version, Stonecutter writes a copy of `src/` with the right blocks comm
 - **Shared settings:** the mod version and dependency versions live in `stonecutter.properties.toml`.
 - **Build scripts:** `build.gradle.kts` builds the Fabric versions (Loom), `build.neoforge.gradle.kts` the NeoForge ones
   (ModDevGradle), and `build.forge.gradle.kts` the Forge one (ModDevGradle's legacyforge plugin: SRG reobfuscation,
-  mixin refmaps, MixinExtras bundled with jarJar). `stonecutter.gradle.kts` holds what applies to all of them: the
-  renames between Minecraft versions (e.g. `Identifier` → `ResourceLocation`) and the `fabric`/`neoforge`/`forge`
-  constants.
+  mixin refmaps, MixinExtras bundled with jarJar). The Forge dev runs get MixinExtras as a dependency of the client's source
+  set: without it they silently ignore its hooks, and one that crashes the released jar looks fine. `stonecutter.gradle.kts`
+  holds what applies to all of them: the renames between Minecraft versions (e.g. `Identifier` → `ResourceLocation`) and the
+  `fabric`/`neoforge`/`forge` constants.
 - **Mod loaders:** loader differences use `//? if fabric {` / `//? if neoforge {` / `//? if forge {` blocks, and are kept to a few places
   (Fabric API code that only one Minecraft version needs is guarded with both, e.g. `//? if fabric && >=26.1 {`):
   - the entry points: `fabric/BlockflightFabric`, `client/fabric/BlockflightFabricClient`, `neoforge/BlockflightNeoForge`,
@@ -59,7 +60,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, freecam, mobs, 0.8, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, mobs, 0.8, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -98,9 +99,11 @@ before you commit. Builds don't depend on the active version, because each versi
 - **Every push and pull request:** builds and unit-tests every version, each in its own parallel job (a NeoForge setup
   alone takes a few GB of disk and RAM), and keeps each version's jars as a workflow artifact.
 - **Releasing:**
-  1. Set `mod.version` in `stonecutter.properties.toml` and push.
-  2. Tag the commit: `git tag v0.9.4 && git push origin v0.9.4`.
-  3. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
+  1. Set `mod.version` in `stonecutter.properties.toml` and build.
+  2. Start the finished jars from `build/libs/<version>/` in a normal installation, above all 1.20.1 (Forge) and 1.21.11 (Fabric). In those, Minecraft's
+     names are translated when the jar is made, so a hook can work in the dev client and crash the game for players, or silently do nothing.
+  3. Push, and tag the commit: `git tag v0.9.5 && git push origin v0.9.5`.
+  4. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 
 The game test covers:
@@ -176,6 +179,13 @@ The game test covers:
 - 0.9.4: a radar whose owner is offline sparing the drones of their scoreboard team, and what makes them an enemy again (`InterceptorTest`); the
   server's Freecam check (`FreecamCheckTest`): the tag following *Fly as*, a Freecam in the air ending when it's no longer allowed, wrong numbers
   ignored, a warning, a kick with its reason (`66-freecam-kick`), and none for the host;
+- filming views that aren't on the screen (`ViewsTest`, `70-*` to `78-*`): three files, equally long, each showing what that view shows on the screen, while
+  the screen stays the same to the pixel; no extra picture for the view that is on it; the pilot seen from the drone; the ground that only the line-of-sight camera sees; a heap of glass seen
+  from both sides; the zoom, in and out; Full bright and dark views in the same frame; the outside cameras staying for an explosion; fewer pictures when the
+  screen gets too slow; files that stay in sync when one encoder falls behind; one view failing, before and in the middle of drawing it, without the screen or
+  the others noticing.
+  `BLOCKFLIGHT_TEST_ONLY=views BLOCKFLIGHT_VIEWS=glass,zoom` picks some of its parts, and with Iris and a shader pack in use, `pack` measures whether the views
+  smear into each other;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -209,6 +219,14 @@ Notes for porting:
   `SdlJoystickBackend` or `GlfwJoystickBackend`. The SDL backend starts SDL's joystick subsystem itself, because
   Minecraft only initializes video.
 - Key constants are `InputConstants.KEY_*` (SDL scancodes on 26.x, GLFW key codes on 1.21.x).
+- **Extra pictures of a recording** (`record/ExtraViews`): right before the game draws the screen, `GameRendererMixin.blockflight$drawWorld` draws the world
+  once more into the same render target, in the order in which that Minecraft version does it itself, and `FrameGrabber` copies it out. When porting, look at
+  what the game does once per frame: all of that has to happen for each extra picture too (on 26.x also `submit()`, since a ring buffer that comes round within
+  one submit throws on Vulkan; on 1.21.11 a `glFlush()`, or the game waits forever for a fence it hasn't sent off). What it remembers about the
+  screen's camera must stay as it is: `LevelRendererMixin` puts its list of visible sections aside and has `video/SectionWalk` find those of the other camera.
+  Sodium does that by itself, for every picture, but it would also sort glass and water for each camera in turn, which flickers on the screen (`SodiumSortingMixin`).
+  For Iris, `compat/IrisCompat` gives each view a pipeline of its own, by reflection. When a picture breaks off
+  because another mod throws, `blockflight$brokeOff` has to put back what would make the next frame throw as well, e.g. the prepared features on 26.x.
 - Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
   - `CameraMixin` overrides the camera quaternion;
   - the HUD goes through Fabric's `HudElementRegistry` (NeoForge: its GUI layer events);
@@ -258,14 +276,15 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/model`: reads the 3D models (pure Java, unit tested), see above.
 - `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
-- `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe (pure Java, unit tested).
+- `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe; whose turn it is to be filmed, the zoom, and what a camera
+  sees (pure Java, unit tested).
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions
   (which also forward sounds, particles and explosions near a drone to its pilot, through `mixin/PlayerListMixin`,
   `mixin/ServerLevelMixin` and, with TaCZ, `mixin/compat/TaczSoundMixin`).
 - `src/main/java/net/blockflight/{fabric,neoforge,platform}` and `src/client/java/net/blockflight/client/{fabric,neoforge,net}`:
   the mod-loader entry points and the small loader layer.
 - `src/client/java/net/blockflight/client`: radio input, session/arming, camera, OSD, screens, mixins, DVR
-  (`record/`; `FrameGrabber` holds all of its GPU calls).
+  (`record/`: `Recorder` decides when, a `Recording` is one file, `ExtraViews` draws what isn't on the screen; `FrameGrabber` holds the read-back's GPU calls).
 - `src/gametest`: the automated client game test.
 - `versions/<mc>/`: Stonecutter's per-version build output (generated, not committed).
 - `tools/`: the scripts that make the models, textures, sounds, item files and recipes, see above.

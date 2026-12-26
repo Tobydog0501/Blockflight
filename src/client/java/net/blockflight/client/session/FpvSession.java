@@ -8,6 +8,7 @@ import net.blockflight.client.config.OsdStore;
 import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.record.ExtraViews;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.LevelCollider;
@@ -108,8 +109,9 @@ public final class FpvSession {
 	private int pendingDroneId = -1;
 	/** How long the server has to say why the drone we flew is gone. */
 	private static final long REASON_NANOS = 1_000_000_000L;
-	/** When it was gone from the world while we flew it (System.nanoTime), or 0. */
+	/** When it was gone from the world while we flew it (System.nanoTime), or 0; and which one it was. */
 	private long vanishedNanos;
+	private @Nullable DroneEntity vanished;
 	private int pendingTicks;
 	/** The flight we asked for is a quick deploy: the server puts the drone level in front of us, standing still. */
 	private boolean deploying;
@@ -439,6 +441,10 @@ public final class FpvSession {
 
 	/** The server destroyed the drone we fly: static for a second (the session ends right after). */
 	public void onVideoLost() {
+		DroneEntity gone = active() ? drone : vanished;
+		if (flyingOrJustLost() && gone != null) {
+			ExtraViews.droneLost(gone);
+		}
 		if (flyingOrJustLost() && !lineOfSight()) {
 			LostVideo.start();
 		}
@@ -466,6 +472,7 @@ public final class FpvSession {
 		kind = k;
 		active = true;
 		LostVideo.clear();
+		ExtraViews.flightStarted();
 
 		// Exactly where the server has it (for Freecam: where we just put the rig). Our copy of the entity is rounded, and
 		// after a quick deploy that recalled the drone it's still where it was before.
@@ -539,6 +546,7 @@ public final class FpvSession {
 		active = false;
 		pendingDroneId = -1;
 		vanishedNanos = 0;
+		vanished = null;
 		deploying = false;
 		pendingWear = null;
 		drone = null;
@@ -586,8 +594,11 @@ public final class FpvSession {
 			return;
 		}
 		if (drone.isRemoved() || mc.level == null || drone.level() != mc.level) {
+			DroneEntity gone = drone;
 			stop();
 			vanishedNanos = System.nanoTime();
+			vanished = gone;
+			ExtraViews.droneLost(gone);
 			return;
 		}
 		long now = System.nanoTime();
@@ -700,6 +711,7 @@ public final class FpvSession {
 		}
 		detonationSent = true;
 		detonationTicks = 0;
+		ExtraViews.droneLost(drone);
 		if (!lineOfSight()) {
 			LostVideo.start(); // the camera went up with it
 		}
@@ -1428,9 +1440,9 @@ public final class FpvSession {
 		return detonationSent;
 	}
 
-	/** Vision "Full bright": gamma 100 while looking through the drone (FPV or chase, not line of sight). */
+	/** Vision "Full bright": gamma 100 in the picture that's being drawn, if it's one of the drone's (FPV or chase, not line of sight). */
 	public boolean fullBright() {
-		ClientConfig cfg = ClientConfig.get();
-		return active() && cfg.vision == ClientConfig.Vision.FULL_BRIGHT && !lineOfSight();
+		return (active() || ExtraViews.drawing()) && ClientConfig.get().vision == ClientConfig.Vision.FULL_BRIGHT
+			&& ExtraViews.view() != ClientConfig.CameraView.LINE_OF_SIGHT;
 	}
 }

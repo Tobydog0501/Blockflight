@@ -53,10 +53,11 @@ import net.blockflight.video.PixelFormat;
 import net.minecraft.client.renderer.BindGroupLayouts;
 //?}
 import net.minecraft.client.renderer.RenderPipelines;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Copies frames from the GPU without stalling: each frame is drawn scaled into our own textures, then copied into
- * one of a few read-back buffers. The copy finishes a frame or two later, when {@code RenderSystem.executePendingTasks()}
+ * one of a few read-back buffers. The copy finishes a frame or a few later, when {@code RenderSystem.executePendingTasks()}
  * runs our callback; the callback maps the buffer and a worker thread reads the pixels out, so the render thread never
  * touches them. The mapping stays open until the worker is done and is closed again on the render thread ({@link #pump}).
  *
@@ -76,8 +77,11 @@ final class FrameGrabber {
 	private final int height;
 	private final PixelFormat format;
 	private final Plane[] planes;
-	private final GpuBuffer[] buffers;
+	/** Made when they're needed: the farther the GPU is behind, the more frames are on their way. */
+	private final @Nullable GpuBuffer[] buffers;
 	private final boolean[] busy;
+	/** How many buffers there may be. */
+	private int most;
 	//? if >=26.1 {
 	// Open mappings, null when the slot isn't being read.
 	private final GpuBufferSlice.MappedView[] mapped;
@@ -96,6 +100,7 @@ final class FrameGrabber {
 	private boolean destroyed;
 
 	/**
+	 * @param slots how many frames may be on their way at once
 	 * @throws RuntimeException if the GPU objects can't be made, e.g. the NV12 shader doesn't compile on this driver
 	 *     (nothing is left allocated then)
 	 */
@@ -126,18 +131,12 @@ final class FrameGrabber {
 		}
 		buffers = new GpuBuffer[slots];
 		busy = new boolean[slots];
+		most = slots;
 		//? if >=26.1 {
 		mapped = new GpuBufferSlice.MappedView[slots];
 		//?} else {
 		/*mapped = new GpuBuffer.MappedView[slots];
 		*///?}
-		long size = format.frameBytes(width, height);
-		for (int i = 0; i < slots; i++) {
-			int n = i;
-			// CLIENT_STORAGE: the CPU reads these, so the driver should keep them in (cached) system memory.
-			buffers[i] = device.createBuffer(() -> "FPV recorder readback " + n,
-				GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, size);
-		}
 		worker = Executors.newSingleThreadExecutor(r -> {
 			Thread t = new Thread(r, "FPV recorder readback");
 			t.setDaemon(true);
@@ -176,14 +175,9 @@ final class FrameGrabber {
 		if (closing) return false;
 		GpuTextureView src = source.getColorTextureView();
 		if (src == null) return false;
-		int slot = -1;
-		for (int i = 0; i < buffers.length; i++) {
-			if (!busy[i]) {
-				slot = i;
-				break;
-			}
-		}
-		if (slot < 0) return false;
+		int slot = 0;
+		while (slot < most && busy[slot]) slot++;
+		if (slot == most || !makeBuffer(slot)) return false;
 
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 		for (Plane p : planes) {
@@ -200,6 +194,20 @@ final class FrameGrabber {
 			encoder.copyTextureToBuffer(planes[i].texture, buffers[s], planes[i].offset, done, 0);
 		}
 		return true;
+	}
+
+	private boolean makeBuffer(int slot) {
+		if (buffers[slot] != null) return true;
+		try {
+			// CLIENT_STORAGE: the CPU reads these, so the driver should keep them in (cached) system memory.
+			buffers[slot] = RenderSystem.getDevice().createBuffer(() -> "FPV recorder readback " + slot,
+				GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, format.frameBytes(width, height));
+			return true;
+		} catch (RuntimeException e) {
+			Blockflight.LOGGER.warn("FPV recorder: no room for more than {} read-back buffers", slot, e);
+			most = slot;
+			return false;
+		}
 	}
 
 	/** Draws {@code src} scaled over the whole plane with the plane's pipeline. */
@@ -348,7 +356,9 @@ final class FrameGrabber {
 			p.view.close();
 			p.texture.close();
 		}
-		for (GpuBuffer b : buffers) b.close();
+		for (GpuBuffer b : buffers) {
+			if (b != null) b.close();
+		}
 	}
 
 	/** The two passes of the GPU NV12 conversion (built once; compiled on first use, again after resource reloads). */
@@ -454,6 +464,7 @@ final class FrameGrabber {
 	// NV12 only: the conversion program per plane, and an empty vertex array to draw with (0 for RGBA).
 	private final int[] programs;
 	private final int vertexArray;
+	// Pixel buffers, made when they're needed (0: not yet): the farther the GPU is behind, the more frames are on their way.
 	private final int[] buffers;
 	private final boolean[] busy;
 	// Slots whose pixel buffer is mapped (the worker is reading it).
@@ -471,8 +482,8 @@ final class FrameGrabber {
 	private boolean closing;
 	private boolean destroyed;
 
-	// Throws a RuntimeException if the GPU objects can't be made, e.g. the NV12 shader doesn't compile on this driver
-	// (nothing is left allocated then).
+	// slots: how many frames may be on their way at once. Throws a RuntimeException if the GPU objects can't be made, e.g. the
+	// NV12 shader doesn't compile on this driver (nothing is left allocated then).
 	FrameGrabber(int width, int height, int slots, PixelFormat format) {
 		if (format == PixelFormat.NV12 && ((width | height) & 1) != 0) {
 			throw new IllegalArgumentException("NV12 needs an even size, got " + width + "x" + height);
@@ -506,13 +517,6 @@ final class FrameGrabber {
 		buffers = new int[slots];
 		busy = new boolean[slots];
 		mapped = new boolean[slots];
-		int prevPack = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
-		for (int i = 0; i < slots; i++) {
-			buffers[i] = GL15.glGenBuffers();
-			GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, buffers[i]);
-			GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER, frameBytes, GL15.GL_STREAM_READ);
-		}
-		GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, prevPack);
 		worker = Executors.newSingleThreadExecutor(r -> {
 			Thread t = new Thread(r, "FPV recorder readback");
 			t.setDaemon(true);
@@ -609,14 +613,9 @@ final class FrameGrabber {
 	private boolean grab0(RenderTarget source, Consumer<ByteBuffer> onReady) {
 		pump();
 		if (closing) return false;
-		int slot = -1;
-		for (int i = 0; i < buffers.length; i++) {
-			if (!busy[i]) {
-				slot = i;
-				break;
-			}
-		}
-		if (slot < 0) return false;
+		int slot = 0;
+		while (slot < buffers.length && busy[slot]) slot++;
+		if (slot == buffers.length) return false;
 
 		// Save what we change.
 		int prevDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -639,7 +638,10 @@ final class FrameGrabber {
 		}
 
 		// Read every plane into the slot's pixel buffer: returns at once, the GPU copies when it gets there.
+		boolean made = buffers[slot] != 0;
+		if (!made) buffers[slot] = GL15.glGenBuffers();
 		GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, buffers[slot]);
+		if (!made) GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER, frameBytes, GL15.GL_STREAM_READ);
 		GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
 		for (Plane p : planes) {
 			GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, p.framebuffer);

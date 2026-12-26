@@ -17,6 +17,7 @@ import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.record.Recorder;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.rc.ControllerProfile;
@@ -36,7 +37,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Replay Mod: records a short drone flight, opens the replay, and checks that the recorded flight doesn't take over,
- * that Freecam flies inside the replay (also while it is paused), and that the radio pauses it and sets its speed.
+ * that Freecam flies inside the replay (also while it is paused), that recordings can film its other views there, and that the radio pauses it and sets its
+ * speed.
  * Only runs when Replay Mod is loaded; then the main test is skipped:
  * SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
  *
@@ -188,6 +190,7 @@ public class ReplayModGameTest implements FabricClientGameTest {
 		waitMillis(ctx, 300);
 		ctx.takeScreenshot("replay-04-line-of-sight");
 		ctx.runOnClient(mc -> ClientConfig.get().cameraView = ClientConfig.CameraView.FPV);
+		filmOtherViews(ctx);
 
 		// The speed pot: center = 1x, lower half slower, top = 7.75x. It takes over when it moves.
 		setAxis(ctx, POT_AXIS, -0.5f);
@@ -384,6 +387,52 @@ public class ReplayModGameTest implements FabricClientGameTest {
 			}
 			ctx.waitTick();
 		}
+	}
+
+	/** Films the drone from outside while its pilot flies FPV through a paused replay, where the game doesn't tick. Recording starts because the drone is armed. */
+	private static void filmOtherViews(ClientGameTestContext ctx) {
+		Path ffmpeg = FpvClientGameTest.standInFfmpeg(ctx);
+		if (ffmpeg == null) {
+			return;
+		}
+		long[] t0 = new long[1];
+		runScript(ctx, new FrameScript()
+			.step("pause before filming", mc -> axisNow(PAUSE_AXIS, 1), mc -> ReplayModCompat.paused())
+			.step("recording should start in a paused replay", mc -> {
+				ClientConfig.Recording r = ClientConfig.get().recording;
+				r.format = ClientConfig.Recording.Format.MP4_FFMPEG;
+				r.ffmpegPath = ffmpeg.toString();
+				r.resolution = ClientConfig.Recording.Resolution.WINDOW;
+				r.fps = 30;
+				r.zoomLineOfSight = false;
+				r.views = List.of(ClientConfig.CameraView.values());
+				r.autoRecordWhenArmed = true;
+				axisNow(THROTTLE_AXIS, 0.2f);
+			}, mc -> Recorder.get().isRecording())
+			.step("film for a while", mc -> t0[0] = System.nanoTime(), mc -> System.nanoTime() - t0[0] > 1_500_000_000L)
+			.step("three files", mc -> ClientConfig.get().recording.autoRecordWhenArmed = false, mc -> Recorder.get().lastFiles().size() == 3)
+			.step("play on", mc -> {
+				axisNow(THROTTLE_AXIS, 0.1f);
+				axisNow(PAUSE_AXIS, -1);
+			}, mc -> !ReplayModCompat.paused()));
+		List<ViewsTest.Clip> clips = ctx.computeOnClient(mc -> Recorder.get().lastFiles()).stream().map(ViewsTest.Clip::of).toList();
+		Path screenshots = ctx.computeOnClient(mc -> mc.gameDirectory.toPath().resolve("screenshots"));
+		for (ViewsTest.Clip c : clips) {
+			String name = "replay-04-video" + c.file().getFileName().toString().replaceAll(".*(_[a-z-]+)\\.mp4", "$1");
+			ViewsTest.save(c.frame(c.seconds() / 2), screenshots.resolve(name + ".png"));
+			System.out.println("[blockflight-test] filmed in a paused replay: " + name + ", " + c.frames() + " frames");
+			assertTrue(c.frames() == clips.get(0).frames() && c.frames() >= 30, "the files should be equally long: " + clips);
+		}
+		double same = FpvClientGameTest.meanBlockDifference(clips.get(0).frame(1), clips.get(1).frame(1), false);
+		assertTrue(same > 3, "FPV and chase should be different pictures: " + same);
+		clips.forEach(ViewsTest.Clip::delete);
+		ctx.runOnClient(mc -> {
+			ClientConfig.Recording r = ClientConfig.get().recording;
+			r.format = ClientConfig.Recording.Format.AUTO;
+			r.ffmpegPath = "";
+			r.views = new ArrayList<>();
+			r.zoomLineOfSight = true;
+		});
 	}
 
 	private static Set<Path> replays(Path folder) {

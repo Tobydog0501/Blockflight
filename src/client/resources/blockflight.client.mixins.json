@@ -10,11 +10,14 @@
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"LevelExtractorMixin",
+		"LevelRendererMixin",
 		"LightmapMixin",
 		"RecordingIndicatorMixin",
 		"ReplayOverlayMixin",
+		"SodiumSortingMixin",
 		"SoundEngineMixin",
-		"TaczGunSoundMixin"
+		"TaczGunSoundMixin",
+		"ViewAreaAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -13,7 +13,8 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   maps for everything (LabPBR).
 - **Betaflight-style OSD** with a drag-and-drop editor, an analog video link with static and range, video channels
   you can watch, and full static when the drone is destroyed or the link is lost.
-- **DVR recording** to MP4 (ffmpeg, GPU encoder) or a built-in MOV.
+- **DVR recording** to MP4 (ffmpeg, GPU encoder) or a built-in MOV: what you see, or the FPV, chase and line-of-sight views all at
+  once while you fly in any of them.
 - **Multiplayer:** other players see your drone, can shoot it down (arrows, TaCZ guns...), and hostile ranged mobs
   shoot at it. The frame and each prop are hit separately (see *Being shot at*). Jammer block and handheld jammer.
 - **Drone radar:** a radar block with a portable map, a screen block and an alarm, so you know when one is coming, and an
@@ -305,8 +306,32 @@ arrow keys pitch and roll.
 - **Mobs** (skeletons, pillagers, witches, blazes, ghasts, breezes, shulkers, drowned, TaCZ gunners) shoot at drones
   they can see. Server rules `mobsShootDrones` and `mobAccuracyPercent`.
 - **DVR:** videos go to `.minecraft/fpv_recordings/`. MP4 needs [ffmpeg](https://ffmpeg.org/download.html) and uses the
-  GPU's H.264 encoder when it can; MOV needs nothing. Optionally records the OSD.
+  GPU's H.264 encoder when it can; MOV needs nothing. Optionally records the OSD. It can film views that aren't on your screen, see
+  *Filming other views*.
 - **Replay Mod** (Fabric): fly Freecam through a replay, also while paused; pause and change speed from the radio.
+
+### Filming other views
+
+Fly in FPV and film the drone from behind: switch on the views you want under *K → Recording (DVR)*. **J** (or your switch) then records
+them all at the same time, each into a file of its own, equally long and in sync, so you can cut between them.
+
+| View | File | What it films |
+| --- | --- | --- |
+| FPV | `..._fpv` | the drone's camera |
+| Chase | `..._chase` | the drone from behind. Set its distance, height and how softly it turns under *K → Camera* (your screen's chase view goes by them too) |
+| Line of sight | `..._line-of-sight` | the drone from where your body stands. It zooms in as the drone flies away (up to 30x), so that it stays as big in the picture, and out again while something hides it; *Zoom in line of sight* turns that off |
+
+- With none of them on, the recording is what you see on your screen.
+- When the drone blows up or is shot down, the chase and line-of-sight cameras stay on the spot for 3 seconds. While you aren't flying, every
+  file shows your screen.
+- *Record OSD* is for the FPV file only, and only while FPV is what's on your screen.
+- **It costs frames:** each view that isn't on your screen has to be drawn on top, which takes about as long as your own picture, and longer with a
+  shader pack. So switch on only what you need. If your screen stays below 50 fps (or five sixths of the frame limit you have set, if that is less),
+  those views go down to 30 pictures a second, never more than one per screen frame, and the chat message at the end says so.
+- **Glass behind glass** or water is only drawn right for the camera on your screen, so that it doesn't flicker there. A camera that sees it from the other side
+  can miss the layers at the back.
+- **With a shader pack** (Iris), each of them loads the pack once more, which takes a few seconds the first time you put the goggles on, and more of
+  the graphics card's memory. On 1.20.1 they can't be kept apart, so packs that blend pictures over time can smear.
 
 ## Configuration
 

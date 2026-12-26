@@ -131,6 +131,13 @@ public final class SettingsScreens {
 				case CHASE -> "Chase";
 				case LINE_OF_SIGHT -> "Line of sight";
 			}, false));
+		s.add(new Setting.Header("Chase camera"));
+		s.add(new Setting.Number("Distance", () -> c.chase.distance, v -> c.chase.distance = v, 0.8, 10, 0.1, "%.1f blocks",
+			"How far behind the drone, on your screen and in recordings."));
+		s.add(new Setting.Number("Height", () -> c.chase.height, v -> c.chase.height = v, 0, 5, 0.1, "%.1f blocks", "How far above the drone."));
+		s.add(new Setting.Number("Turn softness", () -> c.chase.turnSeconds, v -> c.chase.turnSeconds = v, 0, 1.5, 0.05, "%.2f s",
+			"How long it takes to swing round behind the drone when it turns. More = calmer."));
+		s.add(new Setting.Header("Eyes and ears"));
 		s.add(new Setting.Choice<>("Vision", List.of(ClientConfig.Vision.values()), () -> c.vision, v -> c.vision = v,
 			v -> v.displayName, false,
 			"Full bright: only you see it, works anywhere. Flashlight: real light where the camera points, which everyone "
@@ -415,6 +422,9 @@ public final class SettingsScreens {
 					case AUTO -> found != null && found.isPresent() ? "Records MP4 (H.264)." : "Records built-in MOV.";
 				};
 				Gfx.text(g, font, result, x, line, 0xFFFFFFFF, true);
+				line += 12;
+				Gfx.text(g, font, r.views.isEmpty() ? "Films what your screen shows." : r.views.size() == 1 ? "Films one view." : "Films " + r.views.size() + " views at once.",
+					x, line, 0xFFFFFFFF, true);
 				line += 18;
 				Gfx.wrap(g, font, Component.literal(
 					"Bind \"Record video\" to a radio switch in Switch Bindings, or press J. "
@@ -426,9 +436,28 @@ public final class SettingsScreens {
 		};
 	}
 
+	/** Whether a recording films this view. */
+	private static Setting view(ClientConfig.Recording r, ClientConfig.CameraView view, String label, String tooltip) {
+		return new Setting.Toggle(label, () -> r.views.contains(view), on -> {
+			// In the order of the views: a new list, as a recording may be going through the old one.
+			List<ClientConfig.CameraView> chosen = new ArrayList<>();
+			for (ClientConfig.CameraView v : ClientConfig.CameraView.values()) {
+				if (v == view ? on : r.views.contains(v)) chosen.add(v);
+			}
+			r.views = chosen;
+		}, tooltip + " Each view you switch on is filmed into a file of its own. One that isn't on your screen has to be drawn on top, which takes about as "
+			+ "long as your own picture.");
+	}
+
 	private static List<Setting> recordingSettings() {
 		ClientConfig.Recording r = ClientConfig.get().recording;
 		List<Setting> s = new ArrayList<>();
+		s.add(new Setting.Header("Views to film (none = your screen)"));
+		s.add(view(r, ClientConfig.CameraView.FPV, "FPV", "The drone's own camera, whatever your screen shows."));
+		s.add(view(r, ClientConfig.CameraView.CHASE, "Chase", "The drone from behind, for example while you fly in FPV. Its distance and height are in K > Camera."));
+		s.add(view(r, ClientConfig.CameraView.LINE_OF_SIGHT, "Line of sight", "The drone as seen from where your body stands."));
+		s.add(new Setting.Toggle("Zoom in line of sight", () -> r.zoomLineOfSight, v -> r.zoomLineOfSight = v,
+			"The line-of-sight video zooms in on the drone as it flies away, so that it doesn't shrink to a dot."));
 		s.add(new Setting.Header("Video"));
 		s.add(new Setting.Choice<>("Format", List.of(ClientConfig.Recording.Format.values()), () -> r.format, v -> r.format = v,
 			v -> v.displayName, false));
@@ -436,7 +465,7 @@ public final class SettingsScreens {
 			v -> r.resolution = v, v -> v.displayName, false));
 		s.add(new Setting.Choice<>("Frame rate", List.of(30, 60), () -> r.fps, v -> r.fps = v, v -> v + " fps", false));
 		s.add(new Setting.Toggle("Record OSD", () -> r.recordOsd, v -> r.recordOsd = v,
-			"On: the video shows the OSD, like analog DVR. Off: clean camera footage, like HD goggles."));
+			"On: the video shows the OSD, like analog DVR. Off: clean camera footage, like HD goggles. The chase and line-of-sight views are always clean."));
 		s.add(new Setting.Toggle("GPU encoder", () -> r.hardwareEncoder, v -> r.hardwareEncoder = v,
 			"MP4: use the graphics card's video encoder (NVENC/AMF/QuickSync) when ffmpeg supports it. Much less CPU load "
 				+ "than x264, so the game keeps its frame rate."));

@@ -145,11 +145,6 @@ public abstract class VideoEncoder<T> {
 		}
 	}
 
-	/** Longest a single frame may be stretched; keeps a frozen game (minimized window) from writing minutes of one frame. */
-	protected int maxStretch() {
-		return fps * 2;
-	}
-
 	private void run() {
 		T pending = null;
 		long pendingSlot = 0;
@@ -188,8 +183,9 @@ public abstract class VideoEncoder<T> {
 		}
 	}
 
+	/** However long the gap is: a file that left something out wouldn't be in sync with the others any more. (See {@link FilmClock} for a frozen game.) */
 	private void emit(T data, long gap) throws IOException {
-		int slots = (int) Math.max(1, Math.min(gap, maxStretch()));
+		int slots = (int) Math.max(1, gap);
 		try {
 			write(data, slots);
 		} finally {

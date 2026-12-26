@@ -2,7 +2,9 @@ package net.blockflight.client.config;
 
 import com.google.gson.JsonObject;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.blockflight.rc.SwitchMode;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +54,22 @@ public final class ClientConfig {
 		}
 	}
 
+	/** The camera that follows the drone. */
+	public static final class ChaseCamera {
+		/** How far behind the drone (blocks). */
+		public double distance = 1.8;
+		/** How far above it (blocks). */
+		public double height = 0.6;
+		/** How softly it turns with the drone: the time (s) it takes to make up 63 % of a turn. */
+		public double turnSeconds = 0.1;
+
+		void sanitize() {
+			distance = clamp(distance, 0.8, 10, 1.8);
+			height = clamp(height, 0, 5, 0.6);
+			turnSeconds = clamp(turnSeconds, 0, 1.5, 0.1);
+		}
+	}
+
 	private static ClientConfig instance = new ClientConfig();
 
 	public int version = 3;
@@ -62,6 +80,8 @@ public final class ClientConfig {
 	/** Freecam passes through blocks instead of colliding. */
 	public boolean freecamGhost = false;
 	public CameraView cameraView = CameraView.FPV;
+	/** Where the chase camera flies, on the screen and in recordings. */
+	public ChaseCamera chase = new ChaseCamera();
 	/** Full bright, a flashlight on the drone, or neither. */
 	public Vision vision = Vision.NORMAL;
 	/** Hear the world from the drone or from your body while flying. */
@@ -159,6 +179,10 @@ public final class ClientConfig {
 		public Format format = Format.AUTO;
 		public Resolution resolution = Resolution.P1080;
 		public int fps = 60;
+		/** The views to film, each into a file of its own, whatever the screen shows. None: what's on the screen, in one file. */
+		public List<CameraView> views = new ArrayList<>();
+		/** The line-of-sight video zooms in on the drone. */
+		public boolean zoomLineOfSight = true;
 		/** Include the OSD (and the rest of the HUD) in the video, like analog DVR. Off = clean HD-style footage. */
 		public boolean recordOsd = false;
 		/** Record automatically while the quad is armed (stops 2 s after disarming). */
@@ -175,6 +199,11 @@ public final class ClientConfig {
 		void sanitize() {
 			if (format == null) format = Format.AUTO;
 			if (resolution == null) resolution = Resolution.P1080;
+			List<CameraView> chosen = new ArrayList<>();
+			for (CameraView v : CameraView.values()) {
+				if (views != null && views.contains(v)) chosen.add(v); // (each once; unknown names come back as null)
+			}
+			views = chosen;
 			fps = fps <= 30 ? 30 : 60;
 			jpegQuality = Double.isFinite(jpegQuality) ? Math.max(0.1, Math.min(1.0, jpegQuality)) : 0.85;
 			if (ffmpegPath == null) ffmpegPath = "";
@@ -197,6 +226,8 @@ public final class ClientConfig {
 		ClientConfig c = Json.read(path, ClientConfig.class);
 		if (c != null) {
 			if (c.cameraView == null) c.cameraView = CameraView.FPV;
+			if (c.chase == null) c.chase = new ChaseCamera();
+			c.chase.sanitize();
 			if (c.vision == null) c.vision = Vision.NORMAL;
 			if (c.hearing == null) c.hearing = Hearing.DRONE;
 			if (c.droneType == null) c.droneType = DroneType.ENTITY;

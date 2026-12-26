@@ -1546,7 +1546,8 @@ public class DroneEntity extends Entity {
 
 	@Override
 	public boolean shouldRenderAtSqrDistance(double distance) {
-		return distance < 160 * 160;
+		// The pilot's own is always drawn: a line-of-sight video zooms in on it, however far away it is.
+		return distance < 160 * 160 || localPilotCheck.test(this);
 	}
 
 	//? if >=1.20.5 {

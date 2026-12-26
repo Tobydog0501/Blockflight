@@ -33,8 +33,11 @@ stonecutter.parameters {
 		string(current.parsed < "1.21") {
 			replace("OverlayTexture.NO_OVERLAY, -1)", "OverlayTexture.NO_OVERLAY, 1F, 1F, 1F, 1F)")
 		}
-		// Mouse wheel events got a horizontal delta in 1.20.2.
 		string(current.parsed < "1.20.2") {
+			// What's drawn at once used to be called a chunk, not a section.
+			replace("SectionRenderDispatcher", "ChunkRenderDispatcher")
+			replace("RenderSection", "RenderChunk")
+			// Mouse wheel events got a horizontal delta.
 			replace("mouseScrolled(double x, double y, double scrollX, double scrollY)", "mouseScrolled(double x, double y, double scrollY)")
 			replace("super.mouseScrolled(x, y, scrollX, scrollY)", "super.mouseScrolled(x, y, scrollY)")
 		}

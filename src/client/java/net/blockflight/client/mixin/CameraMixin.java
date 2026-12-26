@@ -1,8 +1,7 @@
 package net.blockflight.client.mixin;
 
-//? if >=26.1 {
 import net.blockflight.client.config.ClientConfig;
-//?}
+import net.blockflight.client.record.ExtraViews;
 import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.VideoReceiver;
@@ -88,10 +87,16 @@ public abstract class CameraMixin {
 		FpvSession session = FpvSession.get();
 		VideoReceiver watch = VideoReceiver.get();
 		FpvCamera cam = blockflight$camera;
-		if (session.active() && entity == session.drone()) {
-			if (!cam.compute(session, partialTicks)) {
+		if (ExtraViews.drawing()) {
+			cam = ExtraViews.place(partialTicks);
+			if (cam == null) {
 				return;
 			}
+		} else if (session.active() && entity == session.drone()) {
+			if (!cam.compute(session, ClientConfig.get().cameraView, partialTicks)) {
+				return;
+			}
+			FpvCamera.screen = cam;
 		} else if (watch.watching() && entity == watch.drone()) {
 			cam.computeWatched(watch.drone(), partialTicks);
 		} else {
@@ -123,6 +128,10 @@ public abstract class CameraMixin {
 	//? if >=26.1 {
 	@Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
 	private void blockflight$fpvFov(float partialTicks, CallbackInfoReturnable<Float> cir) {
+		if (ExtraViews.drawing()) {
+			cir.setReturnValue(ExtraViews.fov(cir.getReturnValueF()));
+			return;
+		}
 		FpvSession session = FpvSession.get();
 		if (session.active() && entity == session.drone() && ClientConfig.get().cameraView == ClientConfig.CameraView.FPV) {
 			cir.setReturnValue(FpvCamera.fpvVerticalFov());

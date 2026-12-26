@@ -73,6 +73,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
+		repeatTheSignal();
 		if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("replaymod")) {
 			return; // -Preplaymod runs ReplayModGameTest only: Replay Mod would record (and slow down) every world here
 		}
@@ -104,7 +105,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / 0.8 / hitboxes / kamikaze (freecam: above): just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / hitboxes / kamikaze (freecam: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				Looks.run(ctx, world);
@@ -128,6 +129,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 			if ("radar".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				radar(ctx, world);
+				return;
+			}
+			if ("views".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				ViewsTest.run(ctx, world);
 				return;
 			}
 			if ("interceptor".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
@@ -240,6 +245,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			zeroEight(ctx, world);
 			hitboxes(ctx, world);
 			collider(world);
+			ViewsTest.run(ctx, world);
 		}
 
 		multiplayer(ctx);
@@ -340,15 +346,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		return ctx.computeOnClient(mc -> Recorder.get().lastSaved());
 	}
 
-	/**
-	 * MP4 path with frames converted to NV12 on the GPU. A stand-in "ffmpeg" (a shell script) answers the version
-	 * probe and saves the piped frames, which are decoded here and compared with a screenshot of the same (still) view:
-	 * catches a flipped picture, swapped U/V or a wrong color matrix. Needs a POSIX shell.
-	 */
-	private void recordingNv12(ClientGameTestContext ctx) {
+	/** The stand-in "ffmpeg": saves the pictures it's given, and its arguments beside them. Null without a POSIX shell. */
+	static java.nio.file.@org.jspecify.annotations.Nullable Path standInFfmpeg(ClientGameTestContext ctx) {
 		if (java.io.File.separatorChar != '/') {
-			System.out.println("[blockflight-test] skipping the NV12 recording check (no /bin/sh)");
-			return;
+			System.out.println("[blockflight-test] skipping the checks of recorded pictures (no /bin/sh)");
+			return null;
 		}
 		java.nio.file.Path script = ctx.computeOnClient(mc -> mc.gameDirectory.toPath().resolve("fake-ffmpeg.sh"));
 		try {
@@ -360,11 +362,25 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				"  *-encoders*) exit 0 ;;",
 				"esac",
 				"printf '%s\\n' \"$@\" > \"$last.args\"",
+				"[ -f \"$(dirname \"$last\")/slow_${last##*_}\" ] && sleep 4", // an encoder that falls behind, e.g. slow_chase.mp4
 				"exec cat > \"$last\"",
 				""));
 			java.nio.file.Files.setPosixFilePermissions(script, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
 		} catch (java.io.IOException e) {
 			throw new AssertionError(e);
+		}
+		return script;
+	}
+
+	/**
+	 * MP4 path with frames converted to NV12 on the GPU. A stand-in "ffmpeg" (a shell script) answers the version
+	 * probe and saves the piped frames, which are decoded here and compared with a screenshot of the same (still) view:
+	 * catches a flipped picture, swapped U/V or a wrong color matrix. Needs a POSIX shell.
+	 */
+	private void recordingNv12(ClientGameTestContext ctx) {
+		java.nio.file.Path script = standInFfmpeg(ctx);
+		if (script == null) {
+			return;
 		}
 		ctx.runOnClient(mc -> {
 			ClientConfig.Recording r = ClientConfig.get().recording;
@@ -423,7 +439,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/** NV12, BT.709 limited range -> RGB. */
-	private static java.awt.image.BufferedImage decodeNv12(byte[] b, int offset, int w, int h) {
+	static java.awt.image.BufferedImage decodeNv12(byte[] b, int offset, int w, int h) {
 		java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
 		int uv = offset + w * h;
 		for (int y = 0; y < h; y++) {
@@ -446,7 +462,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/** Mean absolute difference (0..255) of the two pictures' 16x9 block averages, optionally with b upside down. */
-	private static double meanBlockDifference(java.awt.image.BufferedImage a, java.awt.image.BufferedImage b, boolean flipB) {
+	static double meanBlockDifference(java.awt.image.BufferedImage a, java.awt.image.BufferedImage b, boolean flipB) {
 		double[] ma = blockMeans(a, false);
 		double[] mb = blockMeans(b, flipB);
 		double sum = 0;
@@ -1858,7 +1874,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	 * Saves the last frame the game drew, like F2. takeScreenshot draws a frame of its own in the middle of a tick, and F3+B's
 	 * shapes would be missing in it: Minecraft puts those off to the frames after that tick.
 	 */
-	private static java.nio.file.Path lastFrame(ClientGameTestContext ctx, String name) {
+	static java.nio.file.Path lastFrame(ClientGameTestContext ctx, String name) {
 		java.nio.file.Path file = ctx.computeOnClient(mc -> {
 			java.nio.file.Path f = mc.gameDirectory.toPath().resolve("screenshots").resolve(name + ".png");
 			//? if >=26.1 {
@@ -2657,7 +2673,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/** A 5" with a pack and an HE warhead of {@code tnt} TNT, linked to the player's radio. */
-	private static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base, int tnt) {
+	static java.util.UUID spawnKamikaze(net.minecraft.server.MinecraftServer srv, net.minecraft.core.BlockPos base, int tnt) {
 		return spawnDrone(srv, base, Frame.FIVE, Warhead.of(WarheadType.HE, tnt), null);
 	}
 
@@ -4599,5 +4615,35 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		});
 		world.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @a %.3f %.3f %.3f %.1f %.1f", back[0], back[1], back[2], back[3], back[4]));
 		ctx.waitTicks(40);
+	}
+
+	/**
+	 * Fabric's test tool waits until no packet is on its way. It looks first and only then begins to wait, so when the last packet arrives in between, it waits for
+	 * a signal that has already come, and gives up after 10 seconds ("Network synchronizer in invalid state"). So the signal is repeated for as long as there's nothing
+	 * to wait for. A packet that's really lost is still an error.
+	 */
+	private static void repeatTheSignal() {
+		Thread t = new Thread(() -> {
+			try {
+				Class<?> tool = Class.forName("net.fabricmc.fabric.impl.client.gametest.threading.NetworkSynchronizer");
+				java.lang.reflect.Field onTheirWay = tool.getDeclaredField("inFlightPackets");
+				java.lang.reflect.Method signal = tool.getDeclaredMethod("signalMorePackets");
+				onTheirWay.setAccessible(true);
+				signal.setAccessible(true);
+				Object[] sides = {tool.getField("CLIENTBOUND").get(null), tool.getField("SERVERBOUND").get(null)};
+				while (true) {
+					Thread.sleep(200);
+					for (Object side : sides) {
+						if (((java.util.concurrent.atomic.AtomicInteger) onTheirWay.get(side)).get() == 0) signal.invoke(side);
+					}
+				}
+			} catch (ClassNotFoundException e) {
+				// The tool for 26.x works differently.
+			} catch (ReflectiveOperationException | InterruptedException e) {
+				System.out.println("[blockflight-test] the test tool's signal isn't repeated: " + e);
+			}
+		}, "blockflight test signal");
+		t.setDaemon(true);
+		t.start();
 	}
 }

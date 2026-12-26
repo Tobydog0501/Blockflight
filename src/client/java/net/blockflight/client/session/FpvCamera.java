@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.jspecify.annotations.Nullable;
 
 /** Computes where the camera goes for the three FPV camera views. */
 public final class FpvCamera {
@@ -35,8 +36,8 @@ public final class FpvCamera {
 	public float yRot;
 	public float xRot;
 
-	/** How long (s) the chase camera takes to make up 63 % of a turn, whatever the frame rate. */
-	private static final double CHASE_SECONDS = 0.103;
+	/** The camera that last took the screen's picture (not one of the extra pictures of a recording). */
+	public static @Nullable FpvCamera screen;
 
 	private float chaseYaw = Float.NaN;
 	/** When the chase camera was last moved (System.nanoTime). */
@@ -62,7 +63,8 @@ public final class FpvCamera {
 	}
 
 	*///?}
-	public boolean compute(FpvSession session, float partialTicks) {
+	/** Puts the camera where {@code view} is seen from now. False if there's no flight. */
+	public boolean compute(FpvSession session, ClientConfig.CameraView view, float partialTicks) {
 		Minecraft mc = Minecraft.getInstance();
 		if (!session.active() || mc.player == null || mc.level == null) {
 			return false;
@@ -71,7 +73,7 @@ public final class FpvCamera {
 		Vector3d dronePos = session.interpolatedPos(new Vector3d());
 		Quaterniond droneRot = session.interpolatedRot(new Quaterniond());
 
-		switch (ClientConfig.get().cameraView) {
+		switch (view) {
 			case FPV -> {
 				Quaterniond cam;
 				if (session.cameraDown()) {
@@ -100,16 +102,18 @@ public final class FpvCamera {
 				chaseYaw = Float.NaN;
 			}
 			case CHASE -> {
+				ClientConfig.ChaseCamera chase = ClientConfig.get().chase;
 				Vector3d f = droneRot.transform(new Vector3d(0, 0, -1));
 				float targetYaw = (Math.abs(f.y) < 0.95) ? (float) Math.toDegrees(Math.atan2(-f.x, f.z)) : (Float.isNaN(chaseYaw) ? 0 : chaseYaw);
 				long now = System.nanoTime();
 				if (Float.isNaN(chaseYaw)) chaseYaw = targetYaw;
-				chaseYaw += Mth.wrapDegrees(targetYaw - chaseYaw) * (float) (1 - Math.exp(-(now - chaseNanos) / 1e9 / CHASE_SECONDS));
+				// The same speed whatever the frame rate.
+				chaseYaw += Mth.wrapDegrees(targetYaw - chaseYaw) * (float) (1 - Math.exp(-(now - chaseNanos) / 1e9 / Math.max(1e-3, chase.turnSeconds)));
 				chaseNanos = now;
 				double yawRad = Math.toRadians(chaseYaw);
 				Vec3 back = new Vec3(Math.sin(yawRad), 0, -Math.cos(yawRad)); // opposite of forward
 				Vec3 target = new Vec3(dronePos.x, dronePos.y, dronePos.z);
-				Vec3 wanted = target.add(back.scale(1.8)).add(0, 0.6, 0);
+				Vec3 wanted = target.add(back.scale(chase.distance)).add(0, chase.height, 0);
 				HitResult hit = mc.level.clip(new ClipContext(target, wanted, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
 				position = hit.getType() == HitResult.Type.MISS ? wanted : hit.getLocation().add(target.subtract(hit.getLocation()).normalize().scale(0.1));
 				lookAt(position, target);
@@ -125,6 +129,19 @@ public final class FpvCamera {
 			}
 		}
 		return true;
+	}
+
+	/** Goes where another camera is. */
+	public void copy(FpvCamera other) {
+		position = other.position;
+		rotation.set(other.rotation);
+		fullRotation = other.fullRotation;
+		detached = other.detached;
+		yRot = other.yRot;
+		xRot = other.xRot;
+		chaseYaw = other.chaseYaw;
+		chaseNanos = other.chaseNanos;
+		downYaw = other.downYaw;
 	}
 
 	/** The FPV view from someone else's drone, as their goggles show it (video channels). */

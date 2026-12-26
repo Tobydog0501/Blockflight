@@ -2,13 +2,14 @@ package net.blockflight.client.mixin;
 
 import net.blockflight.client.session.FpvSession;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //? if >=26.1 {
 import net.minecraft.client.renderer.LightmapRenderStateExtractor;
 import net.minecraft.client.renderer.state.LightmapRenderState;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //?} elif >=1.21.11 {
 /*import net.minecraft.client.renderer.LightTexture;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -30,6 +31,38 @@ import net.minecraft.client.renderer.LightTexture;
 public abstract class LightmapMixin {
 	@Unique
 	private static final float BLOCKFLIGHT_FULL_BRIGHT_GAMMA = 100.0F;
+
+	/** Whether the lightmap that's on the graphics card is a fully bright one. */
+	@Unique
+	private boolean blockflight$bright;
+	@Shadow
+	//? if >=26.1 {
+	private boolean needsUpdate;
+	//?} else {
+	/*private boolean updateLightTexture;
+	*///?}
+
+	/**
+	 * Minecraft makes a new lightmap once a tick. In a recording, one view can be fully bright and the next one not, in the same frame: then it needs another
+	 * one at once.
+	 */
+	//? if >=26.1 {
+	@Inject(method = "extract", at = @At("HEAD"))
+	private void blockflight$changeOver(LightmapRenderState state, float partialTicks, CallbackInfo ci) {
+	//?} else {
+	/*@Inject(method = "updateLightTexture", at = @At("HEAD"))
+	private void blockflight$changeOver(float partialTicks, CallbackInfo ci) {
+	*///?}
+		boolean bright = FpvSession.get().fullBright();
+		if (bright != blockflight$bright) {
+			blockflight$bright = bright;
+			//? if >=26.1 {
+			needsUpdate = true;
+			//?} else {
+			/*updateLightTexture = true;
+			*///?}
+		}
+	}
 
 	//? if >=26.1 {
 	@Inject(method = "extract", at = @At("TAIL"))

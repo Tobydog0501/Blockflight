@@ -1,28 +1,30 @@
 package net.blockflight.client.record;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.platform.Monitor;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.blockflight.Blockflight;
+import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.config.ClientConfig;
+import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.video.FfmpegEncoder;
 import net.blockflight.video.FfmpegLocator;
-import net.blockflight.video.MjpegMovEncoder;
-import net.blockflight.video.PixelFormat;
+import net.blockflight.video.FilmClock;
 import net.blockflight.video.VideoEncoder;
+import net.blockflight.video.ViewTurns;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.ClickEvent;
@@ -32,10 +34,10 @@ import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
 /**
- * In-game DVR. Records the game view to a video file while the RECORD switch/key is on (or, optionally,
- * while the quad is armed).
+ * In-game DVR. Records while the RECORD switch/key is on (or, optionally, while the quad is armed): what the screen shows, or each of the
+ * camera views chosen in the settings into a file of its own (see {@link Recording} and {@link ExtraViews}).
  *
- * <p>Timing: the video has a constant frame rate. Each rendered frame belongs to slot
+ * <p>Timing: the videos have a constant frame rate. Each rendered frame belongs to slot
  * {@code floor(seconds * fps)}; only the first rendered frame of each slot is grabbed. Slots without a
  * frame repeat the previous one (see {@link VideoEncoder}).
  */
@@ -43,41 +45,28 @@ public final class Recorder {
 	private static final Recorder INSTANCE = new Recorder();
 	/** Keep recording this long after disarming when auto-recording. */
 	private static final long AUTO_TAIL_NANOS = TimeUnit.SECONDS.toNanos(2);
-	/** Memory budget for raw frames waiting to be encoded. */
-	private static final long FRAME_POOL_BYTES = 256L << 20;
-	private static final int READBACK_SLOTS = 3;
 
 	private enum State { IDLE, RECORDING, STOPPING }
 
 	private State state = State.IDLE;
 	private boolean want;
-	/** Set when starting failed; cleared once the switch/key goes off, so we don't retry every frame. */
+	/** Set when recording failed; cleared once the switch/key goes off, so we don't retry every frame. */
 	private boolean blocked;
 	private long lastArmedNanos = Long.MIN_VALUE;
 
-	/** Volatile: the read-back worker checks it (see {@link #deliver}). */
-	private volatile @Nullable VideoEncoder<?> encoder;
-	private @Nullable FrameGrabber grabber;
+	/** The files of the recording that's running, one for each filmed view. */
+	private List<Recording> recordings = List.of();
+	/** Which of them get a picture of their own next. */
+	private @Nullable ViewTurns turns;
 	/** Closed grabbers whose last frames are still being read back; pumped every frame until they're freed. */
 	private final List<FrameGrabber> retiring = new ArrayList<>();
-	private final ConcurrentLinkedQueue<byte[]> pool = new ConcurrentLinkedQueue<>();
-	private final AtomicInteger pooled = new AtomicInteger();
-	private volatile int poolMax;
-	private volatile int frameBytes;
-	/**
-	 * Whether returned frame buffers go back into the pool: only while recording. A finished recording's buffers are
-	 * dropped, so they don't sit in memory (up to 16 frames) until the next recording.
-	 */
-	private volatile boolean poolOpen;
-	private boolean captureAfterGui;
 	private int fps;
-	private long startNanos;
-	private long lastSlot;
+	/** What time it is in the videos. */
+	private @Nullable FilmClock clock;
 	private long endSlot;
 	private int stopFrames;
-	private final AtomicInteger dropped = new AtomicInteger();
-	private String formatLabel = "";
 	private @Nullable Path lastSaved;
+	private List<Path> lastFiles = List.of();
 	/** Encoders still finishing their file in the background. */
 	private final Set<VideoEncoder<?>> finishing = ConcurrentHashMap.newKeySet();
 
@@ -97,14 +86,24 @@ public final class Recorder {
 		return state == State.RECORDING;
 	}
 
-	/** The most recent successfully saved video (null if none yet this session). */
+	/** The most recent successfully saved video (null if none yet this session). If there were several, the first of them. */
 	public @Nullable Path lastSaved() {
 		return lastSaved;
 	}
 
+	/** All files of the most recent recording that was saved, in the order of the views. */
+	public List<Path> lastFiles() {
+		return lastFiles;
+	}
+
 	/** Seconds since recording started (0 when idle). */
 	public double elapsedSeconds() {
-		return state == State.IDLE ? 0 : (System.nanoTime() - startNanos) / 1e9;
+		return clock == null ? 0 : clock.seconds(System.nanoTime());
+	}
+
+	/** The game was too slow to draw every picture of the outside views, so they get fewer of them for the rest of this recording. */
+	public boolean reduced() {
+		return turns != null && turns.reduced();
 	}
 
 	// ------------------------------------------------------------------ client tick
@@ -122,6 +121,8 @@ public final class Recorder {
 				auto = true;
 			} else {
 				auto = lastArmedNanos != Long.MIN_VALUE && now - lastArmedNanos < AUTO_TAIL_NANOS;
+				// The end of the drone belongs in the video.
+				auto |= state == State.RECORDING && ExtraViews.staying() && recordings.stream().anyMatch(Recording::needsDrawing);
 			}
 		}
 		boolean w = inWorld && (Bindings.isOn(Action.RECORD) || auto);
@@ -134,8 +135,38 @@ public final class Recorder {
 
 	// ------------------------------------------------------------------ render thread
 
+	/** Called right before the game draws the screen: draws the pictures of the views that it won't show. */
+	public void beforeScreen(RenderTarget target) {
+		if (ExtraViews.drawing()) {
+			return;
+		}
+		ExtraViews.loadShaders();
+		if (state != State.RECORDING || turns == null) {
+			return;
+		}
+		boolean[] needed = new boolean[recordings.size()];
+		for (int i = 0; i < needed.length; i++) needed[i] = recordings.get(i).needsDrawing();
+		for (int i : turns.next(elapsedSeconds(), needed)) {
+			// The drone flies on in between: each picture shows it where it is now.
+			BlockflightClient.onFrame();
+			Recording r = recordings.get(i);
+			if (!r.needsDrawing()) continue;
+			long slot = slot();
+			turns.drew(i, elapsedSeconds());
+			long t0 = System.nanoTime();
+			try {
+				ExtraViews.draw(r.extra, () -> r.capture(target, slot));
+			} catch (RuntimeException | LinkageError e) {
+				Blockflight.LOGGER.error("FPV recorder: could not draw the {} view", r.view, e);
+				r.undrawable = true;
+				r.ended = true;
+			}
+			r.drew(System.nanoTime() - t0);
+		}
+	}
+
 	/**
-	 * Called twice per rendered frame: before the GUI is drawn ({@code afterGui = false}, clean picture) and
+	 * Called twice per frame on the screen: before the GUI is drawn ({@code afterGui = false}, clean picture) and
 	 * after it ({@code afterGui = true}, with OSD/HUD).
 	 */
 	public void onFrame(RenderTarget target, boolean afterGui) {
@@ -148,100 +179,97 @@ public final class Recorder {
 				if (want && !afterGui) start(target);
 			}
 			case RECORDING -> {
-				VideoEncoder<?> enc = encoder;
-				if (!want || enc == null || enc.error() != null) {
+				endFailed();
+				if (!want || recordings.isEmpty()) {
 					beginStop();
-				} else if (afterGui == captureAfterGui) {
-					capture(target);
+					return;
+				}
+				long slot = slot();
+				for (Recording r : recordings) {
+					if (r.withHud == afterGui && !r.needsDrawing()) r.capture(target, slot);
 				}
 			}
 			case STOPPING -> {
-				if (grabber != null) grabber.pump();
-				if (afterGui && (grabber == null || grabber.inFlight() == 0 || ++stopFrames > 30)) {
-					finishInBackground();
+				for (Recording r : recordings) r.pump();
+				if (afterGui && (recordings.stream().allMatch(Recording::settled) || ++stopFrames > 30)) {
+					finishInBackground(recordings);
+					recordings = List.of();
+					turns = null;
+					clock = null;
+					state = State.IDLE;
 				}
 			}
 		}
 	}
 
+	/** The outside cameras that filmed the drone off the screen need their own picture from now on: the screen goes back to the pilot. */
+	void droneLost() {
+		FpvCamera screen = FpvCamera.screen;
+		for (Recording r : recordings) {
+			if (screen != null && r.extra != null && r.view == ClientConfig.get().cameraView && !r.extra.zooms()) r.extra.takeOver(screen);
+		}
+	}
+
+	private long slot() {
+		return clock == null ? 0 : clock.slot(System.nanoTime());
+	}
+
 	private void start(RenderTarget target) {
 		Minecraft mc = Minecraft.getInstance();
 		ClientConfig.Recording cfg = ClientConfig.get().recording;
+		List<Recording> started = new ArrayList<>();
 		try {
 			int[] size = outputSize(target.width, target.height, cfg.resolution);
-			int w = size[0];
-			int h = size[1];
 			Path dir = mc.gameDirectory.toPath().resolve("fpv_recordings");
 			Files.createDirectories(dir);
 
 			FfmpegLocator.Found ffmpeg = chooseFfmpeg(cfg);
 			String ext = ffmpeg != null ? "mp4" : "mov";
-			Path file = uniqueFile(dir, Util.getFilenameFormattedDateTime(), ext);
 			fps = cfg.fps;
-			// ffmpeg gets NV12 made on the GPU (3/8 of the bytes, no CPU color conversion); the built-in
-			// MJPEG encoder needs RGBA. RGBA is also the fallback if the conversion shader doesn't work here.
-			grabber = null;
-			if (ffmpeg != null) {
-				try {
-					grabber = new FrameGrabber(w, h, READBACK_SLOTS, PixelFormat.NV12);
-				} catch (RuntimeException e) {
-					Blockflight.LOGGER.warn("FPV recorder: GPU color conversion unavailable, sending RGBA to ffmpeg", e);
-				}
-			}
-			if (grabber == null) {
-				grabber = new FrameGrabber(w, h, READBACK_SLOTS, PixelFormat.RGBA);
-			}
-			PixelFormat pixels = grabber.format();
-			frameBytes = pixels.frameBytes(w, h);
-			poolMax = (int) Math.max(4, Math.min(16, FRAME_POOL_BYTES / frameBytes));
-			pool.clear();
-			pooled.set(0);
-			poolOpen = true;
-			if (ffmpeg != null) {
-				String args;
-				if (!cfg.ffmpegArgs.isBlank()) {
-					args = cfg.ffmpegArgs;
-					formatLabel = "MP4";
-				} else if (cfg.hardwareEncoder && ffmpeg.hw() != null) {
-					args = ffmpeg.hw().args;
-					formatLabel = "MP4 " + ffmpeg.hw().displayName;
-				} else {
-					args = FfmpegEncoder.DEFAULT_ARGS;
-					formatLabel = "MP4 x264";
-				}
-				encoder = new FfmpegEncoder(ffmpeg.path(), args, w, h, fps, pixels, file, dir.resolve("ffmpeg.log"), 60_000, this::recycle);
-			} else {
-				MjpegMovEncoder.checkAvailable();
-				encoder = new MjpegMovEncoder(w, h, fps, file, (float) cfg.jpegQuality, MjpegMovEncoder.defaultThreads(), this::recycle);
-				formatLabel = "MOV";
+			List<ClientConfig.CameraView> views = cfg.views.isEmpty() ? Collections.singletonList(null) : cfg.views;
+			String name = uniqueName(dir, Util.getFilenameFormattedDateTime(), views, ext);
+			for (ClientConfig.CameraView view : views) {
+				Path file = dir.resolve(name + Recording.suffix(view) + "." + ext);
+				Recording r = new Recording(view, size[0], size[1], cfg, ffmpeg, file, views.size());
+				started.add(r);
+				Blockflight.LOGGER.info("FPV recorder: recording {}", r);
 			}
 		} catch (Exception | LinkageError e) {
 			Blockflight.LOGGER.warn("FPV recorder: could not start", e);
-			poolOpen = false;
-			pool.clear();
-			if (encoder != null) encoder.close(0, 5000);
-			encoder = null;
-			if (grabber != null) grabber.close();
-			grabber = null;
+			for (Recording r : started) r.abandon(retiring);
 			failStart(e.getMessage() == null ? e.toString() : e.getMessage());
 			return;
 		}
-		captureAfterGui = cfg.recordOsd;
-		startNanos = System.nanoTime();
-		lastSlot = -1;
-		dropped.set(0);
+		recordings = started;
+		turns = new ViewTurns(started.size(), fps, mostFrames(mc));
+		clock = new FilmClock(fps, System.nanoTime());
 		stopFrames = 0;
 		state = State.RECORDING;
-		String info = formatLabel + " " + grabber.width() + "x" + grabber.height() + " " + fps + "fps";
-		Blockflight.LOGGER.info("FPV recorder: recording {} ({} frames) to {}", info, grabber.format().ffmpegName, encoder.file);
 		if (!FpvSession.lookingThroughGoggles()) {
 			// In the goggles the OSD shows REC instead (an action-bar line would end up in OSD recordings).
+			Recording r = started.get(0);
+			String info = r.formatLabel + " " + r.encoder.width + "x" + r.encoder.height + " " + fps + "fps" + (started.size() > 1 ? "  " + started.size() + " views" : "");
 			//? if >=26.1 {
 			mc.gui.hud.setOverlayMessage(Component.literal("● REC  " + info).withStyle(ChatFormatting.RED), false);
 			//?} else {
 			/*mc.gui.setOverlayMessage(Component.literal("● REC  " + info).withStyle(ChatFormatting.RED), false);
 			*///?}
 		}
+	}
+
+	/** The most frames a second that the screen can have with the player's video settings. */
+	private static double mostFrames(Minecraft mc) {
+		double most = mc.options.framerateLimit().get();
+		if (mc.options.enableVsync().get()) {
+			Monitor monitor = mc.getWindow().findBestMonitor();
+			//? if >=26.1 {
+			double refresh = monitor == null ? 0 : monitor.currentMode().getRefreshRate();
+			//?} else {
+			/*double refresh = monitor == null ? 0 : monitor.getCurrentMode().getRefreshRate();
+			*///?}
+			if (refresh > 0) most = Math.min(most, refresh);
+		}
+		return most;
 	}
 
 	/** The ffmpeg to use, or null for the built-in MOV encoder. Throws if MP4 was forced but there's no ffmpeg. */
@@ -265,116 +293,127 @@ public final class Recorder {
 	}
 
 	private void failStart(String reason) {
-		blocked = true;
-		want = false;
-		Bindings.clearToggle(Action.RECORD);
+		block();
 		chat(Component.literal("Recording failed: " + reason).withStyle(ChatFormatting.RED));
 	}
 
-	private void capture(RenderTarget target) {
-		long slot = (long) ((System.nanoTime() - startNanos) * (double) fps / 1e9);
-		if (slot <= lastSlot) return;
-		lastSlot = slot;
-		VideoEncoder<?> enc = encoder;
-		FrameGrabber g = grabber;
-		if (enc == null || g == null) return;
-		PixelFormat pixels = g.format();
-		if (!g.grab(target, data -> deliver(enc, pixels, data, slot))) {
-			dropped.incrementAndGet();
-		}
+	/** No more recording until the switch or key is used again. */
+	private void block() {
+		blocked = true;
+		want = false;
+		Bindings.clearToggle(Action.RECORD);
 	}
 
-	/** Read-back callback (worker thread): copies the frame into a pooled buffer (top row first) and hands it to the encoder. */
-	private void deliver(VideoEncoder<?> enc, PixelFormat pixels, ByteBuffer data, long slot) {
-		if (enc != encoder) return;
-		byte[] frame = pool.poll();
-		if (frame == null) {
-			if (pooled.get() >= poolMax) {
-				dropped.incrementAndGet();
-				return;
-			}
-			pooled.incrementAndGet();
-			frame = new byte[frameBytes];
+	/** Finishes the files that can't go on. The others do. */
+	private void endFailed() {
+		List<Recording> failed = new ArrayList<>();
+		boolean[] fine = new boolean[recordings.size()];
+		for (int i = 0; i < fine.length; i++) {
+			Recording r = recordings.get(i);
+			if (r.encoder.error() != null) r.ended = true;
+			fine[i] = !r.ended;
+			if (r.ended) failed.add(r);
 		}
-		if (pixels == PixelFormat.NV12) {
-			// Already top-down (the shader flipped it).
-			data.get(0, frame, 0, frame.length);
-		} else {
-			int row = enc.width * 4;
-			int h = enc.height;
-			for (int y = 0; y < h; y++) {
-				data.get((h - 1 - y) * row, frame, y * row, row);
-			}
+		if (failed.isEmpty()) {
+			return;
 		}
-		if (!enc.offer(frame, slot)) {
-			recycle(frame);
-			dropped.incrementAndGet();
+		endSlot = slot() + 1;
+		if (failed.size() == recordings.size()) {
+			block(); // all of them: it would only happen again
+			return;
 		}
-	}
-
-	private void recycle(byte[] frame) {
-		if (poolOpen && frame.length == frameBytes) pool.offer(frame);
+		List<Recording> rest = new ArrayList<>(recordings);
+		rest.removeAll(failed);
+		finishInBackground(failed);
+		recordings = rest;
+		turns = turns.keep(fine);
 	}
 
 	private void beginStop() {
-		long now = (long) ((System.nanoTime() - startNanos) * (double) fps / 1e9);
-		endSlot = Math.max(lastSlot + 1, now);
+		endSlot = slot() + 1; // the frame that's running still counts, in every file
 		state = State.STOPPING;
 		stopFrames = 0;
 	}
 
-	private void finishInBackground() {
-		VideoEncoder<?> enc = encoder;
-		FrameGrabber g = grabber;
-		if (g != null) {
-			Blockflight.LOGGER.info("FPV recorder: stopped ({}); {} frames grabbed, {} dropped, {} ms render thread per frame",
-				formatLabel, g.grabbed(), dropped.get(), String.format(java.util.Locale.ROOT, "%.2f", g.renderMillisPerFrame()));
-			g.close();
-			if (!g.isDestroyed()) retiring.add(g);
-		}
-		grabber = null;
-		encoder = null;
-		state = State.IDLE;
-		poolOpen = false;
-		pool.clear();
-		if (enc == null) return;
-		int lost = dropped.get();
+	private void finishInBackground(List<Recording> done) {
+		boolean less = reduced();
 		long end = endSlot;
-		finishing.add(enc);
-		Thread t = new Thread(() -> {
-			try {
-				enc.close(end, 120_000);
-				Minecraft.getInstance().execute(() -> report(enc, lost));
-			} finally {
-				finishing.remove(enc);
-			}
-		}, "FPV recorder finish");
-		t.setDaemon(true);
-		t.start();
+		AtomicInteger left = new AtomicInteger(done.size());
+		for (Recording r : done) {
+			r.release(retiring);
+			finishing.add(r.encoder);
+			Thread t = new Thread(() -> {
+				try {
+					r.encoder.close(end, 120_000);
+				} finally {
+					finishing.remove(r.encoder);
+					if (left.decrementAndGet() == 0) Minecraft.getInstance().execute(() -> report(done, less));
+				}
+			}, "FPV recorder finish");
+			t.setDaemon(true);
+			t.start();
+		}
 	}
 
-	private void report(VideoEncoder<?> enc, int lost) {
-		Throwable err = enc.error();
-		if (err != null) {
-			String hint = enc instanceof FfmpegEncoder ? " (see fpv_recordings/ffmpeg.log)" : "";
-			chat(Component.literal("Recording failed: " + err.getMessage() + hint).withStyle(ChatFormatting.RED));
+	/** Tells the pilot which files there are, with links to them. */
+	private void report(List<Recording> done, boolean less) {
+		List<Recording> saved = new ArrayList<>();
+		int lost = 0;
+		for (Recording r : done) {
+			String which = r.view == null ? "" : " (" + name(r.view) + ")";
+			Throwable err = r.encoder.error();
+			if (err != null) {
+				String hint = r.encoder instanceof FfmpegEncoder ? " (see fpv_recordings/ffmpeg" + Recording.suffix(r.view) + ".log)" : "";
+				chat(Component.literal("Recording failed" + which + ": " + err.getMessage() + hint).withStyle(ChatFormatting.RED));
+				continue;
+			}
+			if (r.undrawable) {
+				chat(Component.literal("Recording ended early" + which + ": this view couldn't be drawn (see logs/latest.log)").withStyle(ChatFormatting.RED));
+			}
+			saved.add(r);
+			lost += r.dropped();
+		}
+		if (saved.isEmpty()) {
 			return;
 		}
-		lastSaved = enc.file;
-		long secs = enc.lengthSlots() / enc.fps;
-		MutableComponent link = Component.literal(enc.file.getFileName().toString())
-			.withStyle(ChatFormatting.UNDERLINE)
-			//? if >=1.21.11 {
-			.withStyle(s -> s.withClickEvent(new ClickEvent.OpenFile(enc.file.toAbsolutePath().toString())));
-			//?} else {
-			/*.withStyle(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, enc.file.toAbsolutePath().toString())));
-			*///?}
-		MutableComponent msg = Component.literal("Saved recording ").append(link)
-			.append(String.format(" (%d:%02d, %dx%d %dfps)", secs / 60, secs % 60, enc.width, enc.height, enc.fps));
+		VideoEncoder<?> first = saved.get(0).encoder;
+		lastFiles = saved.stream().map(r -> r.encoder.file).toList();
+		lastSaved = first.file;
+		long secs = first.lengthSlots() / first.fps;
+		MutableComponent msg = Component.literal(saved.size() == 1 ? "Saved recording " : "Saved " + saved.size() + " recordings: ");
+		for (int i = 0; i < saved.size(); i++) {
+			if (i > 0) msg.append(", ");
+			Recording r = saved.get(i);
+			msg.append(link(r.encoder.file, saved.size() == 1 ? r.encoder.file.getFileName().toString() : name(r.view)));
+		}
+		msg.append(String.format(" (%d:%02d, %dx%d %dfps)", secs / 60, secs % 60, first.width, first.height, first.fps));
+		if (less) {
+			msg.append(Component.literal("  The game was too slow for all views at " + first.fps + " pictures a second: the ones not on your screen have up to "
+				+ ViewTurns.LESS_FPS + ".").withStyle(ChatFormatting.YELLOW));
+		}
 		if (lost > 0) {
 			msg.append(Component.literal("  " + lost + " frames dropped - try a lower resolution or frame rate").withStyle(ChatFormatting.YELLOW));
 		}
 		chat(msg);
+	}
+
+	/** A view's name in a sentence. */
+	private static String name(ClientConfig.@Nullable CameraView view) {
+		return view == null ? "screen" : switch (view) {
+			case FPV -> "FPV";
+			case CHASE -> "chase";
+			case LINE_OF_SIGHT -> "line of sight";
+		};
+	}
+
+	private static Component link(Path file, String text) {
+		return Component.literal(text)
+			.withStyle(ChatFormatting.UNDERLINE)
+			//? if >=1.21.11 {
+			.withStyle(s -> s.withClickEvent(new ClickEvent.OpenFile(file.toAbsolutePath().toString())));
+			//?} else {
+			/*.withStyle(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, file.toAbsolutePath().toString())));
+			*///?}
 	}
 
 	private static void chat(Component c) {
@@ -389,23 +428,35 @@ public final class Recorder {
 		}
 	}
 
-	/** Game is closing: finish the file now (frames still on the GPU are lost). */
+	/** Game is closing: finish the files now (frames still on the GPU are lost). */
 	public void shutdown() {
 		for (FrameGrabber g : retiring) g.closeNow();
 		retiring.clear();
 		if (state != State.IDLE) {
 			if (state == State.RECORDING) beginStop();
-			VideoEncoder<?> enc = encoder;
-			if (grabber != null) grabber.closeNow();
-			grabber = null;
-			encoder = null;
+			List<Recording> last = recordings;
+			recordings = List.of();
+			turns = null;
+			clock = null;
 			state = State.IDLE;
-			poolOpen = false;
-			pool.clear();
-			if (enc != null) enc.close(endSlot, 15_000);
+			for (Recording r : last) {
+				r.releaseNow();
+				finishing.add(r.encoder);
+			}
 		}
+		// All at the same time, so that it doesn't take longer for several.
+		long end = endSlot;
+		List<Thread> closing = new ArrayList<>();
 		for (VideoEncoder<?> enc : finishing) {
-			enc.close(0, 15_000);
+			Thread t = new Thread(() -> enc.close(end, 15_000), "FPV recorder finish");
+			t.setDaemon(true);
+			t.start();
+			closing.add(t);
+		}
+		try {
+			for (Thread t : closing) t.join(15_000);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
 	}
 
@@ -429,11 +480,19 @@ public final class Recorder {
 		return new int[] {Math.max(8, w & ~7), h & ~1};
 	}
 
-	private static Path uniqueFile(Path dir, String base, String ext) {
-		Path p = dir.resolve(base + "." + ext);
-		for (int i = 2; Files.exists(p); i++) {
-			p = dir.resolve(base + "_" + i + "." + ext);
+	/** A name that none of the files has yet, so that the ones of a recording always go together. */
+	private static String uniqueName(Path dir, String base, List<ClientConfig.CameraView> views, String ext) {
+		String name = base;
+		for (int i = 2; taken(dir, name, views, ext); i++) {
+			name = base + "_" + i;
 		}
-		return p;
+		return name;
+	}
+
+	private static boolean taken(Path dir, String name, List<ClientConfig.CameraView> views, String ext) {
+		for (ClientConfig.CameraView view : views) {
+			if (Files.exists(dir.resolve(name + Recording.suffix(view) + "." + ext))) return true;
+		}
+		return false;
 	}
 }

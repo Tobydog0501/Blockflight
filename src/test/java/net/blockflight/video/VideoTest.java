@@ -86,14 +86,14 @@ class VideoTest {
 	}
 
 	@Test
-	void longFreezesAreCapped() throws Exception {
+	void anEncoderThatFallsBehindKeepsItsFileInSync() throws Exception {
 		Path file = dir.resolve("c.mov");
 		MjpegMovEncoder enc = new MjpegMovEncoder(8, 8, 30, file, 0.8F, 1, b -> {
 		});
 		assertTrue(enc.offer(new byte[8 * 8 * 4], 0));
 		while (!enc.offer(new byte[8 * 8 * 4], 1000)) Thread.sleep(1);
 		assertTrue(enc.close(1001, 10_000));
-		assertEquals(List.of(60, 1), new MovReader(file).durations);
+		assertEquals(List.of(1000, 1), new MovReader(file).durations, "the picture before a gap lasts until the next one, however long that takes");
 	}
 
 	@Test

@@ -73,6 +73,8 @@ dependencies {
 	annotationProcessor("io.github.llamalad7:mixinextras-common:$mixinExtras")
 	"clientAnnotationProcessor"("io.github.llamalad7:mixinextras-common:$mixinExtras")
 	implementation(jarJar("io.github.llamalad7:mixinextras-forge:$mixinExtras")!!)
+	// The dev runs start from the client's source set. Without it, they would ignore some of the mixins and fail at others.
+	"clientImplementation"("io.github.llamalad7:mixinextras-forge:$mixinExtras")
 
 	// Nullness annotations: Minecraft 1.20.1 doesn't ship them; they are only needed for compiling.
 	compileOnly("org.jspecify:jspecify:1.0.0")
