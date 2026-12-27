@@ -103,6 +103,8 @@ public final class ClientConfig {
 	public RangeEdge rangeEdge = RangeEdge.FAILSAFE;
 	/** Leave FPV automatically when the pilot's body takes damage. */
 	public boolean exitWhenHurt = false;
+	/** The edge of the picture turns red when it does. */
+	public boolean hitWarning = true;
 
 	/** What the quad does when the link fails (range edge with Failsafe, radio unplugged). A jammer always disarms. */
 	public enum FailsafeProcedure {

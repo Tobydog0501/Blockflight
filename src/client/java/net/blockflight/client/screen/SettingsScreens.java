@@ -7,7 +7,9 @@ import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.render.Gfx;
+import net.blockflight.client.session.Conditions;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.LinkedMast;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.network.ModPayloads;
@@ -150,6 +152,8 @@ public final class SettingsScreens {
 		s.add(new Setting.Toggle("Ghost through blocks", () -> c.freecamGhost, v -> c.freecamGhost = v,
 			"Freecam passes through terrain instead of colliding (and never crashes)."));
 		s.add(new Setting.Header("Pilot"));
+		s.add(new Setting.Toggle("Hit warning", () -> c.hitWarning, v -> c.hitWarning = v,
+			"The edge of the picture turns red for a moment when somebody or something hurts your body, more so the more it hurts."));
 		s.add(new Setting.Toggle("Exit goggles when hurt", () -> c.exitWhenHurt, v -> c.exitWhenHurt = v));
 		return s;
 	}
@@ -269,6 +273,12 @@ public final class SettingsScreens {
 						line += 12;
 					}
 				}
+				Component mast = LinkedMast.describe(mc);
+				if (mast != null) {
+					Gfx.wrap(g, font, mast, x, line + 4, w, 0xFFFFFFFF);
+					line += 4 + font.split(mast, w).size() * font.lineHeight;
+				}
+				line = fairPlay(g, font, x, line, w, "signal loss");
 				line += 8;
 				Gfx.wrap(g, font, Component.literal(
 					"Your channel is what your drone transmits on and what your goggles receive. Press "
@@ -344,6 +354,7 @@ public final class SettingsScreens {
 					}
 					line = stat(g, font, x, line, w, "Weather", weather > 2 ? "Thunder" : weather > 1.01 ? "Rain" : "Clear");
 				}
+				line = fairPlay(g, font, x, line, w, "wind");
 				line += 8;
 				Gfx.wrap(g, font, Component.literal(
 					"Every player on a server feels the same wind. It changes from day to day, gusts, is weaker near the "
@@ -351,6 +362,18 @@ public final class SettingsScreens {
 						+ "fly into it and you lose speed."), x, line, w, 0xFF909090);
 			}
 		};
+	}
+
+	/** Says so where the server decides, not the settings. */
+	//? if >=26.1 {
+	private static int fairPlay(GuiGraphicsExtractor g, Font font, int x, int y, int w, String what) {
+	//?} else {
+	/*private static int fairPlay(GuiGraphics g, Font font, int x, int y, int w, String what) {
+	*///?}
+		if (!Conditions.fairPlay()) return y;
+		Component text = Component.literal("Fair play is on here: the server sets the " + what + " for real drones. Yours is for Freecam.");
+		Gfx.wrap(g, font, text, x, y + 4, w, 0xFFFFD060);
+		return y + 4 + font.split(text, w).size() * font.lineHeight;
 	}
 
 	/** Where the wind blows from, as a compass point. */

@@ -387,6 +387,7 @@ public final class FpvSession {
 		freecamQuestion = null;
 		rules2 = null;
 		SignalBlocks.resetRules();
+		Conditions.reset();
 	}
 
 	/** Starts flying a client-only camera rig: nothing exists on the server. */
@@ -538,6 +539,8 @@ public final class FpvSession {
 		}
 		if (k == Kind.FREECAM && ClientConfig.get().vision == ClientConfig.Vision.DRONE_LIGHT) {
 			overlay("message.blockflight.light_needs_server");
+		} else if (ClientConfig.get().vision == ClientConfig.Vision.FULL_BRIGHT && !Conditions.fullBright(k)) {
+			overlay("message.blockflight.no_full_bright");
 		}
 		// Read the sticks now so arming checks never see stale values from a previous flight.
 		JoystickManager.get().poll();
@@ -943,12 +946,11 @@ public final class FpvSession {
 		Vec3 dronePos = new Vec3(state.pos.x, state.pos.y, state.pos.z);
 		double jam = kind == Kind.ENTITY ? drone.jam() : 0;
 		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY ? cfg.videoChannel : -1);
-		// Freecam is a camera, not a radio link: no static from distance or blocks; only the range limit applies.
-		double lossAmount = kind == Kind.FREECAM ? 0 : cfg.signalLoss;
-		signal.update(mc.level, eye, dronePos, serverRange, cfg.signalObstruction, lossAmount, failsafeAtEdge, jam, interference, vtx());
+		Vec3 mast = kind == Kind.ENTITY ? LinkedMast.antenna(mc, eye) : null;
+		signal.update(mc.level, eye, mast, dronePos, serverRange, Conditions.blocksWeakenSignal(kind), Conditions.signalLoss(kind), failsafeAtEdge, jam, interference, vtx());
 		jammed = signal.jammed();
 		failsafe = (failsafeAtEdge && signal.lost()) || jammed;
-		updateWind(mc, cfg);
+		updateWind(mc);
 
 		updateArming(radioOk);
 		updateRescue(radioOk);
@@ -1170,8 +1172,8 @@ public final class FpvSession {
 
 	// ------------------------------------------------------------------ wind
 
-	private void updateWind(Minecraft mc, ClientConfig cfg) {
-		ClientConfig.WindSettings w = cfg.wind;
+	private void updateWind(Minecraft mc) {
+		ClientConfig.WindSettings w = Conditions.wind(kind);
 		if (!w.enabled || w.strength <= 0 || isGhost()) {
 			input.wind.zero();
 			input.turbulence = 0;
@@ -1444,7 +1446,6 @@ public final class FpvSession {
 
 	/** Vision "Full bright": gamma 100 in the picture that's being drawn, if it's one of the drone's (FPV or chase, not line of sight). */
 	public boolean fullBright() {
-		return (active() || ExtraViews.drawing()) && ClientConfig.get().vision == ClientConfig.Vision.FULL_BRIGHT
-			&& ExtraViews.view() != ClientConfig.CameraView.LINE_OF_SIGHT;
+		return (active() || ExtraViews.drawing()) && Conditions.fullBright(kind) && ExtraViews.view() != ClientConfig.CameraView.LINE_OF_SIGHT;
 	}
 }

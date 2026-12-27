@@ -13,7 +13,9 @@ import net.blockflight.client.render.Mesh;
 import net.blockflight.client.screen.BlastPowerScreen;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.screen.ServerRulesScreen;
+import net.blockflight.client.session.Conditions;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.HitWarning;
 import net.blockflight.client.session.ReplayControls;
 import net.blockflight.client.session.SignalBlocks;
 import net.blockflight.client.session.VideoReceiver;
@@ -75,6 +77,9 @@ public final class BlockflightClient {
 		ClientNet.receive(ModPayloads.SignalRulesS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) SignalBlocks.setWaterLossPercent(p.waterLossPercent());
 		});
+		ClientNet.receive(ModPayloads.ConditionsS2C.TYPE, p -> {
+			if (!ReplayModCompat.inReplay()) Conditions.onRules(p);
+		});
 		ClientNet.receive(ModPayloads.FreecamCheckS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) FpvSession.get().onFreecamCheck(p);
 		});
@@ -124,6 +129,7 @@ public final class BlockflightClient {
 
 	/** Everything the mod does once per tick. */
 	private static void tickMod(Minecraft client) {
+		HitWarning.tick();
 		FpvSession.get().tick();
 		VideoReceiver.get().tick();
 		Recorder.get().tick(client);

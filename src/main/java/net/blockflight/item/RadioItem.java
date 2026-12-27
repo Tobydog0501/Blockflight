@@ -1,13 +1,21 @@
 package net.blockflight.item;
 
 import java.util.function.Consumer;
+import net.blockflight.Blockflight;
+import net.blockflight.block.AntennaMastBlock;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.registry.ItemData;
+import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Unit;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -17,9 +25,11 @@ import net.minecraft.world.item.component.TooltipDisplay;
 //?} else {
 /*import java.util.List;
 *///?}
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 
-/** The pilot's transmitter. Right-click a drone to link it. */
+/** The pilot's transmitter. Right-click a drone to link it, and an Antenna Mast to have it as the goggles' second antenna. */
 public class RadioItem extends Item {
 	public RadioItem(Properties properties) {
 		super(properties);
@@ -76,6 +86,24 @@ public class RadioItem extends Item {
 		return any;
 	}
 
+	/** Links the radio to the Antenna Mast that was clicked. */
+	@Override
+	public InteractionResult useOn(UseOnContext context) {
+		Level level = context.getLevel();
+		BlockPos pos = context.getClickedPos();
+		if (!level.getBlockState(pos).is(ModBlocks.ANTENNA_MAST)) {
+			return super.useOn(context);
+		}
+		if (!level.isClientSide()) {
+			ItemData.set(context.getItemInHand(), ModComponents.LINKED_ANTENNA, GlobalPos.of(level.dimension(), pos.immutable()));
+			if (context.getPlayer() != null) {
+				Blockflight.overlay(context.getPlayer(), Component.translatable("message.blockflight.mast_linked", AntennaMastBlock.REACH));
+			}
+			level.playSound(null, pos, SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.BLOCKS, 0.6F, 1.6F);
+		}
+		return InteractionResult.SUCCESS;
+	}
+
 	@Override
 	//? if >=1.21.11 {
 	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag flag) {
@@ -89,6 +117,11 @@ public class RadioItem extends Item {
 			builder.accept(Component.translatable("tooltip.blockflight.radio.linked").withStyle(ChatFormatting.GREEN));
 		} else {
 			builder.accept(Component.translatable("tooltip.blockflight.radio.unlinked").withStyle(ChatFormatting.GRAY));
+		}
+		GlobalPos mast = ItemData.get(stack, ModComponents.LINKED_ANTENNA);
+		if (mast != null) {
+			BlockPos p = mast.pos();
+			builder.accept(Component.translatable("tooltip.blockflight.radio.mast", p.getX(), p.getY(), p.getZ()).withStyle(ChatFormatting.GREEN));
 		}
 	}
 }

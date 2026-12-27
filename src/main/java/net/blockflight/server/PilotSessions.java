@@ -20,6 +20,7 @@ import net.blockflight.item.RadioItem;
 import net.blockflight.network.Net;
 import net.blockflight.network.ModPayloads.ArmPayloadC2S;
 import net.blockflight.network.ModPayloads.BeepC2S;
+import net.blockflight.network.ModPayloads.ConditionsS2C;
 import net.blockflight.network.ModPayloads.DetonateC2S;
 import net.blockflight.network.ModPayloads.DropC2S;
 import net.blockflight.network.ModPayloads.DroneLightC2S;
@@ -219,6 +220,9 @@ public final class PilotSessions {
 		}
 		if (Net.canSend(player, SignalRulesS2C.TYPE)) {
 			Net.send(player, new SignalRulesS2C(cfg.waterSignalLossPercent));
+		}
+		if (Net.canSend(player, ConditionsS2C.TYPE)) {
+			Net.send(player, new ConditionsS2C(cfg.fairPlay, cfg.windPercent));
 		}
 	}
 

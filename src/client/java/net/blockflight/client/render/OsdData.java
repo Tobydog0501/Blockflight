@@ -37,6 +37,8 @@ public final class OsdData {
 	public String warning;
 	public boolean turtle;
 	public int linkQuality = 100;
+	/** The picture comes in over the pilot's Antenna Mast. */
+	public boolean overMast;
 	public double signal = 1;
 	public int distance;
 	public int range;
@@ -123,6 +125,7 @@ public final class OsdData {
 		System.arraycopy(s.propHealth, 0, d.props, 0, 4);
 		d.videoChannel = session.kind() == FpvSession.Kind.ENTITY ? ClientConfig.get().videoChannel : -1;
 		d.linkQuality = (int) Math.round(d.signal * 100);
+		d.overMast = session.signal().overMast();
 		d.distance = (int) session.signal().distance();
 		d.range = session.signal().range();
 		d.throttle = session.input().throttle;
@@ -202,6 +205,7 @@ public final class OsdData {
 		d.armed = drone.isArmed();
 		d.signal = receiver.signal().signal();
 		d.linkQuality = (int) Math.round(d.signal * 100);
+		d.overMast = receiver.signal().overMast();
 		d.staticLevel = receiver.signal().staticLevel();
 		d.voltage = drone.voltage();
 		d.batteryEnabled = d.voltage > 0;

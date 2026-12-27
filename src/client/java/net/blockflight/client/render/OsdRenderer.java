@@ -9,8 +9,10 @@ import net.blockflight.Blockflight;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.OsdStore;
 import net.blockflight.client.record.Recorder;
+import net.blockflight.client.session.Conditions;
 import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.HitWarning;
 import net.blockflight.client.session.LostVideo;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.entity.DroneEntity;
@@ -71,6 +73,16 @@ public final class OsdRenderer implements HudElement {
 	*///?} else {
 	/*public void render(GuiGraphics g, float partialTick) {
 	*///?}
+		drawPicture(g);
+		double hit = HitWarning.strength();
+		if (hit > 0) drawHit(g, hit);
+	}
+
+	//? if >=26.1 {
+	private void drawPicture(GuiGraphicsExtractor g) {
+	//?} else {
+	/*private void drawPicture(GuiGraphics g) {
+	*///?}
 		FpvSession session = FpvSession.get();
 		VideoReceiver watch = VideoReceiver.get();
 		if (LostVideo.showing() || (session.linkLost() && !FpvSession.lineOfSight())) {
@@ -127,8 +139,9 @@ public final class OsdRenderer implements HudElement {
 		g.pose().pushPose();
 		g.pose().translate(0F, 0F, 10F);
 		*///?}
-		if (snow && cfg.staticStrength > 0) {
-			drawStatic(g, w, h, data.staticLevel * cfg.staticStrength, false);
+		double strength = snow ? Conditions.staticStrength(data.freecam ? FpvSession.Kind.FREECAM : FpvSession.Kind.ENTITY) : 0;
+		if (strength > 0) {
+			drawStatic(g, w, h, data.staticLevel * strength, false);
 		}
 		if (cfg.enabled && cfg.placement(OsdElement.RECORDING).enabled) {
 			drawElement(g, cfg, data, OsdElement.RECORDING, w, h, false, false);
@@ -202,7 +215,7 @@ public final class OsdRenderer implements HudElement {
 				show = !text.isEmpty() && (blinkOn || editor || d.warning == null);
 			}
 			case LINK_QUALITY -> {
-				text = "LQ " + d.linkQuality;
+				text = "LQ " + d.linkQuality + (d.overMast ? " ANT" : "");
 				if (d.linkQuality < 30) {
 					color = warn;
 					show = blinkOn || editor;
@@ -658,16 +671,7 @@ public final class OsdRenderer implements HudElement {
 		int alpha = (int) (255 * Math.min(1, n * 1.4));
 		int layers = n > 0.5 ? 2 : 1;
 		for (int i = 0; i < layers; i++) {
-			//? if >=1.21.11 {
-			g.blit(RenderPipelines.GUI_TEXTURED, NOISE, 0, 0, noise.nextInt(NOISE_SIZE), noise.nextInt(NOISE_SIZE), w, h,
-				NOISE_SIZE, NOISE_SIZE, (alpha << 24) | 0xFFFFFF);
-			//?} else {
-			/*RenderSystem.enableBlend();
-			g.setColor(1F, 1F, 1F, alpha / 255F);
-			g.blit(NOISE, 0, 0, noise.nextInt(NOISE_SIZE), noise.nextInt(NOISE_SIZE), w, h, NOISE_SIZE, NOISE_SIZE);
-			g.setColor(1F, 1F, 1F, 1F);
-			RenderSystem.disableBlend();
-			*///?}
+			blit(g, NOISE, noise.nextInt(NOISE_SIZE), noise.nextInt(NOISE_SIZE), w, h, NOISE_SIZE, NOISE_SIZE, (alpha << 24) | 0xFFFFFF);
 		}
 		// A few full-width tear lines on top.
 		int lines = (int) Math.ceil(n * 6);
@@ -677,6 +681,65 @@ public final class OsdRenderer implements HudElement {
 			int a = (int) (40 + 120 * n * noise.nextDouble());
 			g.fill(0, y, w, y + 1, (a << 24) | (gray << 16) | (gray << 8) | gray);
 		}
+	}
+
+	/** A texture over the whole screen in a colour, starting at u, v; it's repeated every tw x th pixels. */
+	//? if >=26.1 {
+	private static void blit(GuiGraphicsExtractor g, Identifier texture, float u, float v, int w, int h, int tw, int th, int argb) {
+	//?} else {
+	/*private static void blit(GuiGraphics g, Identifier texture, float u, float v, int w, int h, int tw, int th, int argb) {
+	*///?}
+		//? if >=1.21.11 {
+		g.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, u, v, w, h, tw, th, argb);
+		//?} else {
+		/*RenderSystem.enableBlend();
+		g.setColor((argb >> 16 & 0xFF) / 255F, (argb >> 8 & 0xFF) / 255F, (argb & 0xFF) / 255F, (argb >>> 24) / 255F);
+		g.blit(texture, 0, 0, u, v, w, h, tw, th);
+		g.setColor(1F, 1F, 1F, 1F);
+		RenderSystem.disableBlend();
+		*///?}
+	}
+
+	// ------------------------------------------------------------------ hit warning
+
+	private static final Identifier EDGE = Blockflight.id("dynamic/hit_edge");
+	private static final int EDGE_SIZE = 256;
+	/** How far in from the edge it reaches, as a part of the screen. */
+	private static final double EDGE_REACH = 0.24;
+	private boolean edgeReady;
+
+	/** The pilot's body was hurt: a red edge, over everything else. */
+	//? if >=26.1 {
+	private void drawHit(GuiGraphicsExtractor g, double strength) {
+	//?} else {
+	/*private void drawHit(GuiGraphics g, double strength) {
+	*///?}
+		if (!edgeReady) {
+			edgeReady = true;
+			NativeImage img = new NativeImage(EDGE_SIZE, EDGE_SIZE, true);
+			for (int y = 0; y < EDGE_SIZE; y++) {
+				for (int x = 0; x < EDGE_SIZE; x++) {
+					double clear = (1 - edge(x)) * (1 - edge(y));
+					setPixel(img, x, y, (int) Math.round(255 * (1 - clear)) << 24 | 0xFFFFFF);
+				}
+			}
+			register(EDGE, img);
+		}
+		//? if <1.21.11 {
+		/*// In front of the OSD's text and the snow.
+		g.pose().pushPose();
+		g.pose().translate(0F, 0F, 20F);
+		*///?}
+		blit(g, EDGE, 0, 0, g.guiWidth(), g.guiHeight(), g.guiWidth(), g.guiHeight(), (int) Math.round(230 * strength) << 24 | 0xE01414);
+		//? if <1.21.11 {
+		/*g.pose().popPose();
+		*///?}
+	}
+
+	/** How red this column or row of the texture is, 0..1. */
+	private static double edge(int i) {
+		double in = Math.min(i + 0.5, EDGE_SIZE - i - 0.5) / EDGE_SIZE / EDGE_REACH;
+		return in >= 1 ? 0 : Math.pow(1 - in, 1.7);
 	}
 
 	private void ensureNoiseTexture() {
@@ -702,10 +765,14 @@ public final class OsdRenderer implements HudElement {
 				setPixel(img, (x0 + x) % NOISE_SIZE, y, (a << 24) | (gray << 16) | (gray << 8) | gray);
 			}
 		}
+		register(NOISE, img);
+	}
+
+	private static void register(Identifier id, NativeImage img) {
 		//? if >=1.21.11 {
-		Minecraft.getInstance().getTextureManager().register(NOISE, new DynamicTexture(() -> "blockflight osd static", img));
+		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, img));
 		//?} else {
-		/*Minecraft.getInstance().getTextureManager().register(NOISE, new DynamicTexture(img));
+		/*Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(img));
 		*///?}
 	}
 

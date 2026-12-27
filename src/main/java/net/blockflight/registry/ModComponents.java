@@ -160,6 +160,17 @@ public final class ModComponents {
 	/*public static final ItemComponent<GlobalPos> LINKED_RADAR = new ItemComponent<>("blockflight:linked_radar", GlobalPos.CODEC);
 	*///?}
 
+	/** The Antenna Mast a Radio is linked to: the goggles' second antenna. */
+	//? if >=1.20.5 {
+	public static final DataComponentType<GlobalPos> LINKED_ANTENNA = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("linked_antenna"),
+		DataComponentType.<GlobalPos>builder().persistent(GlobalPos.CODEC).networkSynchronized(GlobalPos.STREAM_CODEC).build()
+	);
+	//?} else {
+	/*public static final ItemComponent<GlobalPos> LINKED_ANTENNA = new ItemComponent<>("blockflight:linked_antenna", GlobalPos.CODEC);
+	*///?}
+
 	private ModComponents() {
 	}
 

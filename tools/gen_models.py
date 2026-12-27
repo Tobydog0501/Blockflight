@@ -171,6 +171,9 @@ def block(name):
         for n in range(5): made[name + "_tubes_%d" % n] = blocks.interceptor_tubes(n, stand.m)
         made[name + "_item"] = picture = blocks.interceptor_item(stand.m)
         view = (-0.7, 0.35, -1.0)
+    elif name == "antenna_mast":
+        made[name] = picture = blocks.mast()
+        view = (-0.62, 0.35, -1.0)
     else:
         made[name] = picture = blocks.screen()
         view = (-0.62, 0.4, -1.0)
@@ -221,7 +224,7 @@ def make(name):
     return "%s: sheet %d x %d" % (done[0], done[1].w, done[1].h)
 
 
-BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor"]
+BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "antenna_mast"]
 MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map", "interceptor_missile", "prop_disc"]
 
 if __name__ == "__main__":

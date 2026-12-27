@@ -119,6 +119,11 @@ public class ServerRulesScreen extends SettingsScreen {
 			},
 			"The server asks every player's game whether its Freecam is off. If you don't allow Freecam: what happens to players whose game says it's on, or doesn't "
 				+ "answer (Blockflight before 0.9.4). Warn: they and the operators are told. Kick: they're disconnected.");
+		toggle(s, "Fair play", () -> r.fairPlay, v -> r.fairPlay = v,
+			"Everyone's real drones fly under the same conditions, whatever the pilots have set in their own menus: full signal loss, blocks weaken the signal, "
+				+ "static, wind, and no Full bright. Freecams go by the players' settings. (Players with Blockflight before 0.10.0 aren't bound by it.)");
+		number(s, "Fair play wind", () -> r.windPercent, v -> r.windPercent = (int) Math.round(v), 0, ServerConfig.MAX_WIND_PERCENT, 5,
+			r.windPercent == 0 ? "calm" : r.windPercent + "%", "%.0f%%", "The wind everyone has with fair play on. 100% = about 2.5 m/s at 10 m on an average day. 0 = calm.");
 		toggle(s, "GPS Rescue", () -> r.allowGpsRescue, v -> r.allowGpsRescue = v);
 		toggle(s, "Watching others' video", () -> r.allowSpectating, v -> r.allowSpectating = v);
 		toggle(s, "Survival wear", () -> r.persistentWear, v -> r.persistentWear = v,

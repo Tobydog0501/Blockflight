@@ -6,6 +6,7 @@ import net.blockflight.Blockflight;
 import net.blockflight.item.BatteryItem;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.item.HandheldJammerItem;
+import net.blockflight.item.HintBlockItem;
 import net.blockflight.item.HintItem;
 import net.blockflight.item.MissileItem;
 import net.blockflight.item.DroneItem;
@@ -67,6 +68,13 @@ public final class ModItems {
 	/** Video transmitter upgrades: right-click a drone to fit one that's better than the VTX its frame came with. */
 	public static final Item VTX_1W = register("vtx_1w", p -> new HintItem(p, "tooltip.blockflight.vtx_1w"), new Item.Properties().stacksTo(16));
 	public static final Item VTX_1G3 = register("vtx_1g3", p -> new HintItem(p, "tooltip.blockflight.vtx_1g3"), new Item.Properties().stacksTo(16));
+	/** A second antenna for the goggles: right-click it with the radio. */
+	public static final Item ANTENNA_MAST = register("antenna_mast", p -> new HintBlockItem(ModBlocks.ANTENNA_MAST, p, "tooltip.blockflight.antenna_mast"),
+		//? if >=1.21.11 {
+		new Item.Properties().useBlockDescriptionPrefix());
+		//?} else {
+		/*new Item.Properties());
+		*///?}
 	/** Hold right-click to jam drones in front of you. 600 points = 100 s of jamming. */
 	public static final Item HANDHELD_JAMMER = register("handheld_jammer", HandheldJammerItem::new,
 		//? if >=1.21.11 {
@@ -216,6 +224,7 @@ public final class ModItems {
 		output.accept(new ItemStack(CREATIVE_WARHEAD));
 		output.accept(new ItemStack(GOGGLES));
 		output.accept(new ItemStack(RADIO));
+		output.accept(new ItemStack(ANTENNA_MAST));
 		output.accept(new ItemStack(HANDHELD_JAMMER));
 		output.accept(new ItemStack(DRONE_JAMMER));
 		output.accept(new ItemStack(DRONE_RADAR));

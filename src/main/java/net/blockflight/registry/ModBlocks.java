@@ -3,6 +3,7 @@ package net.blockflight.registry;
 import java.util.function.Function;
 import net.blockflight.Blockflight;
 import net.blockflight.block.AlarmBlock;
+import net.blockflight.block.AntennaMastBlock;
 import net.blockflight.block.InterceptorBlock;
 import net.blockflight.block.JammerBlock;
 import net.blockflight.block.RadarBlock;
@@ -59,6 +60,14 @@ public final class ModBlocks {
 	public static final Block DRONE_INTERCEPTOR = register("drone_interceptor", InterceptorBlock::new, BlockBehaviour.Properties.of()
 		.mapColor(MapColor.COLOR_GREEN)
 		.strength(3.0F, 6.0F)
+		.requiresCorrectToolForDrops()
+		.sound(SoundType.METAL)
+		.noOcclusion());
+
+	/** The goggles' second antenna. */
+	public static final Block ANTENNA_MAST = register("antenna_mast", AntennaMastBlock::new, BlockBehaviour.Properties.of()
+		.mapColor(MapColor.METAL)
+		.strength(2.0F, 6.0F)
 		.requiresCorrectToolForDrops()
 		.sound(SoundType.METAL)
 		.noOcclusion());

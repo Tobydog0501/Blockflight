@@ -173,12 +173,16 @@ drop_self("radar_screen")
 variants("drone_interceptor", [("facing=%s,half=lower,powered=%s" % (f, on), "drone_interceptor_stand" + ("_on" if on == "true" else ""), y) for f, y in FACING for on in ("false", "true")]
          + [("facing=%s,half=upper,missiles=%d" % (f, n), "drone_interceptor_tubes_%d" % n, y) for f, y in FACING for n in range(5)])
 drop_self("drone_interceptor", half="lower")
+variants("antenna_mast", [("", "antenna_mast", 0)])
+drop_self("antenna_mast")
 # The placed radar's antenna turns (RadarRenderer); the item has it standing still.
 # With its antennas the jammer is nearly two blocks high.
 block_item("drone_jammer", "drone_jammer", ((4, 150, 0), (-1.0, 1.0, 0), 0.40), on_shelf=((0, 180, 0), (0, 0, 0), 0.85))
 block_item("drone_radar", "drone_radar_item", ((6, 150, 0), (-1.0, 3.4, 0), 0.44))
 block_item("radar_screen", "radar_screen", ((4, 150, 0), (-1.0, 2.4, 0), 0.40))
 block_item("drone_alarm", "drone_alarm", ((8, 20, 0), (-1.2, 5.0, 0), 0.50), fixed=((0, 0, 0), (0, 1.8, 0), 0.7))
+
+block_item("antenna_mast", "antenna_mast", ((6, 150, 0), (-1.0, 2.6, 0), 0.46))
 
 # It's two blocks high; its item model has the middle of both in the middle.
 block_item("drone_interceptor", "drone_interceptor_item", ((4, 150, 0), (-1.0, 4.6, 0), 0.27), thirdperson_righthand=((75, 45, 0), (0, 2.5, 0), 0.27),
@@ -192,6 +196,8 @@ shaped("drone_alarm", [" G ", "INI", "IRI"], {"G": "minecraft:red_stained_glass"
        "blockflight:drone_alarm")
 shaped("drone_interceptor", ["DID", "IRI", "IBI"], {"D": "minecraft:dispenser", "I": IRON, "R": REDSTONE, "B": "minecraft:iron_block"}, "blockflight:drone_interceptor")
 shaped("interceptor_missile", [" I ", "ITI", "RGR"], {"I": IRON, "T": "minecraft:tnt", "R": REDSTONE, "G": "minecraft:gunpowder"}, "blockflight:interceptor_missile")
+
+shaped("antenna_mast", [" L ", "CRC", " I "], {"L": ROD, "C": COPPER, "R": REDSTONE, "I": IRON}, "blockflight:antenna_mast")
 
 # ---------------------------------------------------------------- the recipe book
 def unlock(names, *items):
@@ -208,6 +214,7 @@ for size in ("_3in", "", "_7in", "_10in"):
     unlock("lipo_battery" + size, SLIME, "blockflight:drone" + size)
     unlock("lipo_battery" + size + "_recharge", "blockflight:lipo_battery" + size)
 unlock(["spare_props", "vtx_1w", "vtx_1g3"], *DRONES)
+unlock("antenna_mast", ROD, "blockflight:radio")
 unlock("payload_dropper", "minecraft:dropper", *DRONES[1:])
 unlock([kind + "_warhead" + ("" if tnt == 1 else "_%d_tnt" % tnt) for kind in ("he", "thermal", "ap") for tnt in range(1, 9)], "minecraft:tnt")
 unlock(["handheld_jammer", "drone_jammer"], ROD, *DRONES)

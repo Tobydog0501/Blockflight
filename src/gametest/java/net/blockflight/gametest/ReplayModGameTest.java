@@ -99,6 +99,7 @@ public class ReplayModGameTest implements FabricClientGameTest {
 
 		// A short flight of a real drone entity, recorded by Replay Mod (it records singleplayer by default).
 		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+			world.getServer().runOnServer(FpvClientGameTest::noFairPlay);
 			world.getServer().runCommand("gamemode creative @a");
 			world.getServer().runCommand("time set day");
 			ctx.waitTicks(40);

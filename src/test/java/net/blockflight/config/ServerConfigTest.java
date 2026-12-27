@@ -208,4 +208,34 @@ class ServerConfigTest {
 		assertEquals(ServerConfig.FreecamRule.WARN, ServerConfig.parse("{\"freecamCheck\": \"kick them\"}").freecamCheck);
 		assertEquals(ServerConfig.FreecamRule.WARN, ServerConfig.parse("{\"freecamCheck\": null}").freecamCheck);
 	}
+
+	@Test
+	void fairPlayIsOnUnlessSomebodyTurnsItOff() {
+		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 6}");
+		assertTrue(cfg.fairPlay);
+		assertEquals(100, cfg.windPercent);
+		assertFalse(ServerConfig.parse("{\"fairPlay\": false}").fairPlay);
+		assertEquals(ServerConfig.MAX_WIND_PERCENT, ServerConfig.parse("{\"windPercent\": 900}").windPercent);
+		assertEquals(0, ServerConfig.parse("{\"windPercent\": -5}").windPercent);
+	}
+
+	/** An operator with an older version changes a rule on the screen: it sends all the rules it knows. */
+	@Test
+	void rulesThatAnOlderClientDoesntKnowStay() {
+		ServerConfig now = new ServerConfig();
+		now.fairPlay = false;
+		now.windPercent = 40;
+		now.freecamCheck = ServerConfig.FreecamRule.KICK;
+		String sent = "{\"maxRangeBlocks\": 300}";
+		ServerConfig cfg = ServerConfig.parse(sent);
+		ServerConfig.keepUnknownRules(cfg, com.google.gson.JsonParser.parseString(sent).getAsJsonObject(), now);
+		assertEquals(300, cfg.maxRangeBlocks);
+		assertFalse(cfg.fairPlay);
+		assertEquals(40, cfg.windPercent);
+		assertEquals(now.freecamCheck, cfg.freecamCheck);
+		sent = "{\"fairPlay\": true, \"windPercent\": 70, \"freecamCheck\": \"OFF\"}";
+		cfg = ServerConfig.parse(sent);
+		ServerConfig.keepUnknownRules(cfg, com.google.gson.JsonParser.parseString(sent).getAsJsonObject(), now);
+		assertTrue(cfg.fairPlay && cfg.windPercent == 70 && cfg.freecamCheck == ServerConfig.FreecamRule.OFF);
+	}
 }

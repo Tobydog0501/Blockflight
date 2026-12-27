@@ -110,6 +110,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("time set day");
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
+			world.getServer().runOnServer(FpvClientGameTest::noFairPlay);
 			ctx.waitTicks(40);
 			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / 0.10 / hitboxes / kamikaze (freecam, update: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
@@ -264,11 +265,18 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(null));
 	}
 
+	/** The pilots' own settings count (the rule is on by default): most of the test is about those, and flies in calm air. */
+	static void noFairPlay(net.minecraft.server.MinecraftServer srv) {
+		net.blockflight.config.ServerConfig.get().fairPlay = false;
+		net.blockflight.server.PilotSessions.rulesChanged(srv);
+	}
+
 	/** What's new in 0.10.0. BLOCKFLIGHT_PARTS=fixes,nets picks some of it. */
 	private static void zeroTen(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		String chosen = System.getenv("BLOCKFLIGHT_PARTS");
 		java.util.Map<String, Runnable> parts = new java.util.LinkedHashMap<>();
 		parts.put("fixes", () -> FixesTest.run(ctx, world));
+		parts.put("pilot", () -> PilotTest.run(ctx, world));
 		parts.forEach((name, test) -> {
 			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) {
 				long t0 = System.nanoTime();
@@ -2850,6 +2858,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			//?} else {
 			/*conn.getClientWorld().waitForChunksRender();
 			*///?}
+			ctx.waitFor(mc -> net.blockflight.client.session.Conditions.fairPlay(), 40); // the server's rule, on by default
+			server.runOnServer(FpvClientGameTest::noFairPlay);
+			ctx.waitFor(mc -> !net.blockflight.client.session.Conditions.fairPlay(), 40);
 			ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
 			ctx.waitFor(mc -> FpvSession.get().active(), 100);
 			//? if >=26.1 {

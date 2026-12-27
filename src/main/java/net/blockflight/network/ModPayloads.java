@@ -450,6 +450,26 @@ public final class ModPayloads {
 	}
 
 	/**
+	 * The conditions real drones fly under (0.10.0), sent next to the other rules on join and whenever they change. Fair play: everyone's drones have the real signal
+	 * loss, static and wind ({@code windPercent} of the usual one) instead of what each pilot has set. Without this packet, the pilots' settings count.
+	 */
+	public record ConditionsS2C(boolean fairPlay, int windPercent) implements CustomPacketPayload {
+		public static final Type<ConditionsS2C> TYPE = new Type<>(Blockflight.id("conditions"));
+		public static final StreamCodec<FriendlyByteBuf, ConditionsS2C> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeBoolean(p.fairPlay);
+				buf.writeVarInt(p.windPercent);
+			},
+			buf -> new ConditionsS2C(buf.readBoolean(), buf.readVarInt())
+		);
+
+		@Override
+		public Type<ConditionsS2C> type() {
+			return TYPE;
+		}
+	}
+
+	/**
 	 * What a radar display shows: the Portable Radar Map in the player's hand, or the Radar Screen at
 	 * {@code display}. Contacts are relative to the radar; {@code range} is the edge of the scope in blocks.
 	 */
@@ -553,5 +573,8 @@ public final class ModPayloads {
 		Net.since("0.9.4");
 		Net.toServer(FreecamAnswerC2S.TYPE, FreecamAnswerC2S.CODEC);
 		Net.toClient(FreecamCheckS2C.TYPE, FreecamCheckS2C.CODEC);
+
+		Net.since("0.10.0");
+		Net.toClient(ConditionsS2C.TYPE, ConditionsS2C.CODEC);
 	}
 }

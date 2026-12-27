@@ -2,6 +2,7 @@ package net.blockflight.block;
 
 import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
 import net.blockflight.physics.RfMaterial;
+import net.blockflight.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
@@ -23,7 +24,7 @@ public final class RfBlocks {
 
 	/** What the block is made of, as far as radio waves are concerned. */
 	public static RfMaterial material(BlockState state) {
-		if (state.isAir()) return RfMaterial.NONE;
+		if (state.isAir() || state.is(ModBlocks.ANTENNA_MAST)) return RfMaterial.NONE; // (the antennas on a mast aren't in its own way)
 		String sound = breakSound(state);
 		for (String word : METAL_SOUNDS) {
 			if (sound.contains(word)) return RfMaterial.METAL;

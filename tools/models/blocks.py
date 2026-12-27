@@ -177,6 +177,29 @@ def screen():
     return b
 
 
+def mast():
+    """The goggles' second antenna: a pole on crossed feet, a receiver on it, and two round antennas on an arm at its top."""
+    b = Block()
+    m = b.m
+    metal, grey, black, dark = m("metal", M.GUNMETAL), m("metal", M.GREY), m("rubber", M.BLACK), m("plastic", M.DARK)
+    b.box(2.6, 0.5, 7.3, 13.4, 1.3, 8.7, metal)
+    b.box(7.3, 0.5, 2.6, 8.7, 1.32, 13.4, metal)
+    for x, z in ((1.6, 6.8), (12.0, 6.8), (6.8, 1.6), (6.8, 12.0)): b.box(x, 0, z, x + 2.4, 1.6, z + 2.4, black)
+    b.drum(1.7, 1.3, 2.4, metal)
+    b.drum(0.75, 2.4, 12.4, grey)
+    for y in (4.4, 11.0): b.drum(1.05, y, y + 0.7, black)
+    # The receiver, its lamp, and the cable that comes out of it.
+    b.box(6.0, 6.2, 5.6, 10.0, 10.2, 7.3, dark, front=m("panel", M.GUNMETAL))
+    lamp(b, 9.0, 10.2, 6.0, 9.6, 10.5, 6.6, M.LED_GREEN, True, bottom=None)
+    b.box(7.6, 2.4, 6.5, 8.2, 6.2, 7.1, black, top=None, bottom=None)
+    b.box(3.0, 12.4, 7.3, 13.0, 13.2, 8.7, metal)
+    for x in (4.0, 12.0):
+        b.drum(0.4, 13.2, 14.4, black, x=x)
+        b.drum(1.6, 14.4, 15.0, dark, x=x)
+        b.drum(1.3, 15.0, 15.9, m("plastic", M.RED), x=x)
+    return b
+
+
 def alarm(on, paints=None):
     """A siren under a red dome."""
     b = Block(paints)
