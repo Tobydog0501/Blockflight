@@ -7,11 +7,16 @@ Computes the mod's own sounds and writes them to src/main/resources/assets/block
                             wail comes from switching the motor on and off: the rotors speed up, and run down again.
   interceptor_launch.ogg    a Drone Interceptor's shot, heard at its tubes: a crack, then the roar of a rocket that gets duller and quieter as it goes.
   interceptor_incoming.ogg  the last second of a shot, heard at the drone: a whoosh that swells until the drone blows up. If it doesn't, the rest is how it goes by.
+  motor_<frame>_low_<place>.ogg   a drone's four motors with their props, a loop at low revs and one at high ones. Minecraft plays a sound at most twice as fast or
+  motor_<frame>_high_<place>.ogg  half as fast, and real motors change more than that between idling and full throttle: client/sound/MotorSound fades from one to
+                                  the other. The place is "outside", or "onboard" for the drone's own microphone (what its pilot hears in the goggles).
 
-Run from the repo root: python3 tools/gen_sounds.py [--copies FOLDER] [sound...]. Takes about ten seconds and needs nothing but Python to compute them. Packing them
+Run from the repo root: python3 tools/gen_sounds.py [--copies FOLDER] [sound...]. Takes about a minute and needs nothing but Python to compute them. Packing them
 takes oggenc and oggdec (vorbis-tools); without them it runs those in a container with Docker. --copies also writes them as WAV files.
 """
 import array
+import cmath
+import functools
 import math
 import os
 import random
@@ -19,6 +24,7 @@ import shutil
 import struct
 import subprocess
 import sys
+from multiprocessing import Pool
 
 OUT = os.path.join("src", "main", "resources", "assets", "blockflight", "sounds")
 RATE = 44100
@@ -233,6 +239,161 @@ def filtered_once(x, b):
     return out
 
 
+# ---------------------------------------------------------------- the motors
+# How fast they turn at full throttle (turns per second), after the reference builds in the README: the motor's KV times what the pack gives under load.
+FULL = {"3in": 675, "5in": 475, "7in": 343, "10in": 223}
+LOW, HIGH = 0.29, 0.62    # the revs the two loops are made at, as a part of the full ones: client/sound/MotorSound has the same numbers
+LOOP = 1 << 18            # samples: 5.9 seconds. (A power of two, for the Fourier transform.)
+STEP = 64                 # samples between two values of what changes slowly
+BLADES = 3                # of a prop
+
+# The numbers below are measured in recordings of real FPV drones: "The Sound of Drone Racing" by DV8 Racing (Wikimedia Commons, CC BY 3.0), filmed on board;
+# "Drones and UAVs" by qubodup and "Tiny Hawk 2 short flight" by Sadiquecat (Freesound, CC0), heard from outside. Nothing of them is in the mod.
+#
+# How strong each tone is, in dB against the blades going by (3 times a turn), by how many times a turn it comes. On board the frame hums with every turn, and the
+# higher tones hardly get to the microphone. 42 is the electric whine: a motor has 7 pairs of magnets, and each goes through 6 steps.
+TONES = {
+    ("outside", "low"): {1: -18, 2: -23, 3: 0, 4: -24, 5: -21, 6: -5.5, 7: -27, 8: -17, 9: -7, 12: -10, 15: -10.5, 18: -10, 21: -14, 24: -18, 27: -21, 30: -23, 33: -25, 36: -27, 42: -17},
+    ("outside", "high"): {1: -18, 2: -24, 3: 0, 4: -22, 5: -25, 6: -7, 7: -27, 8: -19, 9: -12, 12: -17, 15: -20, 18: -23, 21: -26, 24: -29, 27: -32, 30: -35, 42: -27},
+    ("onboard", "low"): {1: 5, 2: -7, 3: 0, 4: -16, 5: -17, 6: -10, 7: -23, 8: -21, 9: -14, 12: -20, 15: -21, 18: -24, 21: -28, 24: -31, 27: -34, 42: -27},
+    ("onboard", "high"): {1: 4, 2: -5, 3: 0, 4: -16, 5: -17, 6: -11, 7: -22, 8: -21, 9: -17, 12: -23, 15: -26, 18: -30, 21: -34, 24: -38},
+}
+# The rush of the air: (Hz, dB of the whole sound in the octave around it).
+RUSH = {
+    ("outside", "low"): [(75, -50), (150, -38), (425, -23), (850, -21), (1700, -15.5), (3400, -8), (6800, -14), (12000, -24)],
+    ("outside", "high"): [(75, -50), (150, -36), (425, -20), (850, -13), (1700, -10), (3400, -11), (6800, -21), (12000, -36)],
+    ("onboard", "low"): [(75, -26), (150, -17), (425, -14), (850, -15.5), (1700, -20), (3400, -22), (6800, -31), (12000, -44)],
+    ("onboard", "high"): [(75, -26), (150, -18), (425, -15), (850, -16), (1700, -20), (3400, -24), (6800, -33), (12000, -48)],
+}
+# The 3" is so high that its high loop has to be softer to be no harsher than the real one.
+TONES["3in"] = {1: -16, 2: -22, 3: 0, 4: -23, 5: -26, 6: -10, 7: -29, 8: -22, 9: -16, 12: -22, 15: -26, 18: -30, 21: -34, 24: -38}
+RUSH["3in"] = [(75, -50), (150, -34), (425, -18), (850, -13), (1700, -12.5), (3400, -16), (6800, -28), (12000, -46)]
+
+# No two motors turn equally fast: the flight controller changes each one's revs all the time. They beat against each other many times a second, which is the growl
+# of a drone. (Nearly equal ones beat slowly, like an organ.) As parts of the revs: how far they are apart, how much each wanders by itself, all of them together,
+# and the shiver on top. At high revs less so: at full power they all are at their limit.
+APART, ALONE, TOGETHER, SHIVER = (-0.031, -0.008, 0.011, 0.029), 0.012, 0.009, 0.0012
+CLOSER = {("outside", "low"): 1.0, ("outside", "high"): 0.55, ("onboard", "low"): 1.0, ("onboard", "high"): 0.9}
+# Which tones flutter together, how many times a second, and how much: that's the turbulence a prop turns in.
+FLUTTER = (((1, 2, 4, 5, 7, 8), 1.5, 0.25), ((3,), 2, 0.30), ((6,), 3, 0.38), ((9, 12), 5, 0.42), ((15, 18, 21), 7, 0.45), ((24, 27, 30, 33, 36), 9, 0.50), ((42,), 3, 0.35))
+
+
+def fourier(a):
+    """From tones to samples (or back, but for the direction). In place; as many as a power of two."""
+    n, j = len(a), 0
+    for i in range(1, n):
+        bit = n >> 1
+        while j & bit:
+            j ^= bit
+            bit >>= 1
+        j |= bit
+        if i < j: a[i], a[j] = a[j], a[i]
+    size = 2
+    while size <= n:
+        half = size >> 1
+        w = [cmath.exp(2j * math.pi * k / size) for k in range(half)]
+        for start in range(0, n, size):
+            for k in range(half):
+                u, v = a[start + k], a[start + k + half] * w[k]
+                a[start + k], a[start + k + half] = u + v, u - v
+        size <<= 1
+    return a
+
+
+def wander(rng, corner, most):
+    """Something that goes up and down at random around 0, by 1 on average, up to about `corner` times a second. Every STEP samples; fits into the loop."""
+    n, seconds = LOOP // STEP, LOOP / RATE
+    a = [0j] * n
+    for j in range(1, min(n // 2, int(most * seconds))): a[j] = rng.gauss(0, 1) / (1 + (j / seconds / corner) ** 2) * cmath.exp(2j * math.pi * rng.random())
+    x = [v.real for v in fourier(a)]
+    k = rms(x)
+    return [v / k for v in x]
+
+
+def between(points, hz):
+    """The level at a frequency, on straight lines between the points (on a scale of octaves)."""
+    if hz <= points[0][0]: return points[0][1] - 12 * math.log2(points[0][0] / hz)
+    for (f0, a), (f1, b) in zip(points, points[1:]):
+        if hz <= f1: return a + (b - a) * math.log(hz / f0) / math.log(f1 / f0)
+    return points[-1][1] - 18 * math.log2(hz / points[-1][0])
+
+
+def rush(rng, points, higher):
+    """Noise that's as loud in each octave as the points say. higher: all of it, by this factor."""
+    a, d = [0j] * LOOP, RATE / LOOP
+    for j in range(8, int(16000 / d)):
+        hz = j * d
+        power = 10 ** (between(points, hz / higher) / 10) * d / (hz * math.log(2))     # an octave is hz * ln 2 wide
+        a[j] = math.sqrt(power) * complex(rng.gauss(0, 1), rng.gauss(0, 1))
+    return [v.real for v in fourier(a)]
+
+
+def motors(frame, loop, place):
+    """All four, each for a whole number of turns, so that the end runs on into the beginning."""
+    rng = random.Random("%s %s %s" % (frame, loop, place))
+    kind = frame if (frame, loop, place) == ("3in", "high", "outside") else (place, loop)
+    levels, closer = TONES[kind], 0.45 if kind == frame else CLOSER[kind]
+    revs = FULL[frame] * (LOW if loop == "low" else HIGH)
+    together = wander(rng, 0.9, 25)
+    out, passing, size = [0.0] * LOOP, [0.0] * LOOP, 4096
+    for m in range(4):
+        alone, shiver = wander(rng, 0.9, 25), wander(rng, 14, 60)
+        speed = [1 + APART[m] * closer + TOGETHER * closer * a + ALONE * closer * b + SHIVER * c for a, b, c in zip(together, alone, shiver)]
+        turns = round(sum(speed) / len(speed) * revs * LOOP / RATE)
+        k = turns / (sum(speed) * STEP)
+        parts = []    # one turn of each group of tones, and how loud it is over time
+        for orders, times, much in FLUTTER:
+            table = [0.0] * (size + 1)
+            heard = [o for o in orders if o in levels and o * revs <= (11000 if loop == "low" else 12500)]     # (played faster, more wouldn't fit into a sound file)
+            for o in heard:
+                level, phase = 10 ** ((levels[o] + rng.uniform(-2, 2)) / 20), rng.uniform(0, 2 * math.pi)
+                for i in range(size + 1): table[i] += level * math.sin(2 * math.pi * o * i / size + phase)
+            if heard: parts.append((table, [math.exp(much * v) for v in wander(rng, times, 60)]))
+        turn, pace = 0.0, 2 * math.pi * BLADES
+        for c in range(LOOP // STEP):
+            d, then, at = speed[c] * k, (c + 1) % (LOOP // STEP), c * STEP
+            now = [(table, gain[c], (gain[then] - gain[c]) / STEP) for table, gain in parts]
+            for i in range(STEP):
+                q = turn % 1.0 * size
+                j = int(q)
+                q -= j
+                v = 0.0
+                for table, gain, slope in now:
+                    a = table[j]
+                    v += (a + (table[j + 1] - a) * q) * (gain + slope * i)
+                out[at + i] += v
+                passing[at + i] += math.sin(pace * turn)
+                turn += d
+        assert abs(turn - turns) < 1e-3, "not a whole number of turns"
+    # The rush gets higher with the blades, but not as fast: and it comes in puffs, as they go by.
+    blades = revs * BLADES / 550
+    higher = blades ** 0.35 if place == "onboard" else blades ** 0.6 if loop == "low" else (FULL[frame] / FULL["5in"]) ** 0.5
+    air, slow = rush(rng, RUSH[kind], higher), wander(rng, 2.5, 30)
+    air = [v * (1 + 0.22 * b) * math.exp(0.16 * slow[i // STEP]) for i, (v, b) in enumerate(zip(air, passing))]
+    share = min(0.75, rms(air) ** 2)     # of the whole sound's power
+    x = [a + b for a, b in zip(at_rms(out, math.sqrt(1 - share)), at_rms(air, math.sqrt(share)))]
+    x = at_rms([math.tanh(0.338 * v) for v in x], 0.24)     # only the highest peaks get rounder
+    return x if max(map(abs, x)) < 0.93 else loudest(x, 0.93)
+
+
+def check_motor(x, name):
+    """That it's a loop without a click, as loud as the others, hardly gets louder and quieter, and isn't harsh at full throttle."""
+    steps = sorted(abs(b - a) for a, b in zip(x, x[1:]))
+    seam = abs(x[0] - x[-1])
+    parts = tenths(x)
+    high = "high" in name
+    fastest = 1 / HIGH if high else 0.45 / LOW     # how much faster it's played: at full throttle, or halfway from one loop to the other (client/sound/MotorSound)
+    power = [abs(v) ** 2 for v in fourier([complex(v) for v in x])[:LOOP // 2]]
+    sharp = 10 * math.log10(sum(power[int(4000 / fastest * LOOP / RATE):]) / sum(power))
+    print("%s: %.2f s, peak %.2f, %.1f dB on average, %.1f to %.1f dB; seam %.3f (steps up to %.3f); above 4 kHz at its fastest: %.0f dB of it"
+          % (name, len(x) / RATE, max(map(abs, x)), db(rms(x)), min(parts), max(parts), seam, steps[-1], sharp))
+    assert max(map(abs, x)) < 0.99, "it clips"
+    assert seam <= steps[int(0.998 * len(steps))], "a click where the loop begins again"
+    assert -13.5 < db(rms(x)) < -11.5, "not as loud as the others"
+    assert max(parts) - min(parts) < 9, "it pumps"
+    assert sharp < -5, "harsh"     # (real ones: -6 and less)
+
+
 # ---------------------------------------------------------------- checks
 def rms(x): return math.sqrt(sum(v * v for v in x) / len(x))
 
@@ -303,6 +464,9 @@ def vorbis(tool, *options, data):
 
 
 SOUNDS = {"siren": (siren, check), "interceptor_launch": (launch, check_launch), "interceptor_incoming": (incoming, check_incoming)}
+for f in FULL:
+    for l in ("low", "high"):
+        for p in ("outside", "onboard"): SOUNDS["motor_%s_%s_%s" % (f, l, p)] = (functools.partial(motors, f, l, p), check_motor)
 
 
 def make(name, copies=None):
@@ -330,4 +494,4 @@ if __name__ == "__main__":
         at = args.index("--copies")
         folder = args[at + 1]
         del args[at:at + 2]
-    for sound_name in args or SOUNDS: make(sound_name, folder)
+    with Pool(6) as pool: pool.map(functools.partial(make, copies=folder), args or list(SOUNDS), chunksize=1)

@@ -47,7 +47,7 @@ import net.blockflight.rc.SwitchMode;
  */
 public class FpvClientGameTest implements FabricClientGameTest {
 	// AETR: roll, pitch, throttle, yaw
-	private static float[] sticks(float roll, float pitch, float throttle, float yaw) {
+	static float[] sticks(float roll, float pitch, float throttle, float yaw) {
 		return new float[] {roll, pitch, throttle, yaw};
 	}
 
@@ -277,6 +277,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		java.util.Map<String, Runnable> parts = new java.util.LinkedHashMap<>();
 		parts.put("fixes", () -> FixesTest.run(ctx, world));
 		parts.put("pilot", () -> PilotTest.run(ctx, world));
+		parts.put("motors", () -> MotorTest.run(ctx, world));
 		parts.forEach((name, test) -> {
 			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) {
 				long t0 = System.nanoTime();
@@ -3735,34 +3736,34 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * Motor sound range: each frame's event (assets/blockflight/sounds.json) loads with real sound files and carries as
-	 * far as MotorSound says, a 3" still at half volume 20 blocks away and bigger frames further. (Minecraft fades a
-	 * sound linearly to silence at its range, fixed when it starts.)
+	 * Motor sounds: each frame's four loops (assets/blockflight/sounds.json) load with their files and carry as far as MotorSound says, a 3" still at half volume
+	 * 20 blocks away and bigger frames further. (Minecraft fades a sound linearly to silence at its range, fixed when it starts.)
 	 */
 	private void motorSounds(ClientGameTestContext ctx) {
 		int last = 0;
 		for (Frame frame : Frame.values()) {
-			int[] r = ctx.computeOnClient(mc -> {
-				var event = net.blockflight.client.sound.DroneSounds.motorEvent(frame);
-				var sounds = mc.getSoundManager().getSoundEvent(event.location());
-				if (sounds == null) return new int[] {-1, 0, 0};
-				var sound = sounds.getSound(net.minecraft.util.RandomSource.create(1));
-				boolean real = sound != net.minecraft.client.sounds.SoundManager.EMPTY_SOUND
-					&& sound.getLocation().getNamespace().equals("minecraft") && sound.getLocation().getPath().startsWith("mob/bee/loop");
-				//? if >=26.1 {
-				int range = (int) sound.getAttenuationDistance(0F);
-				//?} else {
-				/*int range = sound.getAttenuationDistance();
-				*///?}
-				return new int[] {range, net.blockflight.client.sound.DroneSounds.motorRange(frame), real ? 1 : 0};
-			});
-			System.out.println("[blockflight-test] motor sound " + frame.id + ": range " + r[0] + " (expected " + r[1] + "), bee loop "
-				+ (r[2] == 1));
-			assertTrue(r[0] >= 0, frame.id + " motor sound event loads from sounds.json");
-			assertTrue(r[2] == 1, frame.id + " motor sound plays the bee loop files");
-			assertTrue(r[0] == r[1], frame.id + " motor sound range matches MotorSound.range: " + r[0] + " vs " + r[1]);
-			assertTrue(r[0] > last, frame.id + " carries further than the smaller frame");
-			last = r[0];
+			int range = ctx.computeOnClient(mc -> net.blockflight.client.sound.DroneSounds.motorRange(frame));
+			for (int kind = 0; kind < 4; kind++) {
+				boolean high = kind % 2 == 1;
+				boolean onboard = kind / 2 == 1;
+				String file = "motor_" + frame.id + (high ? "_high_" : "_low_") + (onboard ? "onboard" : "outside");
+				String found = ctx.computeOnClient(mc -> {
+					var sounds = mc.getSoundManager().getSoundEvent(net.blockflight.client.sound.DroneSounds.motorEvent(frame, high, onboard).location());
+					if (sounds == null) return "no event";
+					var sound = sounds.getSound(net.minecraft.util.RandomSource.create(1));
+					boolean there = mc.getResourceManager().getResource(sound.getPath()).isPresent();
+					//? if >=26.1 {
+					int reach = (int) sound.getAttenuationDistance(0F);
+					//?} else {
+					/*int reach = sound.getAttenuationDistance();
+					*///?}
+					return sound.getLocation() + " " + reach + (there ? "" : " (no file)");
+				});
+				assertTrue(found.equals("blockflight:" + file + " " + range), "motor sound " + file + ": " + found);
+			}
+			System.out.println("[blockflight-test] motor sound " + frame.id + ": four loops, range " + range);
+			assertTrue(range > last, frame.id + " carries further than the smaller frame");
+			last = range;
 		}
 		assertTrue(net.blockflight.client.sound.DroneSounds.motorRange(Frame.THREE) >= 40, "a 3\" is at half volume or more 20 blocks away");
 	}

@@ -1,9 +1,9 @@
 package net.blockflight.client.sound;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.blockflight.block.entity.AlarmBlockEntity;
-import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.physics.Frame;
 import net.minecraft.client.Minecraft;
@@ -15,7 +15,7 @@ import org.joml.Vector3d;
 
 /** Starts and stops the motor sounds of the drones near the listener, and the sirens of the Drone Alarms. */
 public final class DroneSounds {
-	private static final Map<Integer, MotorSound> PLAYING = new HashMap<>();
+	private static final Map<Integer, Motors> MOTORS = new HashMap<>();
 	private static final Map<AlarmBlockEntity, AlarmSound> SIRENS = new HashMap<>();
 	/** How often (ticks) sounds that the sound engine dropped, or couldn't start, are tried again. */
 	private static final int RETRY_TICKS = 20;
@@ -27,29 +27,30 @@ public final class DroneSounds {
 	public static void tick() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null) {
-			PLAYING.clear();
+			MOTORS.clear();
 			SIRENS.clear();
 			return;
 		}
 		// Drones and alarms of another level aren't marked removed when we leave it.
-		PLAYING.values().removeIf(s -> s.isStopped() || s.drone().isRemoved() || s.drone().level() != mc.level);
+		MOTORS.values().removeIf(Motors::stopped);
 		SIRENS.values().removeIf(s -> s.isStopped() || s.gone());
 		// The engine forgets every sound when it restarts (another audio device, F3+T) without telling them.
 		SoundManager sounds = mc.getSoundManager();
-		if (--retryIn <= 0 && (PLAYING.values().removeIf(s -> !sounds.isActive(s)) | SIRENS.values().removeIf(s -> !sounds.isActive(s)))) {
+		if (--retryIn <= 0 && (MOTORS.values().removeIf(m -> dropped(m, sounds)) | SIRENS.values().removeIf(s -> !sounds.isActive(s)))) {
 			retryIn = RETRY_TICKS;
 		}
-		FpvSession session = FpvSession.get();
 		for (var entity : mc.level.entitiesForRendering()) {
-			if (!(entity instanceof DroneEntity drone)) continue;
-			boolean local = session.active() && session.drone() == drone;
-			float motor = local ? (float) session.state().motor : drone.getMotor();
-			if (motor > 0.01F && !PLAYING.containsKey(drone.getId())) {
-				MotorSound sound = new MotorSound(drone);
-				PLAYING.put(drone.getId(), sound);
-				mc.getSoundManager().play(sound);
+			if (entity instanceof DroneEntity drone && Motors.motor(drone) > 0.01F) {
+				MOTORS.computeIfAbsent(drone.getId(), id -> new Motors(drone));
 			}
 		}
+		MOTORS.values().forEach(m -> m.tick(sounds));
+	}
+
+	private static boolean dropped(Motors motors, SoundManager sounds) {
+		boolean lost = motors.lost(sounds);
+		if (lost) motors.silence(sounds); // whatever is left of them: they start again together
+		return lost;
 	}
 
 	/** Called every tick for each Drone Alarm that's on: starts its siren if it isn't wailing yet. It stops by itself. */
@@ -74,9 +75,15 @@ public final class DroneSounds {
 		return AlarmSound.RANGE;
 	}
 
-	/** The frame's motor sound event and how far it carries, in blocks (for the game test). */
-	public static SoundEvent motorEvent(Frame frame) {
-		return MotorSound.event(frame);
+	/** The frame's motor sound events and how far they carry, in blocks (for the game test). */
+	public static SoundEvent motorEvent(Frame frame, boolean high, boolean onboard) {
+		return MotorSound.event(frame, high, onboard ? MotorSound.Place.ONBOARD : MotorSound.Place.OUTSIDE);
+	}
+
+	/** The loops that play for a drone, each as "low onboard 0.210 1.300": volume and pitch (for the game test). */
+	public static List<String> motorLoops(DroneEntity drone) {
+		Motors motors = MOTORS.get(drone.getId());
+		return motors == null ? List.of() : motors.loops();
 	}
 
 	public static int motorRange(Frame frame) {

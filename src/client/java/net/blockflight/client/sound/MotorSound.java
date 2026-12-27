@@ -1,83 +1,77 @@
 package net.blockflight.client.sound;
 
-import java.util.EnumMap;
-import java.util.Map;
+import java.util.Locale;
 import net.blockflight.Blockflight;
-import net.blockflight.client.session.FpvSession;
-import net.blockflight.entity.DroneEntity;
-import net.blockflight.physics.Doppler;
 import net.blockflight.physics.Frame;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.phys.Vec3;
 
 /**
- * Looping motor buzz that follows a drone, pitched by motor output. The frame sets its pitch, how loud it is up close
- * and how far it carries: a 3" whines high and quiet, a 10" hums low and carries far. Flying past, it drops in pitch
- * ({@link Doppler}).
+ * One of the loops that make up a drone's motor sound (tools/gen_sounds.py computes them, a set for each frame): for low or for high revs, heard from outside or
+ * with the drone's own microphone. {@link Motors} says how loud and how high each is.
  * <p>
  * Minecraft fixes a sound's range when it starts (start volume, at least 1, times the sound's attenuation distance)
  * and fades it linearly to silence there. This starts at a volume under 1, so the range is exactly the
- * {@code attenuation_distance} of the frame's event in assets/blockflight/sounds.json (the bee loop's own is 6).
+ * {@code attenuation_distance} of the frame's event in assets/blockflight/sounds.json.
  */
 final class MotorSound extends AbstractTickableSoundInstance {
-	private static final Map<Frame, SoundEvent> EVENTS = new EnumMap<>(Frame.class);
+	/** Where a drone is heard from: from outside, wherever that is, or in its own FPV picture, where the frame's hum is loudest. */
+	enum Place {
+		OUTSIDE, ONBOARD;
 
-	private final DroneEntity drone;
-	private float smoothed;
-	private final Doppler doppler = new Doppler();
+		private final String id = name().toLowerCase(Locale.ROOT);
+	}
 
-	MotorSound(DroneEntity drone) {
-		super(event(drone.frame()), SoundSource.NEUTRAL, RandomSource.create());
-		this.drone = drone;
+	private final Motors motors;
+	private final boolean high;
+	final Place place;
+
+	MotorSound(Motors motors, boolean high, Place place) {
+		super(event(motors.drone().frame(), high, place), SoundSource.NEUTRAL, RandomSource.create());
+		this.motors = motors;
+		this.high = high;
+		this.place = place;
 		this.looping = true;
 		this.delay = 0;
 		this.volume = 0.01F;
-		this.x = drone.getX();
-		this.y = drone.getY();
-		this.z = drone.getZ();
-	}
-
-	DroneEntity drone() {
-		return drone;
-	}
-
-	private float motor() {
-		FpvSession s = FpvSession.get();
-		if (s.active() && s.drone() == drone) {
-			return (float) s.state().motor;
+		if (place == Place.ONBOARD) {
+			// In the middle of the head, not a hand's breadth beside it.
+			this.relative = true;
+			this.attenuation = SoundInstance.Attenuation.NONE;
 		}
-		return drone.getMotor();
+		follow();
+	}
+
+	private void follow() {
+		if (!relative) {
+			x = motors.drone().getX();
+			y = motors.drone().getY();
+			z = motors.drone().getZ();
+		}
+		pitch = motors.pitch(high);
 	}
 
 	@Override
 	public void tick() {
-		if (drone.isRemoved()) {
+		if (motors.over(this)) {
 			stop();
 			return;
 		}
-		float m = motor();
-		smoothed += (m - smoothed) * 0.5F;
-		x = drone.getX();
-		y = drone.getY();
-		z = drone.getZ();
-		Frame frame = drone.frame();
-		volume = smoothed < 0.005F ? 0 : (0.25F + smoothed * 0.75F) * loudness(frame);
-		float low = idlePitch(frame);
-		pitch = low + smoothed * (fullPitch(frame) - low);
-		// Higher coming at you, lower going away. The pilot's own ears usually fly along, so they hear no change.
-		Vec3 ears = FpvSession.listener();
-		pitch *= (float) doppler.tick(Math.sqrt((x - ears.x) * (x - ears.x) + (y - ears.y) * (y - ears.y) + (z - ears.z) * (z - ears.z)));
-		if (smoothed < 0.002F && m <= 0) {
-			stop();
-		}
+		follow();
+		volume = motors.volume(high, place);
 	}
 
-	/** The frame's motor sound: a client-only event (in sounds.json, not the registry). */
-	static SoundEvent event(Frame frame) {
-		return EVENTS.computeIfAbsent(frame, f -> SoundEvent.createVariableRangeEvent(Blockflight.id("motor." + f.id)));
+	@Override
+	public String toString() {
+		return String.format(Locale.ROOT, "%s %s %.3f %.3f", high ? "high" : "low", place.id, volume, pitch);
+	}
+
+	/** A client-only event (in sounds.json, not the registry). */
+	static SoundEvent event(Frame frame, boolean high, Place place) {
+		return SoundEvent.createVariableRangeEvent(Blockflight.id("motor." + frame.id + (high ? ".high." : ".low.") + place.id));
 	}
 
 	/**
@@ -90,34 +84,6 @@ final class MotorSound extends AbstractTickableSoundInstance {
 			case FIVE -> 64;
 			case SEVEN -> 80;
 			case TEN -> 112;
-		};
-	}
-
-	/** Volume multiplier by frame size (how loud it is up close; capped at 1 by Minecraft). */
-	static float loudness(Frame frame) {
-		return switch (frame) {
-			case THREE -> 0.5F;
-			case FIVE -> 1.0F;
-			case SEVEN -> 1.5F;
-			case TEN -> 2.2F;
-		};
-	}
-
-	/** Pitch at idle by frame size (Minecraft plays 0.5..2). */
-	static float idlePitch(Frame frame) {
-		return switch (frame) {
-			case THREE -> 0.9F;
-			case FIVE -> 0.55F;
-			case SEVEN, TEN -> 0.5F;
-		};
-	}
-
-	/** Pitch at full throttle by frame size. */
-	static float fullPitch(Frame frame) {
-		return switch (frame) {
-			case THREE, FIVE -> 2.0F;
-			case SEVEN -> 1.55F;
-			case TEN -> 1.2F;
 		};
 	}
 

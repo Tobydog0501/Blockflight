@@ -1,140 +1,144 @@
 {
-  "motor.3in": {
+  "motor.3in.low.outside": {
     "subtitle": "subtitles.blockflight.motor",
     "sounds": [
       {
-        "name": "minecraft:mob/bee/loop1",
-        "volume": 0.6,
-        "attenuation_distance": 40
-      },
-      {
-        "name": "minecraft:mob/bee/loop2",
-        "volume": 0.6,
-        "attenuation_distance": 40
-      },
-      {
-        "name": "minecraft:mob/bee/loop3",
-        "volume": 0.65,
-        "attenuation_distance": 40
-      },
-      {
-        "name": "minecraft:mob/bee/loop4",
-        "volume": 0.65,
-        "attenuation_distance": 40
-      },
-      {
-        "name": "minecraft:mob/bee/loop5",
-        "volume": 0.7,
-        "attenuation_distance": 40
-      },
-      {
-        "name": "minecraft:mob/bee/loop5",
-        "volume": 0.75,
+        "name": "blockflight:motor_3in_low_outside",
         "attenuation_distance": 40
       }
     ]
   },
-  "motor.5in": {
+  "motor.3in.low.onboard": {
     "subtitle": "subtitles.blockflight.motor",
     "sounds": [
       {
-        "name": "minecraft:mob/bee/loop1",
-        "volume": 0.6,
-        "attenuation_distance": 64
-      },
+        "name": "blockflight:motor_3in_low_onboard",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "motor.3in.high.outside": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop2",
-        "volume": 0.6,
-        "attenuation_distance": 64
-      },
+        "name": "blockflight:motor_3in_high_outside",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "motor.3in.high.onboard": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop3",
-        "volume": 0.65,
-        "attenuation_distance": 64
-      },
+        "name": "blockflight:motor_3in_high_onboard",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "motor.5in.low.outside": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop4",
-        "volume": 0.65,
-        "attenuation_distance": 64
-      },
-      {
-        "name": "minecraft:mob/bee/loop5",
-        "volume": 0.7,
-        "attenuation_distance": 64
-      },
-      {
-        "name": "minecraft:mob/bee/loop5",
-        "volume": 0.75,
+        "name": "blockflight:motor_5in_low_outside",
         "attenuation_distance": 64
       }
     ]
   },
-  "motor.7in": {
+  "motor.5in.low.onboard": {
     "subtitle": "subtitles.blockflight.motor",
     "sounds": [
       {
-        "name": "minecraft:mob/bee/loop1",
-        "volume": 0.6,
-        "attenuation_distance": 80
-      },
+        "name": "blockflight:motor_5in_low_onboard",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "motor.5in.high.outside": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop2",
-        "volume": 0.6,
-        "attenuation_distance": 80
-      },
+        "name": "blockflight:motor_5in_high_outside",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "motor.5in.high.onboard": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop3",
-        "volume": 0.65,
-        "attenuation_distance": 80
-      },
+        "name": "blockflight:motor_5in_high_onboard",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "motor.7in.low.outside": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop4",
-        "volume": 0.65,
-        "attenuation_distance": 80
-      },
-      {
-        "name": "minecraft:mob/bee/loop5",
-        "volume": 0.7,
-        "attenuation_distance": 80
-      },
-      {
-        "name": "minecraft:mob/bee/loop5",
-        "volume": 0.75,
+        "name": "blockflight:motor_7in_low_outside",
         "attenuation_distance": 80
       }
     ]
   },
-  "motor.10in": {
+  "motor.7in.low.onboard": {
     "subtitle": "subtitles.blockflight.motor",
     "sounds": [
       {
-        "name": "minecraft:mob/bee/loop1",
-        "volume": 0.6,
-        "attenuation_distance": 112
-      },
+        "name": "blockflight:motor_7in_low_onboard",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "motor.7in.high.outside": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop2",
-        "volume": 0.6,
-        "attenuation_distance": 112
-      },
+        "name": "blockflight:motor_7in_high_outside",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "motor.7in.high.onboard": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop3",
-        "volume": 0.65,
-        "attenuation_distance": 112
-      },
+        "name": "blockflight:motor_7in_high_onboard",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "motor.10in.low.outside": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop4",
-        "volume": 0.65,
+        "name": "blockflight:motor_10in_low_outside",
         "attenuation_distance": 112
-      },
+      }
+    ]
+  },
+  "motor.10in.low.onboard": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop5",
-        "volume": 0.7,
+        "name": "blockflight:motor_10in_low_onboard",
         "attenuation_distance": 112
-      },
+      }
+    ]
+  },
+  "motor.10in.high.outside": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
       {
-        "name": "minecraft:mob/bee/loop5",
-        "volume": 0.75,
+        "name": "blockflight:motor_10in_high_outside",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "motor.10in.high.onboard": {
+    "subtitle": "subtitles.blockflight.motor",
+    "sounds": [
+      {
+        "name": "blockflight:motor_10in_high_onboard",
         "attenuation_distance": 112
       }
     ]

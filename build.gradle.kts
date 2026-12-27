@@ -108,6 +108,11 @@ tasks {
 		useJUnitPlatform()
 	}
 
+	// Without a sound card there'd be no sound engine, and the game test checks sounds too: OpenAL's silent driver is always there.
+	withType<JavaExec>().matching { it.name == "runClientGameTest" }.configureEach {
+		if (System.getenv("ALSOFT_CONF") == null && System.getenv("ALSOFT_DRIVERS") == null) environment("ALSOFT_DRIVERS", "null")
+	}
+
 	withType<Jar>().configureEach {
 		from(rootProject.file("LICENSE")) {
 			rename { "${it}_blockflight" }
