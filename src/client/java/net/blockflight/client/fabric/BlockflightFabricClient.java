@@ -63,8 +63,6 @@ public class BlockflightFabricClient implements ClientModInitializer {
 		*///?}
 		SpecialModelRenderers.ID_MAPPER.put(MeshItems.ID, MeshItems.Unbaked.CODEC);
 		EntityRendererRegistry.register(ModEntities.DRONE, DroneRenderer::new);
-		EntityRendererRegistry.register(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
-		EntityRendererRegistry.register(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
 		EntityRendererRegistry.register(ModEntities.DROPPED_WARHEAD, WarheadRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.RADAR, RadarRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);

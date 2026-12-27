@@ -44,6 +44,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -74,6 +75,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.level.material.FluidState;
 //? if >=1.21.2 {
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -499,6 +501,10 @@ public class DroneEntity extends Entity {
 	}
 
 	private void serverTick(ServerLevel level) {
+		if (inLava(level)) {
+			burn(level);
+			return;
+		}
 		updateLight(level);
 		if (pilot != null) {
 			simInitialized = false;
@@ -554,6 +560,23 @@ public class DroneEntity extends Entity {
 		boolean tipping = sim.up(new Vector3d()).distanceSquared(upBefore) > 1e-8;
 		if (sim.onGround && sim.vel.lengthSquared() < 1e-4 && sim.omega.lengthSquared() < 1e-3 && sim.motor < 0.01 && !tipping) {
 			resting = true;
+		}
+	}
+
+	private boolean inLava(ServerLevel level) {
+		double y = getY() + CENTER_OFFSET;
+		BlockPos pos = BlockPos.containing(getX(), y, getZ());
+		FluidState fluid = level.getFluidState(pos);
+		return fluid.is(FluidTags.LAVA) && y < pos.getY() + fluid.getHeight(level, pos);
+	}
+
+	/** Flown or fallen into lava: it's wrecked with everything on it, and an armed payload goes off. */
+	private void burn(ServerLevel level) {
+		UUID pilotId = pilot;
+		level.playSound(null, getX(), getY(), getZ(), SoundEvents.LAVA_EXTINGUISH, SoundSource.NEUTRAL, 0.6F, 1.4F);
+		String reason = destroy(level, level.damageSources().lava(), "message.blockflight.burnt", false);
+		if (pilotId != null) {
+			PilotSessions.droneDestroyed(level, this, pilotId, reason);
 		}
 	}
 
@@ -1046,6 +1069,12 @@ public class DroneEntity extends Entity {
 	public void remove(Entity.RemovalReason reason) {
 		flashlight.clear(level());
 		super.remove(reason);
+		if (reason.shouldDestroy() && level() instanceof ServerLevel here) {
+			// Picked up, wrecked or blown up: no radio is linked to it any more.
+			for (ServerPlayer player : here.getServer().getPlayerList().getPlayers()) {
+				RadioItem.unlinkAll(player, getUUID());
+			}
+		}
 	}
 
 	public boolean canBeFlownBy(Player player) {
@@ -1586,7 +1615,7 @@ public class DroneEntity extends Entity {
 	protected void readAdditionalSaveData(ValueInput input) {
 		owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
 		input.read("rotation", ExtraCodecs.QUATERNIONF).ifPresent(q -> getEntityData().set(DATA_ROTATION, q));
-		// Drones saved before 0.6.0 have no frame (a 5") and always a pack; before 0.4.0, a full one.
+		// Summoned by a command without data: a 5" with a full pack.
 		String frameId = input.getStringOr("frame", "");
 		setFrame(Frame.byId(frameId));
 		batteryCharge = clamp01(input.getFloatOr("battery", 1F), 1F);
@@ -1653,7 +1682,7 @@ public class DroneEntity extends Entity {
 	}
 	*///?}
 
-	/** All drones (of every kind) in a level owned by the player. */
+	/** All drones in a level owned by the player. */
 	public static List<DroneEntity> ownedBy(ServerLevel level, UUID player) {
 		List<DroneEntity> out = new ArrayList<>();
 		level.getEntities(EntityTypeTest.forClass(DroneEntity.class), d -> player.equals(d.owner), out);

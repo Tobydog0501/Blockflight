@@ -146,12 +146,8 @@ public final class SettingsScreens {
 			v -> v.displayName, false,
 			"Where your ears are while looking through the goggles. Drone: you hear what the drone hears. Pilot: you hear "
 				+ "from your body, so your own drone fades out as it flies away, like flying line of sight."));
-		s.add(new Setting.Header("Drone type"));
-		s.add(new Setting.Choice<>("Fly as", List.of(ClientConfig.DroneType.values()), () -> c.droneType, v -> c.droneType = v,
-			v -> v.displayName, false,
-			"Drone entity: a real drone in the world, which can crash, be shot and be seen by others. Freecam: a camera only, "
-				+ "nothing in the world (mobs can't see or shoot it). Drones with a warhead or a dropper always fly as the entity."));
-		s.add(new Setting.Toggle("Freecam: ghost through blocks", () -> c.freecamGhost, v -> c.freecamGhost = v,
+		s.add(new Setting.Header("Freecam"));
+		s.add(new Setting.Toggle("Ghost through blocks", () -> c.freecamGhost, v -> c.freecamGhost = v,
 			"Freecam passes through terrain instead of colliding (and never crashes)."));
 		s.add(new Setting.Header("Pilot"));
 		s.add(new Setting.Toggle("Exit goggles when hurt", () -> c.exitWhenHurt, v -> c.exitWhenHurt = v));
@@ -389,6 +385,10 @@ public final class SettingsScreens {
 
 	public static Screen recording(Screen parent) {
 		return new SettingsScreen(Component.literal("Recording (DVR)"), parent, SettingsScreens::recordingSettings, ClientConfig::save, 170) {
+			/** The path that's being typed, and when it last changed: looking for ffmpeg after every letter would start it again and again. */
+			private String typed = ClientConfig.get().recording.ffmpegPath;
+			private long typedMillis;
+
 			@Override
 			//? if >=26.1 {
 			protected void extractPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
@@ -396,8 +396,13 @@ public final class SettingsScreens {
 			/*protected void extractPanel(GuiGraphics g, int x, int y, int w, int h) {
 			*///?}
 				ClientConfig.Recording r = ClientConfig.get().recording;
-				FfmpegLocator.locate(r.ffmpegPath);
-				var found = FfmpegLocator.result();
+				if (!typed.equals(r.ffmpegPath)) {
+					typed = r.ffmpegPath;
+					typedMillis = System.currentTimeMillis();
+				}
+				boolean typing = System.currentTimeMillis() - typedMillis < 800;
+				if (!typing) FfmpegLocator.locate(typed);
+				var found = typing ? null : FfmpegLocator.result();
 				int line = y + 4;
 				Gfx.text(g, font, "ffmpeg", x, line, 0xFFFFD060, true);
 				line += 14;
@@ -431,7 +436,7 @@ public final class SettingsScreens {
 						+ "Videos go to the fpv_recordings folder. "
 						+ "Built-in MOV needs nothing installed but files are big. "
 						+ "MP4 uses the graphics card's encoder (NVENC/AMF/QuickSync) when ffmpeg supports it. "
-						+ "Set \"ffmpegPath\" / \"ffmpegArgs\" in config/blockflight/client.json for a custom ffmpeg."), x, line, w, 0xFF909090);
+						+ "Is ffmpeg installed but not found? Type where it is on the left."), x, line, w, 0xFF909090);
 			}
 		};
 	}
@@ -471,6 +476,8 @@ public final class SettingsScreens {
 				+ "than x264, so the game keeps its frame rate."));
 		s.add(new Setting.Number("MOV quality", () -> r.jpegQuality * 100, v -> r.jpegQuality = v / 100, 50, 100, 1, "%.0f%%",
 			"JPEG quality of the built-in MOV encoder. Higher = sharper and bigger files."));
+		s.add(new Setting.Text("ffmpeg path", () -> r.ffmpegPath, v -> r.ffmpegPath = v.trim(), "found by itself",
+			"Only needed if ffmpeg isn't found by itself: the program or the folder it's in, e.g. C:\\Tools\\ffmpeg\\bin"));
 		s.add(new Setting.Header("Start"));
 		s.add(new Setting.Toggle("Auto-record when armed", () -> r.autoRecordWhenArmed, v -> r.autoRecordWhenArmed = v,
 			"Records while the quad is armed, and 2 seconds after disarming."));

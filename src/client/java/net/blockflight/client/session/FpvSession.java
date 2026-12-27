@@ -1,5 +1,6 @@
 package net.blockflight.client.session;
 
+import java.util.UUID;
 import net.blockflight.client.net.ClientNet;
 import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
@@ -276,12 +277,17 @@ public final class FpvSession {
 		return false;
 	}
 
-	/** Whether the radio we'd fly with is linked to a drone that carries a payload. */
+	/** Whether the radio we'd fly with is linked to a drone that carries a payload and is here. (A radio may remember one that's long gone, or far away.) */
 	private static boolean radioLinkedToArmed() {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.player == null) return false;
+		if (mc.player == null || mc.level == null) return false;
 		ItemStack radio = RadioItem.activeRadio(mc.player);
-		return radio != null && ItemData.has(radio, ModComponents.LINKED_ARMED);
+		UUID linked = radio != null ? ItemData.get(radio, ModComponents.LINKED_DRONE) : null;
+		if (linked == null) return false;
+		for (Entity e : mc.level.entitiesForRendering()) {
+			if (e instanceof DroneEntity d && linked.equals(d.getUUID())) return d.hasPayload();
+		}
+		return false;
 	}
 
 	public void requestExit() {
@@ -1392,10 +1398,6 @@ public final class FpvSession {
 		DroneProfile p = flightProfile();
 		if (!p.batteryEnabled || averageCurrent < 0.5) return Double.NaN;
 		return state.batteryCharge * p.batteryCapacityMah / 1000.0 / averageCurrent * 60.0;
-	}
-
-	public FlightMode flightMode() {
-		return input.mode;
 	}
 
 	/** Flying a kamikaze drone (a drone entity with a warhead). */

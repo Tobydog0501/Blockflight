@@ -4,6 +4,7 @@ import net.blockflight.client.render.Gfx;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -21,6 +23,8 @@ import org.jspecify.annotations.Nullable;
 public class SettingsScreen extends FpvBaseScreen {
 	protected static final int ROW = 24;
 	protected static final int TOP = 32;
+	/** Room for the label in front of a text field. */
+	private static final int TEXT_LABEL = 70;
 
 	private Supplier<List<Setting>> settingsFactory;
 	private final Runnable onSave;
@@ -74,6 +78,13 @@ public class SettingsScreen extends FpvBaseScreen {
 			if (!t.tooltip().isEmpty()) btn.setTooltip(Tooltip.create(Component.literal(t.tooltip())));
 		} else if (s instanceof Setting.Choice<?> c) {
 			addChoice(c, x, y);
+		} else if (s instanceof Setting.Text t) {
+			EditBox box = addRenderableWidget(new EditBox(font, x + TEXT_LABEL, y + 1, listWidth - TEXT_LABEL - 1, 18, Component.literal(t.label())));
+			box.setMaxLength(1000);
+			box.setHint(Component.literal(t.hint()).withStyle(ChatFormatting.DARK_GRAY));
+			box.setValue(t.get().get());
+			box.setResponder(t.set());
+			if (!t.tooltip().isEmpty()) box.setTooltip(Tooltip.create(Component.literal(t.tooltip())));
 		} else if (s instanceof Setting.Button b) {
 			addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal(b.label()), btn -> b.onPress().run())
 				.bounds(x, y, listWidth, 20).build());
@@ -112,6 +123,9 @@ public class SettingsScreen extends FpvBaseScreen {
 		for (Setting s : settings) {
 			if (s instanceof Setting.Header h && y >= TOP - 2 && y + 20 <= bottom()) {
 				Gfx.centered(g, font, h.label(), listX + listWidth / 2, y + 8, 0xFFFFD060);
+			}
+			if (s instanceof Setting.Text t && y >= TOP - 2 && y + 20 <= bottom()) {
+				Gfx.text(g, font, t.label(), listX + 4, y + 6, 0xFFFFFFFF, true);
 			}
 			if (s instanceof Setting.Info i && y >= TOP - 2 && y + 20 <= bottom()) {
 				Gfx.text(g, font, i.label(), listX + 4, y + 6, 0xFFB0B0B0, true);

@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 *///?}
 import java.util.function.UnaryOperator;
 import net.blockflight.Blockflight;
+import net.blockflight.client.compat.TaczKeys;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.input.JoystickManager;
 import net.blockflight.rc.ControllerProfile;
@@ -74,6 +75,9 @@ public final class Bindings {
 			boolean keyClicked = false;
 			while (key.consumeClick()) {
 				keyClicked = true;
+			}
+			if (keyClicked && TaczKeys.takes(key)) {
+				keyClicked = false;
 			}
 			if (a == Action.TOGGLE_GOGGLES) {
 				keyClicked |= gogglesPressed;

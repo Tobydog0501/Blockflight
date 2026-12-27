@@ -7,7 +7,7 @@ package net.blockflight.osd;
 public enum OsdElement {
 	FLIGHT_MODE("Flight mode", 0.02, 0.03, Align.LEFT, true),
 	PROFILE_NAME("Profile name", 0.02, 0.08, Align.LEFT, true),
-	ARM_STATUS("Armed / disarmed", 0.50, 0.08, Align.CENTER, true),
+	ARM_STATUS("Armed / disarmed", 0.50, 0.105, Align.CENTER, true),
 	WARNINGS("Warnings", 0.50, 0.17, Align.CENTER, true),
 	HEADING("Compass", 0.50, 0.015, Align.CENTER, true),
 	LINK_QUALITY("Link quality", 0.98, 0.03, Align.RIGHT, true),

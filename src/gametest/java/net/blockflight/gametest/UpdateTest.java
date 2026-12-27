@@ -7,7 +7,7 @@ import java.net.URI;
 import java.util.List;
 import net.blockflight.client.UpdateNotice;
 import net.blockflight.client.config.ClientConfig;
-import net.blockflight.client.config.Json;
+import net.blockflight.config.Json;
 import net.blockflight.client.render.Gfx;
 import net.blockflight.client.screen.FpvMenuScreen;
 import net.blockflight.client.screen.UpdateScreen;

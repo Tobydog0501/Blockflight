@@ -74,8 +74,6 @@ public final class BlockflightForgeClient {
 		}));
 		modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
 			event.registerEntityRenderer(ModEntities.DRONE, DroneRenderer::new);
-			event.registerEntityRenderer(ModEntities.KAMIKAZE_DRONE, DroneRenderer::new);
-			event.registerEntityRenderer(ModEntities.CREATIVE_KAMIKAZE_DRONE, DroneRenderer::new);
 			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, WarheadRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR, RadarRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);

@@ -111,7 +111,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / hitboxes / kamikaze (freecam, update: above): just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / 0.10 / hitboxes / kamikaze (freecam, update: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				Looks.run(ctx, world);
@@ -143,6 +143,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 			if ("interceptor".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				InterceptorTest.run(ctx, world);
+				return;
+			}
+			if ("0.10".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				zeroTen(ctx, world);
 				return;
 			}
 			if ("mobs".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
@@ -252,11 +256,26 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			hitboxes(ctx, world);
 			collider(world);
 			ViewsTest.run(ctx, world);
+			zeroTen(ctx, world);
 		}
 
 		multiplayer(ctx);
 		FreecamCheckTest.onServer(ctx);
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(null));
+	}
+
+	/** What's new in 0.10.0. BLOCKFLIGHT_PARTS=fixes,nets picks some of it. */
+	private static void zeroTen(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		String chosen = System.getenv("BLOCKFLIGHT_PARTS");
+		java.util.Map<String, Runnable> parts = new java.util.LinkedHashMap<>();
+		parts.put("fixes", () -> FixesTest.run(ctx, world));
+		parts.forEach((name, test) -> {
+			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) {
+				long t0 = System.nanoTime();
+				test.run();
+				System.out.printf(java.util.Locale.ROOT, "[blockflight-test] 0.10.0 %s: passed in %.0f s%n", name, (System.nanoTime() - t0) / 1e9);
+			}
+		});
 	}
 
 	/** Hold / Toggle for a radio binding. A 5th axis on the keyboard radio stands in for a 2-position switch. */
@@ -2520,7 +2539,6 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand("kill @e[type=#minecraft:arrows]");
 		world.getServer().runCommand("kill @e[type=item]");
 		world.getServer().runCommand("kill @e[type=blockflight:drone]");
-		world.getServer().runCommand("kill @e[type=blockflight:kamikaze_drone]");
 		ctx.waitTicks(5);
 		assertTrue(shotDown, "an egg pillager (" + pillager + ") should shoot the " + what + " down (" + out + " out, " + up + " up) within 300 ticks");
 		assertTrue(world.getServer().computeOnServer(srv -> srv.overworld().getEntity(id) == null), "the " + what + " the pillager shot must be gone");
@@ -2958,7 +2976,6 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		noBattery(ctx, world);
 		warheadTypes(ctx, world);
 		dropper(ctx, world);
-		legacy(world);
 	}
 
 	private void creativeTab() {
@@ -2966,8 +2983,6 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		net.blockflight.registry.ModItems.creativeTabItems(items::add);
 		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers, radar, its map, screen and alarm, interceptor and missile.
 		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4 + 2, "the Blockflight tab should list 47 items, got " + items.size());
-		assertTrue(items.stream().noneMatch(i -> i.is(net.blockflight.registry.ModItems.KAMIKAZE_DRONE)
-			|| i.is(net.blockflight.registry.ModItems.CREATIVE_KAMIKAZE_DRONE)), "the old kamikaze items are hidden");
 		assertTrue(net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(net.blockflight.registry.ModTabs.MAIN_KEY),
 			"the Blockflight tab is registered");
 	}
@@ -3440,33 +3455,6 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			if (!srv.overworld().getBlockState(p).isAir()) n++;
 		}
 		return n;
-	}
-
-	/** A Kamikaze Drone saved by an older version, and the old items: they become a 5" with a pack and an HE warhead. */
-	private void legacy(TestSingleplayerContext world) {
-		net.minecraft.core.BlockPos base = world.getServer().computeOnServer(srv -> srv.getPlayerList().getPlayers().get(0).blockPosition());
-		world.getServer().runCommand(String.format("summon blockflight:kamikaze_drone %d %d %d {payload_power:8}", base.getX() + 3, base.getY() + 1, base.getZ() - 4));
-		String old = world.getServer().computeOnServer(srv -> {
-			var found = srv.overworld().getEntitiesOfClass(net.blockflight.entity.KamikazeDroneEntity.class,
-				new net.minecraft.world.phys.AABB(base).inflate(8));
-			if (found.size() != 1) return "found " + found.size();
-			var d = found.get(0);
-			String s = d.frame() + " " + d.hasBattery() + " " + d.warhead();
-			d.discard();
-			return s;
-		});
-		assertTrue(old.equals("FIVE true " + Warhead.of(WarheadType.HE, 4)), "an old kamikaze entity loads as a 5\" with a 4-TNT HE warhead, got " + old);
-		String item = world.getServer().computeOnServer(srv -> {
-			var stack = new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.KAMIKAZE_DRONE);
-			stack.set(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, 4);
-			var d = net.blockflight.registry.ModEntities.DRONE.create(srv.overworld(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-			d.copyFromStack(stack);
-			var creative = new net.minecraft.world.item.ItemStack(net.blockflight.registry.ModItems.CREATIVE_KAMIKAZE_DRONE);
-			creative.set(net.blockflight.registry.ModComponents.KAMIKAZE_PAYLOAD, 77);
-			return d.frame() + " " + d.hasBattery() + " " + d.warhead() + " / " + net.blockflight.item.DroneItem.warhead(creative);
-		});
-		assertTrue(item.equals("FIVE true " + Warhead.of(WarheadType.HE, 2) + " / " + Warhead.creative(WarheadType.HE, 77)),
-			"old kamikaze items place as a 5\" with an HE warhead, got " + item);
 	}
 
 	static void assertTrue(boolean cond, String msg) {

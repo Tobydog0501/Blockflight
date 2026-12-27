@@ -37,8 +37,8 @@ public final class ModComponents {
 	*///?}
 
 	/**
-	 * Marks a Radio linked to a drone that carries a payload (a warhead or a dropper), so the client knows to fly the
-	 * real entity (never Freecam). The id is from 0.3.0, when only kamikaze drones had payloads.
+	 * Marks a Radio linked to a drone that carries a payload (a warhead or a dropper), for its tooltip. The id is from 0.3.0,
+	 * when only kamikaze drones had payloads.
 	 */
 	//? if >=1.21.11 {
 	public static final DataComponentType<Unit> LINKED_ARMED = Registry.register(
@@ -54,24 +54,6 @@ public final class ModComponents {
 	);
 	*///?} else {
 	/*public static final ItemComponent<Unit> LINKED_ARMED = new ItemComponent<>("blockflight:linked_kamikaze", Codec.unit(Unit.INSTANCE));
-	*///?}
-
-	/**
-	 * Legacy (before 0.6.0): a Kamikaze Drone's or Creative Kamikaze Drone's blast power. Still read, so those items
-	 * turn into a 5" drone with an HE warhead when placed.
-	 */
-	//? if >=1.20.5 {
-	public static final DataComponentType<Integer> KAMIKAZE_PAYLOAD = Registry.register(
-		BuiltInRegistries.DATA_COMPONENT_TYPE,
-		Blockflight.id("payload"),
-		DataComponentType.<Integer>builder()
-			.persistent(ExtraCodecs.intRange(1, Warhead.CREATIVE_MAX_POWER))
-			.networkSynchronized(ByteBufCodecs.VAR_INT)
-			.build()
-	);
-	//?} else {
-	/*public static final ItemComponent<Integer> KAMIKAZE_PAYLOAD = new ItemComponent<>("blockflight:payload",
-		Codec.intRange(1, Warhead.CREATIVE_MAX_POWER));
 	*///?}
 
 	/** How much TNT a warhead item was crafted with (1..8). Missing = 1. */

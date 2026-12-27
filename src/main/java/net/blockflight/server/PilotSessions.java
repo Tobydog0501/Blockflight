@@ -390,7 +390,7 @@ public final class PilotSessions {
 		DroneEntity drone = null;
 		for (DroneEntity d : DroneEntity.ownedBy(level, player.getUUID())) {
 			// Only a plain 5" with a pack: quick deploy never recalls a drone carrying a payload.
-			if (d.getType() == ModEntities.DRONE && d.frame() == Frame.FIVE && d.hasBattery() && !d.hasPayload() && d.getPilot() == null) {
+			if (d.frame() == Frame.FIVE && d.hasBattery() && !d.hasPayload() && d.getPilot() == null) {
 				drone = d;
 				break;
 			}
@@ -527,7 +527,6 @@ public final class PilotSessions {
 		}
 		// Explosion first, so the pilot's client gets it before the session ends.
 		drone.detonate(level(player), player, x, y, z);
-		RadioItem.unlinkAll(player, drone.getUUID());
 		videoLost(player);
 		end(player, "message.blockflight.detonated");
 	}
@@ -588,8 +587,7 @@ public final class PilotSessions {
 	}
 
 	/**
-	 * A piloted drone was destroyed (shot down, blown up, hit): end the session with the given message and forget the
-	 * link. Called after the drone was removed (and its payload went off, if it did), so the pilot sees that first.
+	 * A piloted drone was destroyed (shot down, blown up, hit, burnt): end the session with the given message. Called after the drone was removed (and its payload went off, if it did), so the pilot sees that first.
 	 */
 	public static void droneDestroyed(ServerLevel level, DroneEntity drone, UUID pilot, String reason) {
 		ServerPlayer player = level.getServer().getPlayerList().getPlayer(pilot);
@@ -600,7 +598,6 @@ public final class PilotSessions {
 		if (session == null || !session.droneUuid.equals(drone.getUUID())) {
 			return;
 		}
-		RadioItem.unlinkAll(player, drone.getUUID());
 		videoLost(player);
 		end(player, reason);
 	}

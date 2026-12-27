@@ -56,7 +56,9 @@ public final class OsdConfig {
 		}
 	}
 
-	public int version = 1;
+	/** 2 = "DISARMED" is clear of the compass (0.10.0). */
+	static final int CURRENT_VERSION = 2;
+	public int version = CURRENT_VERSION;
 	public boolean enabled = true;
 	/** Main OSD color, RGB. */
 	public int color = 0xFFFFFF;
@@ -98,17 +100,6 @@ public final class OsdConfig {
 		elements = defaultElements();
 	}
 
-	/** Builds a config from the pre-0.2 flags that lived in client.json. */
-	public static OsdConfig fromLegacy(boolean showOsd, boolean showSticks, boolean showHorizon, boolean videoStatic, boolean metric) {
-		OsdConfig c = new OsdConfig();
-		c.enabled = showOsd;
-		c.placement(OsdElement.STICKS).enabled = showSticks;
-		c.horizon = showHorizon ? HorizonStyle.DASHED : HorizonStyle.OFF;
-		c.staticStrength = videoStatic ? 1.0 : 0.0;
-		c.metric = metric;
-		return c;
-	}
-
 	/** Repairs values from a hand-edited or older file. */
 	public OsdConfig sanitize() {
 		color &= 0xFFFFFF;
@@ -125,6 +116,11 @@ public final class OsdConfig {
 			fixed.put(e, p == null ? e.defaultPlacement() : p.clamp());
 		}
 		elements = fixed;
+		Placement armed = placement(OsdElement.ARM_STATUS);
+		if (version < 2 && armed.x == 0.50 && armed.y == 0.08) {
+			armed.y = OsdElement.ARM_STATUS.defaultY; // where it was by default, it overlapped the compass at large GUI scales
+		}
+		version = CURRENT_VERSION;
 		return this;
 	}
 

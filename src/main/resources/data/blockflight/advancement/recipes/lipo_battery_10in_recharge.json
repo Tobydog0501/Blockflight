@@ -1,0 +1,27 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_lipo_battery_10in": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "blockflight:lipo_battery_10in"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_lipo_battery_10in"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "blockflight:lipo_battery_10in_recharge"
+    ]
+  }
+}

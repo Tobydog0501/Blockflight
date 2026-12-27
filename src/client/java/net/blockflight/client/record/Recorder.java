@@ -18,6 +18,7 @@ import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.config.ClientConfig;
+import net.blockflight.client.render.Gfx;
 import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.video.FfmpegEncoder;
@@ -284,7 +285,7 @@ public final class Recorder {
 				found = Optional.empty();
 			}
 			if (found.isEmpty()) {
-				throw new IOException("ffmpeg not found. Install it, set \"ffmpegPath\" in config/blockflight/client.json, or pick the MOV format.");
+				throw new IOException("ffmpeg not found. Install it, set its path in K > Recording, or pick the MOV format.");
 			}
 		} else {
 			found = search.getNow(Optional.empty());
@@ -294,7 +295,7 @@ public final class Recorder {
 
 	private void failStart(String reason) {
 		block();
-		chat(Component.literal("Recording failed: " + reason).withStyle(ChatFormatting.RED));
+		Gfx.chat(Component.literal("Recording failed: " + reason).withStyle(ChatFormatting.RED));
 	}
 
 	/** No more recording until the switch or key is used again. */
@@ -364,11 +365,11 @@ public final class Recorder {
 			Throwable err = r.encoder.error();
 			if (err != null) {
 				String hint = r.encoder instanceof FfmpegEncoder ? " (see fpv_recordings/ffmpeg" + Recording.suffix(r.view) + ".log)" : "";
-				chat(Component.literal("Recording failed" + which + ": " + err.getMessage() + hint).withStyle(ChatFormatting.RED));
+				Gfx.chat(Component.literal("Recording failed" + which + ": " + err.getMessage() + hint).withStyle(ChatFormatting.RED));
 				continue;
 			}
 			if (r.undrawable) {
-				chat(Component.literal("Recording ended early" + which + ": this view couldn't be drawn (see logs/latest.log)").withStyle(ChatFormatting.RED));
+				Gfx.chat(Component.literal("Recording ended early" + which + ": this view couldn't be drawn (see logs/latest.log)").withStyle(ChatFormatting.RED));
 			}
 			saved.add(r);
 			lost += r.dropped();
@@ -394,7 +395,7 @@ public final class Recorder {
 		if (lost > 0) {
 			msg.append(Component.literal("  " + lost + " frames dropped - try a lower resolution or frame rate").withStyle(ChatFormatting.YELLOW));
 		}
-		chat(msg);
+		Gfx.chat(msg);
 	}
 
 	/** A view's name in a sentence. */
@@ -414,18 +415,6 @@ public final class Recorder {
 			//?} else {
 			/*.withStyle(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, file.toAbsolutePath().toString())));
 			*///?}
-	}
-
-	private static void chat(Component c) {
-		Minecraft mc = Minecraft.getInstance();
-		//? if >=26.1 {
-		if (mc.gui != null && mc.gui.hud != null) {
-			mc.gui.hud.getChat().addClientSystemMessage(c);
-		//?} else {
-		/*if (mc.gui != null) {
-			mc.gui.getChat().addMessage(c);
-		*///?}
-		}
 	}
 
 	/** Game is closing: finish the files now (frames still on the GPU are lost). */

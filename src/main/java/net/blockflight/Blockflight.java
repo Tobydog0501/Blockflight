@@ -1,7 +1,6 @@
 package net.blockflight;
 
 import net.blockflight.compat.TaczCompat;
-import net.blockflight.config.LegacyConfig;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.network.ModPayloads;
 import net.blockflight.registry.ModBlockEntities;
@@ -27,7 +26,6 @@ public final class Blockflight {
 
 	/** Config, packets and server-side packet handlers. Registries are filled separately (see the loader entry point). */
 	public static void init() {
-		LegacyConfig.migrate();
 		ServerConfig.load();
 		ModPayloads.init();
 		PilotSessions.init();

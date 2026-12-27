@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the item model files and blockstates, and the recipes for drones, LiPos, warheads, the dropper, VTXs, the radar and the interceptor. Run from the repo root."""
+"""Generates the item model files and blockstates, most recipes, and what unlocks each of them in the recipe book. Run from the repo root."""
 import json
 import os
 
@@ -68,8 +68,7 @@ def mesh_item(item, name, poses, part=None, head=None):
 
 FACING_OUT = (-90, 180, 0)   # turned so that its top faces out of an item frame
 # Drones as big as in the world: 5" 30 cm, 3" 19, 7" 40, 10" 56 (the third person hand is 0.9375 of a block's scale).
-for item, name, cm in (("drone_3in", "drone_3in", 19.2), ("drone", "drone_5in", 29.6), ("drone_7in", "drone_7in", 40), ("drone_10in", "drone_10in", 56.2),
-                       ("kamikaze_drone", "drone_5in", 29.6), ("creative_kamikaze_drone", "drone_5in", 29.6)):
+for item, name, cm in (("drone_3in", "drone_3in", 19.2), ("drone", "drone_5in", 29.6), ("drone_7in", "drone_7in", 40), ("drone_10in", "drone_10in", 56.2)):
     k = cm / 93.75
     mesh_item(item, name, display(((14, 28, 0), (-3.2, 4.6, -1.0 - 3 * k), 0.55 + 0.35 * k), ((75, 0, 0), (0, 1.5, -2.0), k * 1.1), 0.35 + 0.5 * k, fixed=(FACING_OUT, (0, 0, 0), 0.95)))
 for size, k in (("3in", 0.7), ("5in", 0.85), ("7in", 1.0), ("10in", 1.15)):
@@ -193,4 +192,25 @@ shaped("drone_alarm", [" G ", "INI", "IRI"], {"G": "minecraft:red_stained_glass"
        "blockflight:drone_alarm")
 shaped("drone_interceptor", ["DID", "IRI", "IBI"], {"D": "minecraft:dispenser", "I": IRON, "R": REDSTONE, "B": "minecraft:iron_block"}, "blockflight:drone_interceptor")
 shaped("interceptor_missile", [" I ", "ITI", "RGR"], {"I": IRON, "T": "minecraft:tnt", "R": REDSTONE, "G": "minecraft:gunpowder"}, "blockflight:interceptor_missile")
+
+# ---------------------------------------------------------------- the recipe book
+def unlock(names, *items):
+    """The recipe book shows these recipes once the player has had one of these items: what's special about the recipe, or what its result goes with."""
+    for name in names if isinstance(names, (list, tuple)) else (names,):
+        has = {"has_" + i.split(":")[1]: {"trigger": "minecraft:inventory_changed", "conditions": {"items": [{"items": [i]}]}} for i in items}
+        write(os.path.join(DATA, "advancement", "recipes", name + ".json"),
+              {"parent": "minecraft:recipes/root", "criteria": has, "requirements": [list(has)], "rewards": {"recipes": ["blockflight:" + name]}})
+
+
+DRONES = ["blockflight:drone_3in", "blockflight:drone", "blockflight:drone_7in", "blockflight:drone_10in"]
+unlock(["drone_3in", "drone", "drone_7in", "drone_10in", "goggles", "radio", "drone_radar"], EYE, *DRONES)
+for size in ("_3in", "", "_7in", "_10in"):
+    unlock("lipo_battery" + size, SLIME, "blockflight:drone" + size)
+    unlock("lipo_battery" + size + "_recharge", "blockflight:lipo_battery" + size)
+unlock(["spare_props", "vtx_1w", "vtx_1g3"], *DRONES)
+unlock("payload_dropper", "minecraft:dropper", *DRONES[1:])
+unlock([kind + "_warhead" + ("" if tnt == 1 else "_%d_tnt" % tnt) for kind in ("he", "thermal", "ap") for tnt in range(1, 9)], "minecraft:tnt")
+unlock(["handheld_jammer", "drone_jammer"], ROD, *DRONES)
+unlock(["radar_map", "radar_screen", "drone_alarm", "drone_interceptor"], "blockflight:drone_radar")
+unlock("interceptor_missile", "blockflight:drone_interceptor")
 print("data written")

@@ -34,14 +34,26 @@ class OsdConfigTest {
 		assertEquals(OsdConfig.TextStyle.SHADOW, c.textStyle);
 	}
 
+	/** Up to 0.9.6 "DISARMED" lay over the compass on a large GUI scale. Whoever left it there gets the new place, whoever has moved it keeps theirs. */
 	@Test
-	void legacyMigration() {
-		OsdConfig c = OsdConfig.fromLegacy(false, true, true, false, false);
-		assertFalse(c.enabled);
-		assertTrue(c.placement(OsdElement.STICKS).enabled);
-		assertEquals(OsdConfig.HorizonStyle.DASHED, c.horizon);
-		assertEquals(0.0, c.staticStrength);
-		assertFalse(c.metric);
+	void disarmedMovesOffTheCompass() {
+		for (int height : new int[] {240, 270, 360, 540}) {
+			int compassBottom = (int) Math.round(OsdElement.HEADING.defaultY * height) + 20;
+			assertTrue(Math.round(OsdElement.ARM_STATUS.defaultY * height) >= compassBottom, "clear of the compass at a height of " + height);
+		}
+		OsdConfig old = new OsdConfig();
+		old.version = 1;
+		old.placement(OsdElement.ARM_STATUS).y = 0.08;
+		assertEquals(OsdElement.ARM_STATUS.defaultY, old.sanitize().placement(OsdElement.ARM_STATUS).y);
+		assertEquals(OsdConfig.CURRENT_VERSION, old.version);
+		OsdConfig moved = new OsdConfig();
+		moved.version = 1;
+		moved.placement(OsdElement.ARM_STATUS).x = 0.4;
+		moved.placement(OsdElement.ARM_STATUS).y = 0.08;
+		assertEquals(0.08, moved.sanitize().placement(OsdElement.ARM_STATUS).y);
+		OsdConfig chosen = new OsdConfig();
+		chosen.placement(OsdElement.ARM_STATUS).y = 0.08;
+		assertEquals(0.08, chosen.sanitize().placement(OsdElement.ARM_STATUS).y, "since then it's the player's choice");
 	}
 
 	@Test

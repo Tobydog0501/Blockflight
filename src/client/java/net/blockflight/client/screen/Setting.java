@@ -28,6 +28,10 @@ public sealed interface Setting {
 		}
 	}
 
+	/** A line of text to type in, with {@code hint} in it while it's empty. */
+	record Text(String label, Supplier<String> get, Consumer<String> set, String hint, String tooltip) implements Setting {
+	}
+
 	/** A read-only row: label on the left, value on the right. */
 	record Info(String label, String value) implements Setting {
 	}

@@ -41,11 +41,6 @@ public final class ModItems {
 	public static final Item DRONE = register("drone", p -> new DroneItem(p, Frame.FIVE), new Item.Properties().stacksTo(1));
 	public static final Item DRONE_7IN = register("drone_7in", p -> new DroneItem(p, Frame.SEVEN), new Item.Properties().stacksTo(1));
 	public static final Item DRONE_10IN = register("drone_10in", p -> new DroneItem(p, Frame.TEN), new Item.Properties().stacksTo(1));
-	/** Legacy (before 0.6.0), no recipe, not in the creative tab: placed, it becomes a 5" drone with an HE warhead. */
-	public static final Item KAMIKAZE_DRONE = register("kamikaze_drone", p -> new DroneItem(p, Frame.FIVE, true), new Item.Properties().stacksTo(1));
-	/** Legacy (before 0.6.0), like {@link #KAMIKAZE_DRONE} with a creative HE warhead. */
-	public static final Item CREATIVE_KAMIKAZE_DRONE = register("creative_kamikaze_drone", p -> new DroneItem(p, Frame.FIVE, true),
-		new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
 	//? if >=1.21.11 {
 	public static final Item GOGGLES = register("goggles", Item::new, new Item.Properties().stacksTo(1).equippable(EquipmentSlot.HEAD));
 	//?} else {
@@ -195,7 +190,7 @@ public final class ModItems {
 
 	/** The items drawn as a 3D model in the hand (all but the blocks, which have block models). */
 	public static Item[] withModels() {
-		return new Item[] {DRONE_3IN, DRONE, DRONE_7IN, DRONE_10IN, KAMIKAZE_DRONE, CREATIVE_KAMIKAZE_DRONE, GOGGLES, RADIO, LIPO_BATTERY_3IN, LIPO_BATTERY,
+		return new Item[] {DRONE_3IN, DRONE, DRONE_7IN, DRONE_10IN, GOGGLES, RADIO, LIPO_BATTERY_3IN, LIPO_BATTERY,
 			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, VTX_1W, VTX_1G3,
 			HANDHELD_JAMMER, RADAR_MAP, INTERCEPTOR_MISSILE};
 	}

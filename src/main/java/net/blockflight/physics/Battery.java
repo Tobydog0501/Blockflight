@@ -116,7 +116,7 @@ public final class Battery {
 		return p.batteryCapacityMah / 1000.0 / Math.max(0.01, amps) * 60.0;
 	}
 
-	/** A pack that suits a drone of this weight and thrust: for profiles made before batteries existed. */
+	/** A pack that suits a drone of this weight and thrust. */
 	public static void fitTo(DroneProfile p) {
 		if (p.massGrams < 60) {
 			p.batteryCells = 1;

@@ -18,10 +18,13 @@ import net.blockflight.client.session.ReplayControls;
 import net.blockflight.client.session.SignalBlocks;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.DroneSounds;
+import net.blockflight.config.Json;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.network.ModPayloads;
 import net.blockflight.physics.FrameSpecs;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 /**
  * Client setup shared by both mod loaders. The loader's client entry point (BlockflightFabricClient /
@@ -87,6 +90,11 @@ public final class BlockflightClient {
 		if (!ReplayModCompat.inReplay()) {
 			tickMod(client);
 			UpdateNotice.tick(client);
+		}
+		if (client.player != null) {
+			for (Json.Broken b : Json.takeBroken()) {
+				Gfx.chat(Component.translatable("message.blockflight.broken_file", b.file(), b.why(), b.keptAs()).withStyle(ChatFormatting.YELLOW));
+			}
 		}
 	}
 

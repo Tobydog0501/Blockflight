@@ -1,0 +1,66 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_dropper": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "minecraft:dropper"
+            ]
+          }
+        ]
+      }
+    },
+    "has_drone": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "blockflight:drone"
+            ]
+          }
+        ]
+      }
+    },
+    "has_drone_7in": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "blockflight:drone_7in"
+            ]
+          }
+        ]
+      }
+    },
+    "has_drone_10in": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "blockflight:drone_10in"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_dropper",
+      "has_drone",
+      "has_drone_7in",
+      "has_drone_10in"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "blockflight:payload_dropper"
+    ]
+  }
+}

@@ -76,13 +76,9 @@ def drone(frame):
     bare = assembled(near, pack=False)
     slot("drone" + ("" if frame == "5in" else "_" + frame), bare, (-0.55, 1.15, -0.9))
     if frame == "5in":
-        # The mod's icon; and the two items from before 0.6.0, a 5" with a warhead.
+        # The mod's icon.
         rows = shade.render(assembled(near), 128, 128, shade.frame(assembled(near), (-0.6, 0.85, -0.95), 22, 0.05), 5, studio=True, background=(0.114, 0.141, 0.188))
         paint.write_png(os.path.join(ROOT, "icon.png"), 128, 128, rows)
-        hung = payloads.Payloads(parts.Paints(6.0)).groups
-        for item_name, part in (("kamikaze_drone", "he"), ("creative_kamikaze_drone", "he_creative")):
-            load = shade.bake(hung[part].move(y=-1.5).faces, pool=1)
-            slot(item_name, bare + load, (-0.75, 0.35, -0.9))
     return name, m.sheet
 
 

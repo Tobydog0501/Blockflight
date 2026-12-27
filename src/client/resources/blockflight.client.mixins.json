@@ -17,6 +17,7 @@
 		"SodiumSortingMixin",
 		"SoundEngineMixin",
 		"TaczGunSoundMixin",
+		"TaczKeysMixin",
 		"ViewAreaAccessor"
 	],
 	"injectors": {

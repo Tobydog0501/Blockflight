@@ -177,27 +177,4 @@ public final class Presets {
 		p.propToughness = 5;
 		return p;
 	}
-
-	/**
-	 * Brings a profile saved by an older version up to date. Returns true if it changed (so it should be saved).
-	 * Profiles from before 0.4.0 get the battery of the preset with the same name, or one that suits their weight.
-	 */
-	public static boolean upgrade(DroneProfile p) {
-		if (p.version >= DroneProfile.CURRENT_VERSION) {
-			return false;
-		}
-		if (p.version < 2) {
-			DroneProfile preset = all().stream().filter(x -> x.name.equals(p.name)).findFirst().orElse(null);
-			if (preset != null) {
-				p.batteryCells = preset.batteryCells;
-				p.batteryCapacityMah = preset.batteryCapacityMah;
-				p.batteryMaxCurrentA = preset.batteryMaxCurrentA;
-				p.batteryResistanceMilliohm = preset.batteryResistanceMilliohm;
-			} else {
-				Battery.fitTo(p);
-			}
-		}
-		p.version = DroneProfile.CURRENT_VERSION;
-		return true;
-	}
 }

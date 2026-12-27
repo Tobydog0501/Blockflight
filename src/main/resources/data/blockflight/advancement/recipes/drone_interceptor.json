@@ -1,0 +1,27 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_drone_radar": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "blockflight:drone_radar"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_drone_radar"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "blockflight:drone_interceptor"
+    ]
+  }
+}

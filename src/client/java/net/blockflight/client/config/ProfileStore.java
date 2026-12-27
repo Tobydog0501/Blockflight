@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import net.blockflight.Blockflight;
+import net.blockflight.config.Json;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.Presets;
 
@@ -38,7 +39,6 @@ public final class ProfileStore {
 					DroneProfile p = Json.read(f, DroneProfile.class);
 					if (p != null) {
 						FILES.put(p, f);
-						if (Presets.upgrade(p)) save(p);
 						PROFILES.add(p.sanitize());
 					}
 				});

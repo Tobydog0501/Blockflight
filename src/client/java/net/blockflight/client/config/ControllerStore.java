@@ -3,6 +3,7 @@ package net.blockflight.client.config;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import net.blockflight.config.Json;
 import net.blockflight.rc.ControllerProfile;
 
 /** Per-controller calibration and bindings in config/blockflight/controllers/<guid>.json. */

@@ -208,14 +208,14 @@ public final class OsdRenderer implements HudElement {
 					show = blinkOn || editor;
 				}
 			}
-			case RANGE -> text = d.distance + "/" + d.range + "m";
+			case RANGE -> text = length(d.distance, cfg.metric).replaceAll("[a-z]", "") + "/" + length(d.range, cfg.metric);
 			case THROTTLE -> text = "THR " + Math.round(d.throttle * 100) + "%";
 			case SPEED -> text = cfg.metric ? Math.round(d.speed * 3.6) + " KM/H" : Math.round(d.speed * 2.237) + " MPH";
 			case VERTICAL_SPEED -> {
 				double vs = cfg.metric ? d.verticalSpeed : d.verticalSpeed * 3.281;
 				text = (vs >= 0 ? "↑" : "↓") + String.format(" %.1f", Math.abs(vs)) + (cfg.metric ? " M/S" : " FT/S");
 			}
-			case ALTITUDE -> text = "ALT " + (cfg.metric ? Math.round(d.altitude) + "m" : Math.round(d.altitude * 3.281) + "ft");
+			case ALTITUDE -> text = "ALT " + length(d.altitude, cfg.metric);
 			case TIMER -> {
 				int secs = (int) d.armedSeconds;
 				text = String.format("%02d:%02d", secs / 60, secs % 60);
@@ -231,12 +231,12 @@ public final class OsdRenderer implements HudElement {
 				color = alert ? warn : color;
 				show = (d.kamikaze || editor) && (!d.payloadArmed || blinkOn || editor);
 			}
-			case HOME -> text = homeArrow(d) + " " + Math.round(Math.sqrt(d.homeDx * d.homeDx + d.homeDz * d.homeDz)) + "m";
+			case HOME -> text = homeArrow(d) + " " + length(Math.sqrt(d.homeDx * d.homeDx + d.homeDz * d.homeDz), cfg.metric);
 			case BATTERY -> {
 				boolean perCell = cfg.perCellVoltage && d.cells > 0;
 				double v = perCell ? d.voltage / d.cells : d.voltage;
 				text = String.format(perCell ? "%.2fV" : "%.1fV", v);
-				boolean low = d.batteryEnabled && !d.watching && d.charge < 0.2;
+				boolean low = d.batteryEnabled && !d.watching && d.batteryLow;
 				color = low ? warn : color;
 				show = (d.batteryEnabled || editor) && (!low || blinkOn || editor);
 			}
@@ -332,6 +332,11 @@ public final class OsdRenderer implements HudElement {
 		Font font = Minecraft.getInstance().font;
 		String t = String.format("%.1fs", p[3] / 20.0);
 		drawText(g, font, cfg, t, x - (int) (font.width(t) * cfg.scale / 2), y + r + 3 * s, cfg.scale, cfg.warningColor, false);
+	}
+
+	/** "42m", or "138ft". */
+	private static String length(double metres, boolean metric) {
+		return metric ? Math.round(metres) + "m" : Math.round(metres * 3.281) + "ft";
 	}
 
 	private static String recText() {

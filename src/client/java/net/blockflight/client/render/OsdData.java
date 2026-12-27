@@ -65,8 +65,8 @@ public final class OsdData {
 	public int cells = 6;
 	public double mahDrawn;
 	public double current;
-	/** Battery charge 0..1. */
-	public double charge = 1;
+	/** The pack is below the pilot's "Low battery warning" setting. */
+	public boolean batteryLow;
 	/** Wind speed (m/s) and where it blows to, relative to the camera's heading (degrees, 0 = away from you). */
 	public double windSpeed;
 	public double windRelative;
@@ -118,7 +118,7 @@ public final class OsdData {
 		d.cells = profile.batteryCells;
 		d.mahDrawn = s.batteryDrawnMah;
 		d.current = s.batteryCurrent;
-		d.charge = s.batteryCharge;
+		d.batteryLow = s.batteryCharge * 100 < profile.lowBatteryPercent;
 		d.propDamage = profile.propDamage;
 		System.arraycopy(s.propHealth, 0, d.props, 0, 4);
 		d.videoChannel = session.kind() == FpvSession.Kind.ENTITY ? ClientConfig.get().videoChannel : -1;
@@ -261,7 +261,6 @@ public final class OsdData {
 		d.cells = 6;
 		d.mahDrawn = 412;
 		d.current = 18.4;
-		d.charge = 0.68;
 		d.windSpeed = 3.4;
 		d.windRelative = 60;
 		d.videoChannel = 2;

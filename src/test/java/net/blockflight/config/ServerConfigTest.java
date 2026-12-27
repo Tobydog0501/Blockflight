@@ -18,63 +18,13 @@ class ServerConfigTest {
 	}
 
 	@Test
-	void untouchedOldBlastGetsTheFullRange() {
-		// Written by 0.3.0/0.3.1: every field, no configVersion, the old default blast of 3.
-		ServerConfig cfg = ServerConfig.parse("{\"quickDeploy\": \"ALWAYS\", \"kamikazeExplosionPower\": 3.0, \"kamikazeBreaksBlocks\": false}");
-		assertEquals(ServerConfig.MAX_EXPLOSION_POWER, cfg.kamikazeMaxExplosionPower);
-		assertEquals(ServerConfig.QuickDeploy.ALWAYS, cfg.quickDeploy);
-		assertEquals(false, cfg.kamikazeBreaksBlocks);
-		assertEquals(ServerConfig.CURRENT_VERSION, cfg.configVersion);
-		// Written by 0.3.2/0.3.3 with the default of 6.
-		assertEquals(ServerConfig.MAX_EXPLOSION_POWER, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 6.0}"));
-		assertEquals(ServerConfig.MAX_EXPLOSION_POWER, cap("{}"));
-	}
-
-	@Test
-	void chosenOldBlastBecomesTheCap() {
-		assertEquals(4.0F, cap("{\"kamikazeExplosionPower\": 4.0}"));
-		assertEquals(0.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 0}"));
-		// Once the file was on version 2, 3 was a deliberate choice.
-		assertEquals(3.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 3.0}"));
-		assertEquals(50.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 50}"));
-		assertEquals(10.0F, cap("{\"configVersion\": 2, \"kamikazeExplosionPower\": 10}"));
-	}
-
-	@Test
-	void untouchedCapFromZeroThreeFourGoesToTheMax() {
-		// 0.3.4 wrote version 3 with a default cap of 10; the Creative Kamikaze Drone now goes up to 500.
-		assertEquals(500.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 10.0}"));
-		assertEquals(7.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 7.0}"));
-		assertEquals(0.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 0}"));
-		// On version 3, 50 was a deliberate choice.
-		assertEquals(50.0F, cap("{\"configVersion\": 3, \"kamikazeMaxExplosionPower\": 50.0}"));
-	}
-
-	@Test
-	void untouchedCapFromZeroThreeFiveGoesToTheMax() {
-		// 0.3.5 wrote version 4 with a default cap of 50.
+	void capDefaultsToTheMostAndIsClamped() {
 		assertEquals(500.0F, ServerConfig.MAX_EXPLOSION_POWER);
-		assertEquals(500.0F, cap("{\"configVersion\": 4, \"kamikazeMaxExplosionPower\": 50.0}"));
-		assertEquals(10.0F, cap("{\"configVersion\": 4, \"kamikazeMaxExplosionPower\": 10.0}"));
-		assertEquals(7.0F, cap("{\"configVersion\": 4, \"kamikazeMaxExplosionPower\": 7.0}"));
-		assertEquals(0.0F, cap("{\"configVersion\": 4, \"kamikazeMaxExplosionPower\": 0}"));
-		// Once on version 5, 50 and 10 are deliberate choices.
-		assertEquals(50.0F, cap("{\"configVersion\": 5, \"kamikazeMaxExplosionPower\": 50.0}"));
-		assertEquals(10.0F, cap("{\"configVersion\": 5, \"kamikazeMaxExplosionPower\": 10.0}"));
-	}
-
-	@Test
-	void capIsClampedAndOldSettingDropped() {
-		assertEquals(500.0F, cap("{\"configVersion\": 5, \"kamikazeMaxExplosionPower\": 5000}"));
-		assertEquals(0.0F, cap("{\"configVersion\": 5, \"kamikazeMaxExplosionPower\": -2}"));
+		assertEquals(500.0F, cap("{}"));
+		assertEquals(500.0F, cap("{\"kamikazeMaxExplosionPower\": 5000}"));
+		assertEquals(0.0F, cap("{\"kamikazeMaxExplosionPower\": -2}"));
 		assertEquals(7.0F, cap("{\"configVersion\": 5, \"kamikazeMaxExplosionPower\": 7}"));
-		// A current file ignores a stray old setting.
-		assertEquals(500.0F, cap("{\"configVersion\": 5, \"kamikazeExplosionPower\": 4.0}"));
-
-		ServerConfig cfg = ServerConfig.parse("{\"kamikazeExplosionPower\": 4.0}");
-		assertNull(cfg.kamikazeExplosionPower);
-		String written = new Gson().toJson(cfg);
-		assertFalse(written.contains("\"kamikazeExplosionPower\""), written);
+		assertEquals(ServerConfig.CURRENT_VERSION, ServerConfig.parse("{\"configVersion\": 5}").configVersion);
 	}
 
 	@Test

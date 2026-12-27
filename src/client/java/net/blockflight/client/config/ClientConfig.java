@@ -1,13 +1,12 @@
 package net.blockflight.client.config;
 
-import com.google.gson.JsonObject;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.blockflight.config.Json;
 import net.blockflight.rc.SwitchMode;
-import org.jspecify.annotations.Nullable;
 
 /** Client preferences, in config/blockflight/client.json. OSD look/layout lives in {@link OsdStore}. */
 public final class ClientConfig {
@@ -255,7 +254,7 @@ public final class ClientConfig {
 			c.keyModes.values().removeIf(m -> m == null);
 			instance = c;
 		}
-		OsdStore.load(Json.readTree(path));
+		OsdStore.load();
 		if (instance.videoChannel < 0 || instance.videoChannel > 7) {
 			instance.videoChannel = new java.util.Random().nextInt(8);
 		}
@@ -269,15 +268,5 @@ public final class ClientConfig {
 
 	private static double clamp(double v, double min, double max, double fallback) {
 		return Double.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
-	}
-
-	/** Reads a boolean from an old client.json, for migrating settings that moved elsewhere. */
-	static boolean legacy(@Nullable JsonObject raw, String key, boolean fallback) {
-		if (raw == null || !raw.has(key)) return fallback;
-		try {
-			return raw.get(key).getAsBoolean();
-		} catch (RuntimeException e) {
-			return fallback;
-		}
 	}
 }

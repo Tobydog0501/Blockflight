@@ -115,7 +115,7 @@ tasks {
 		)
 		inputs.properties(props)
 		// Gradle doesn't see changes to the filters below: bump this when editing them.
-		inputs.property("rewrites", 3)
+		inputs.property("rewrites", 4)
 		filesMatching(listOf("META-INF/mods.toml", "*.mixins.json")) {
 			expand(props)
 		}
@@ -172,7 +172,7 @@ tasks {
 		// 1.20.1 data pack folders have plural names (renamed last: the filters above match the new names).
 		includeEmptyDirs = false
 		eachFile {
-			path = path.replace("/recipe/", "/recipes/").replace("/loot_table/", "/loot_tables/")
+			path = path.replace("/recipe/", "/recipes/").replace("/advancement/", "/advancements/").replace("/loot_table/", "/loot_tables/")
 				.replace("/tags/block/", "/tags/blocks/")
 		}
 

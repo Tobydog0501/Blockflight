@@ -1,13 +1,13 @@
 package net.blockflight.config;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import net.blockflight.platform.Platform;
 import net.blockflight.Blockflight;
@@ -24,17 +24,9 @@ public final class ServerConfig {
 	/** See {@link #freecamCheck}. */
 	public enum FreecamRule { OFF, WARN, KICK }
 
-	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	/** Bumped when a default or a setting changes in a way existing files should pick up (see {@link #migrate}). */
+	/** To be bumped when a default or a setting changes in a way that existing files should pick up. */
 	static final int CURRENT_VERSION = 6;
-	/** The fixed kamikaze blast of 0.3.0/0.3.1 and of 0.3.2/0.3.3. */
-	private static final float LEGACY_DEFAULT_POWER_V1 = 3.0F;
-	private static final float LEGACY_DEFAULT_POWER_V2 = 6.0F;
-	/** The cap's default in 0.3.4, before the Creative Kamikaze Drone could go higher. */
-	private static final float OLD_DEFAULT_MAX_POWER_V3 = 10.0F;
-	/** The cap's default in 0.3.5, when the Creative Kamikaze Drone went up to 50. */
-	private static final float OLD_DEFAULT_MAX_POWER_V4 = 50.0F;
-	/** The Creative Kamikaze Drone's strongest blast; also the highest cap. */
+	/** The Creative Warhead's strongest blast; also the highest cap. */
 	public static final float MAX_EXPLOSION_POWER = 500.0F;
 	/** The brightest flashlight (a light block's highest level). */
 	public static final int MAX_LIGHT_LEVEL = 15;
@@ -56,8 +48,8 @@ public final class ServerConfig {
 	private static final Gson COMPACT = new Gson();
 	private static ServerConfig instance = new ServerConfig();
 
-	/** Format of the file; missing (0) in files written before 0.3.2. */
-	public int configVersion;
+	/** Format of the file. */
+	public int configVersion = CURRENT_VERSION;
 
 	/** Who may spawn/recall a drone and enter FPV with the quick-deploy key (no items needed). */
 	public QuickDeploy quickDeploy = QuickDeploy.CREATIVE_ONLY;
@@ -84,11 +76,6 @@ public final class ServerConfig {
 	 * the creative warhead. (The name is from before 0.6.0, kept so existing files still apply.)
 	 */
 	public float kamikazeMaxExplosionPower = MAX_EXPLOSION_POWER;
-	/**
-	 * Before 0.3.4: the one blast power every kamikaze had. Read only to carry a server owner's choice over to
-	 * {@link #kamikazeMaxExplosionPower}, then dropped from the file.
-	 */
-	@Nullable Float kamikazeExplosionPower;
 	/**
 	 * Warheads change blocks: HE blasts dig a small crater and their fragments shatter glass, thermobaric waves blow out
 	 * glass, doors and other blocks weaker than stone and light fires, AP charges hole walls and spall what's behind.
@@ -172,11 +159,19 @@ public final class ServerConfig {
 				}
 			}
 			FrameSpecs.set(instance.frames);
-			instance.configVersion = CURRENT_VERSION;
-			Files.createDirectories(path.getParent());
-			Files.writeString(path, GSON.toJson(instance));
+			Json.write(path, instance);
 		} catch (IOException | RuntimeException e) {
 			Blockflight.LOGGER.warn("Could not read {}, using defaults", path, e);
+			keep(path);
+		}
+	}
+
+	/** Copies a file that can't be read: rules that are changed in the game are saved over it. */
+	private static void keep(Path path) {
+		try {
+			Files.copy(path, Json.broken(path), StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException e) {
+			Blockflight.LOGGER.warn("Could not copy {}", path, e);
 		}
 	}
 
@@ -202,38 +197,10 @@ public final class ServerConfig {
 		if (cfg == null) {
 			return false;
 		}
-		cfg.configVersion = CURRENT_VERSION;
 		instance = cfg;
 		FrameSpecs.set(cfg.frames);
-		try {
-			Files.createDirectories(path().getParent());
-			Files.writeString(path(), GSON.toJson(instance));
-		} catch (IOException e) {
-			Blockflight.LOGGER.warn("Could not write {}", path(), e);
-		}
+		Json.write(path(), instance);
 		return true;
-	}
-
-	/** Brings a file written by an older version up to date, keeping values the server owner changed. */
-	static void migrate(ServerConfig cfg) {
-		Float legacy = cfg.kamikazeExplosionPower;
-		if (cfg.configVersion < 3 && legacy != null) {
-			// 0.3.4 made the blast depend on the payload. An untouched old default (3 before 0.3.2, then 6) gets the
-			// full range; a power the owner picked (e.g. 0 to turn blasts off) becomes the cap.
-			boolean untouched = legacy == LEGACY_DEFAULT_POWER_V2 || (cfg.configVersion < 2 && legacy == LEGACY_DEFAULT_POWER_V1);
-			if (!untouched) {
-				cfg.kamikazeMaxExplosionPower = legacy;
-			}
-		}
-		cfg.kamikazeExplosionPower = null;
-		boolean untouchedCap = (cfg.configVersion == 3 && cfg.kamikazeMaxExplosionPower == OLD_DEFAULT_MAX_POWER_V3)
-			|| (cfg.configVersion == 4 && cfg.kamikazeMaxExplosionPower == OLD_DEFAULT_MAX_POWER_V4);
-		if (untouchedCap) {
-			// 0.3.5 added the Creative Kamikaze Drone (up to 50) and 0.3.6 raised it to 500; an untouched old cap
-			// follows the new default.
-			cfg.kamikazeMaxExplosionPower = MAX_EXPLOSION_POWER;
-		}
-		cfg.configVersion = CURRENT_VERSION;
 	}
 
 	/** How long a Drone Interceptor's shot takes at a drone this far away (blocks), in ticks. */
@@ -241,7 +208,7 @@ public final class ServerConfig {
 		return (int) Math.round(distance / (interceptorSpeedKmh / 3.6) * 20);
 	}
 
-	/** Reads a config file's contents, updated and sanitized; null for an empty file. */
+	/** Reads a config file's contents, sanitized; null for an empty file. */
 	static @Nullable ServerConfig parse(String json) {
 		return parse(json, null);
 	}
@@ -258,7 +225,7 @@ public final class ServerConfig {
 			JsonObject obj = tree.getAsJsonObject();
 			frames = obj.remove("frames");
 		}
-		ServerConfig cfg = GSON.fromJson(tree, ServerConfig.class);
+		ServerConfig cfg = COMPACT.fromJson(tree, ServerConfig.class);
 		if (cfg == null) {
 			return null;
 		}
@@ -268,7 +235,7 @@ public final class ServerConfig {
 		cfg.frames = FrameSpecs.read(frames);
 		if (cfg.quickDeploy == null) cfg.quickDeploy = QuickDeploy.CREATIVE_ONLY;
 		if (cfg.freecamCheck == null) cfg.freecamCheck = FreecamRule.WARN;
-		migrate(cfg);
+		cfg.configVersion = CURRENT_VERSION;
 		cfg.kamikazeMaxExplosionPower = Float.isFinite(cfg.kamikazeMaxExplosionPower)
 			? Math.max(0, Math.min(MAX_EXPLOSION_POWER, cfg.kamikazeMaxExplosionPower)) : MAX_EXPLOSION_POWER;
 		cfg.droneLightLevel = Math.max(0, Math.min(MAX_LIGHT_LEVEL, cfg.droneLightLevel));

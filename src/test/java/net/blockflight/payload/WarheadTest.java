@@ -156,7 +156,6 @@ class WarheadTest {
 			}
 			assertNull(recipe(type.id + "_warhead_9_tnt"));
 		}
-		assertNull(recipe("kamikaze_drone"), "the kamikaze recipes are gone");
 	}
 
 	private static JsonObject recipe(String name) throws IOException {

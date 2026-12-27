@@ -37,12 +37,14 @@ public class FpvMenuScreen extends FpvBaseScreen {
 		int bw = COLUMN * 2 + 4;
 		int x = width / 2 - bw / 2;
 		int y = 50;
-		addRenderableWidget(Gfx.<ClientConfig.DroneType>cycleButton(t -> Component.literal(t.displayName), ClientConfig.get().droneType)
+		var flyAs = addRenderableWidget(Gfx.<ClientConfig.DroneType>cycleButton(t -> Component.literal(t.displayName), ClientConfig.get().droneType)
 			.withValues(java.util.List.of(ClientConfig.DroneType.values()))
-			.create(x, y, bw, 20, Component.literal("Drone type"), (btn, t) -> {
+			.create(x, y, bw, 20, Component.literal("Fly as"), (btn, t) -> {
 				ClientConfig.get().droneType = t;
 				ClientConfig.save();
 			}));
+		flyAs.setTooltip(Tooltip.create(Component.literal("Drone entity: a real drone in the world, which can crash, be shot and be seen by others. Freecam: a camera only, "
+			+ "nothing in the world (mobs can't see or shoot it). Drones with a warhead or a dropper always fly as the entity.")));
 		row(x, y += ROW, "Calibration", () -> new CalibrationScreen(this), "Switch Bindings", () -> new BindingsScreen(this));
 		row(x, y += ROW, "Drone Profiles", () -> new ProfilesScreen(this), "Physics", () -> SettingsScreens.physics(this));
 		row(x, y += ROW, "Rates & Throttle", () -> new RatesScreen(this), "Battery & Props", () -> SettingsScreens.battery(this));

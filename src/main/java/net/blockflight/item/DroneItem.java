@@ -33,50 +33,27 @@ import org.jspecify.annotations.Nullable;
  * A drone of one frame size. Placed on the clicked block, owned by (and linked to the radio of) the placing player.
  * It keeps its parts as item data: the pack ({@link ModComponents#BATTERY_CHARGE}, missing = no pack), the props, and
  * a warhead or a dropper.
- *
- * <p>The legacy Kamikaze Drone and Creative Kamikaze Drone items (before 0.6.0) are drone items too: placed, they
- * become a 5" drone with a pack and an HE warhead.
  */
 public class DroneItem extends Item {
 	private final Frame frame;
-	private final boolean legacy;
 
 	public DroneItem(Properties properties, Frame frame) {
-		this(properties, frame, false);
-	}
-
-	public DroneItem(Properties properties, Frame frame, boolean legacy) {
 		super(properties);
 		this.frame = frame;
-		this.legacy = legacy;
 	}
 
 	public Frame frame() {
 		return frame;
 	}
 
-	/** The pack's charge, or null if the drone has no pack. Legacy kamikaze items always had one. */
+	/** The pack's charge, or null if the drone has no pack. */
 	public static @Nullable Float batteryCharge(ItemStack stack) {
-		Float charge = ItemData.get(stack, ModComponents.BATTERY_CHARGE);
-		if (charge == null && stack.getItem() instanceof DroneItem d && d.legacy) {
-			return 1F;
-		}
-		return charge;
+		return ItemData.get(stack, ModComponents.BATTERY_CHARGE);
 	}
 
-	/** The warhead the item carries: its own, or a legacy kamikaze item's payload as an HE warhead. */
+	/** The warhead mounted on it, or null. */
 	public static @Nullable Warhead warhead(ItemStack stack) {
-		Warhead w = ItemData.get(stack, ModComponents.WARHEAD);
-		if (w != null) return w;
-		if (stack.is(ModItems.KAMIKAZE_DRONE)) {
-			// 2 power per TNT; kamikazes from before 0.3.4 had no value and carried 3 TNT.
-			return Warhead.of(net.blockflight.payload.WarheadType.HE, ItemData.getOrDefault(stack, ModComponents.KAMIKAZE_PAYLOAD, 6) / 2);
-		}
-		if (stack.is(ModItems.CREATIVE_KAMIKAZE_DRONE)) {
-			return Warhead.creative(net.blockflight.payload.WarheadType.HE,
-				ItemData.getOrDefault(stack, ModComponents.KAMIKAZE_PAYLOAD, Warhead.CREATIVE_DEFAULT_POWER));
-		}
-		return null;
+		return ItemData.get(stack, ModComponents.WARHEAD);
 	}
 
 	@Override
@@ -86,9 +63,6 @@ public class DroneItem extends Item {
 	/*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
 		Consumer<Component> builder = lines::add;
 	*///?}
-		if (legacy) {
-			builder.accept(Component.translatable("tooltip.blockflight.legacy_drone").withStyle(ChatFormatting.GOLD));
-		}
 		appendParts(stack, frame, builder);
 	}
 

@@ -61,6 +61,16 @@ public final class Gfx {
 		*///?}
 	}
 
+	/** Shows a line in the chat that only this player sees. */
+	public static void chat(Component line) {
+		Minecraft mc = Minecraft.getInstance();
+		//? if >=26.1 {
+		if (mc.gui != null && mc.gui.hud != null) mc.gui.hud.getChat().addClientSystemMessage(line);
+		//?} else {
+		/*if (mc.gui != null) mc.gui.getChat().addMessage(line);
+		*///?}
+	}
+
 	/** Minecraft's own question whether to open a link in the browser or to copy it. After that it's back to {@code from}. */
 	public static void openLink(Screen from, URI link) {
 		//? if >=1.21 {

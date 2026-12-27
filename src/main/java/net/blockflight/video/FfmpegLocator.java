@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -12,6 +13,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import net.blockflight.Blockflight;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -102,13 +104,18 @@ public final class FfmpegLocator {
 	static List<String> candidates(String configuredPath) {
 		LinkedHashSet<String> c = new LinkedHashSet<>();
 		if (configuredPath != null && !configuredPath.isBlank()) {
-			Path p = Path.of(configuredPath.trim());
-			// Accept the folder that contains ffmpeg too.
-			if (Files.isDirectory(p)) {
-				c.add(p.resolve(exe()).toString());
-				c.add(p.resolve("bin").resolve(exe()).toString());
-			} else {
-				c.add(p.toString());
+			try {
+				// (Windows' "Copy as path" puts quotes around it.)
+				Path p = Path.of(configuredPath.trim().replaceAll("^\"|\"$", ""));
+				// Accept the folder that contains ffmpeg too.
+				if (Files.isDirectory(p)) {
+					c.add(p.resolve(exe()).toString());
+					c.add(p.resolve("bin").resolve(exe()).toString());
+				} else {
+					c.add(p.toString());
+				}
+			} catch (InvalidPathException e) {
+				Blockflight.LOGGER.info("Not a path to ffmpeg: {}", configuredPath);
 			}
 		}
 		c.add("ffmpeg");
