@@ -2,7 +2,12 @@ package net.blockflight.client.sound;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import net.blockflight.audio.Ears;
+import net.blockflight.audio.Pcm;
+import net.blockflight.audio.SoundMixer;
 import net.blockflight.client.config.ClientConfig;
+import net.blockflight.client.record.FilmSound;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.MotorSound.Place;
@@ -14,6 +19,7 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The sound of one drone's four motors. How fast they turn sets how high it is, and which of two loops is heard: Minecraft plays a sound at most twice as fast or
@@ -45,6 +51,9 @@ final class Motors {
 	private double shift = 1;
 	/** How much of it is heard on board, 0..1. */
 	private float onboard;
+	/** The Doppler effect for each view of a recording. */
+	private final List<Doppler> filmed = new ArrayList<>();
+	private double[] filmShift = {};
 
 	Motors(DroneEntity drone) {
 		this.drone = drone;
@@ -119,14 +128,60 @@ final class Motors {
 	}
 
 	float pitch(boolean high) {
+		return pitch(high, shift);
+	}
+
+	private float pitch(boolean high, double shift) {
 		return (float) Mth.clamp(revs * (1 + drift) / (high ? HIGH : LOW) * shift, 0.5, 2);
 	}
 
+	// ------------------------------------------------------------------ in recordings
+
+	/** Adds the samples of its loops, those that are played and those that only a filmed view hears. */
+	void samples(Set<Pcm> to) {
+		for (Place place : Place.values()) {
+			for (int high = 0; high < 2; high++) {
+				Pcm sound = SoundTap.load(MotorSound.id(drone.frame(), high == 1, place));
+				if (sound != null) to.add(sound);
+			}
+		}
+	}
+
+	/** Every tick of a recording: how its views move against it. */
+	void film(List<Ears> views) {
+		while (filmed.size() < views.size()) filmed.add(new Doppler());
+		filmShift = new double[views.size()];
+		for (int i = 0; i < filmShift.length; i++) {
+			filmShift[i] = filmed.get(i).tick(drone.position().distanceTo(new Vec3(views.get(i).x(), views.get(i).y(), views.get(i).z())));
+		}
+	}
+
+	/** What one view of a recording hears of it. volume: how loud the player has such sounds. */
+	List<SoundMixer.Solo> solos(int index, ClientConfig.@Nullable CameraView view, float volume) {
+		FpvSession s = FpvSession.get();
+		boolean flown = drone == (s.active() ? s.drone() : VideoReceiver.get().drone());
+		Place place = FilmSound.onboard(view, heardOnboard(), flown) ? Place.ONBOARD : Place.OUTSIDE;
+		List<SoundMixer.Solo> out = new ArrayList<>(2);
+		for (int high = 0; high < 2; high++) {
+			Pcm sound = SoundTap.load(MotorSound.id(drone.frame(), high == 1, place));
+			if (sound == null) continue;
+			double shift = index < filmShift.length ? filmShift[index] : 1;
+			out.add(new SoundMixer.Solo(drone.getId() + (high == 1 ? " high " : " low ") + place, sound, drone.getX(), drone.getY(), drone.getZ(),
+				place == Place.ONBOARD ? 0 : MotorSound.range(drone.frame()), (float) loudness(high == 1, place) * volume, pitch(high == 1, shift)));
+		}
+		return out;
+	}
+
 	float volume(boolean high, Place place) {
+		return (float) (Math.sqrt(share(place)) * loudness(high, place));
+	}
+
+	/** How loud a loop is for somebody who hears it from there. */
+	private double loudness(boolean high, Place place) {
 		if (motor < 0.005F) return 0;
 		double f = Mth.clamp((revs - FROM) / (TO - FROM), 0, 1) * Math.PI / 2; // as loud halfway as at both ends
 		double loud = place == Place.ONBOARD ? (0.3 + 0.7 * motor) * ONBOARD_LOUDNESS : (0.2 + 0.8 * motor) * loudness(drone.frame());
-		return (float) (loud * Math.sqrt(share(place)) * (high ? Math.sin(f) : Math.cos(f)));
+		return loud * (high ? Math.sin(f) : Math.cos(f));
 	}
 
 	/** How loud it is up close at full throttle, by frame size: a 5" among the loudest things around, but not the only one that's heard. */

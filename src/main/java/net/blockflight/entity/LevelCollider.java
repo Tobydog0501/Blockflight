@@ -229,7 +229,8 @@ public final class LevelCollider implements Collider {
 		return wayOut(level, box, max, true);
 	}
 
-	private static @Nullable Vec3 wayOut(Level level, AABB box, double max, boolean nets) {
+	/** @param nets whether nets are in the way (they aren't for a camera) */
+	public static @Nullable Vec3 wayOut(Level level, AABB box, double max, boolean nets) {
 		Vec3 way = Vec3.ZERO;
 		for (int push = 0; push <= WAY_OUT_PUSHES; push++) {
 			AABB at = box.move(way);

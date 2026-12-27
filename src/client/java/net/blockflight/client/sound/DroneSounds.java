@@ -1,9 +1,16 @@
 package net.blockflight.client.sound;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import net.blockflight.audio.Pcm;
+import net.blockflight.audio.SoundMixer;
 import net.blockflight.block.entity.AlarmBlockEntity;
+import net.blockflight.client.config.ClientConfig;
+import net.blockflight.client.record.FilmSound;
+import net.blockflight.client.record.Recorder;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.physics.Frame;
 import net.minecraft.client.Minecraft;
@@ -12,6 +19,7 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import org.joml.Vector3d;
+import org.jspecify.annotations.Nullable;
 
 /** Starts and stops the motor sounds of the drones near the listener, and the sirens of the Drone Alarms. */
 public final class DroneSounds {
@@ -44,13 +52,30 @@ public final class DroneSounds {
 				MOTORS.computeIfAbsent(drone.getId(), id -> new Motors(drone));
 			}
 		}
-		MOTORS.values().forEach(m -> m.tick(sounds));
+		FilmSound film = Recorder.get().sound();
+		for (Motors m : MOTORS.values()) {
+			m.tick(sounds);
+			if (film != null) m.film(film.ears());
+		}
 	}
 
 	private static boolean dropped(Motors motors, SoundManager sounds) {
 		boolean lost = motors.lost(sounds);
 		if (lost) motors.silence(sounds); // whatever is left of them: they start again together
 		return lost;
+	}
+
+	/** For a recording: the samples of all motor sounds around. */
+	public static void motorSamples(Set<Pcm> to) {
+		MOTORS.values().forEach(m -> m.samples(to));
+	}
+
+	/** For a recording: the motors as its view number {@code index} hears them. volume: how loud the player has such sounds. */
+	public static List<SoundMixer.Solo> motorSolos(int index, ClientConfig.@Nullable CameraView view, float volume) {
+		if (MOTORS.isEmpty()) return List.of();
+		List<SoundMixer.Solo> out = new ArrayList<>();
+		for (Motors m : MOTORS.values()) out.addAll(m.solos(index, view, volume));
+		return out;
 	}
 
 	/** Called every tick for each Drone Alarm that's on: starts its siren if it isn't wailing yet. It stops by itself. */

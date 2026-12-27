@@ -191,7 +191,7 @@ public final class FpvCamera {
 			}
 		}
 		AABB box = new AABB(eye.x + lo[0], eye.y + lo[1], eye.z + lo[2], eye.x + hi[0], eye.y + hi[1], eye.z + hi[2]).inflate(NEAR_MARGIN);
-		Vec3 way = LevelCollider.wayOut(level, box, MAX_PUSH);
+		Vec3 way = LevelCollider.wayOut(level, box, MAX_PUSH, false);
 		return way != null ? eye.add(way) : eye; // wedged in somewhere: moving it that far would only look odd
 	}
 

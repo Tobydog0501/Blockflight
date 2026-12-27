@@ -190,6 +190,8 @@ public final class ClientConfig {
 		public boolean zoomLineOfSight = true;
 		/** Include the OSD (and the rest of the HUD) in the video, like analog DVR. Off = clean HD-style footage. */
 		public boolean recordOsd = false;
+		/** The videos have sound: each view hears from its own camera. */
+		public boolean sound = true;
 		/** Record automatically while the quad is armed (stops 2 s after disarming). */
 		public boolean autoRecordWhenArmed = false;
 		/** Built-in MOV only: JPEG quality 0.1..1. */

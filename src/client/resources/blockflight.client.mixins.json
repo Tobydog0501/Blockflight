@@ -5,6 +5,7 @@
 	"compatibilityLevel": "JAVA_${java}",
 	"client": [
 		"CameraMixin",
+		"ChannelMixin",
 		"GameRendererMixin",
 		"HitboxRendererMixin",
 		"MinecraftMixin",
@@ -15,7 +16,10 @@
 		"RecordingIndicatorMixin",
 		"ReplayOverlayMixin",
 		"SodiumSortingMixin",
+		"SoundBufferMixin",
+		"SoundEngineAccessor",
 		"SoundEngineMixin",
+		"SoundManagerAccessor",
 		"TaczGunSoundMixin",
 		"TaczKeysMixin",
 		"ViewAreaAccessor"

@@ -15,6 +15,8 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
+import net.blockflight.audio.SoundMixer;
+import net.blockflight.audio.SoundTrack;
 
 /**
  * Built-in encoder that needs nothing installed: every frame becomes a JPEG (encoded in parallel),
@@ -77,6 +79,32 @@ public final class MjpegMovEncoder extends VideoEncoder<byte[]> {
 	@Override
 	protected void finish() throws IOException {
 		mov.close();
+	}
+
+	/** Where the video's sound goes. It has to be complete before the video is closed. */
+	public SoundTrack.Sink sound() {
+		return new SoundTrack.Sink() {
+			/** Half a second at once. */
+			private final byte[] piece = new byte[SoundMixer.RATE / 2 * 4];
+			private int filled;
+
+			@Override
+			public void write(byte[] pcm, int length) throws IOException {
+				for (int at = 0; at < length; ) {
+					int n = Math.min(piece.length - filled, length - at);
+					System.arraycopy(pcm, at, piece, filled, n);
+					filled += n;
+					at += n;
+					if (filled == piece.length) close();
+				}
+			}
+
+			@Override
+			public void close() throws IOException {
+				mov.addSound(piece, filled, SoundMixer.RATE);
+				filled = 0;
+			}
+		};
 	}
 
 	/** Per-thread image + JPEG writer, reused for every frame. */

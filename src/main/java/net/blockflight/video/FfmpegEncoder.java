@@ -3,7 +3,9 @@ package net.blockflight.video;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -62,6 +64,42 @@ public final class FfmpegEncoder extends VideoEncoder<byte[]> {
 		cmd.addAll(splitArgs(args == null || args.isBlank() ? DEFAULT_ARGS : args));
 		cmd.add(file.toAbsolutePath().toString());
 		return cmd;
+	}
+
+	/** The command that puts a sound file into a video. The pictures are copied as they are. */
+	public static List<String> joinCommand(String ffmpeg, Path video, Path sound, Path out) {
+		return List.of(ffmpeg, "-hide_banner", "-nostdin", "-y", "-i", video.toAbsolutePath().toString(), "-i", sound.toAbsolutePath().toString(), "-map", "0:v:0", "-map", "1:a:0",
+			"-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out.toAbsolutePath().toString());
+	}
+
+	/**
+	 * Puts the sound that was recorded beside a finished video into it, and removes the sound file. If that fails, both files stay as they are.
+	 *
+	 * @param log ffmpeg's messages are added to it
+	 */
+	public static void join(String ffmpeg, Path video, Path sound, Path log, long timeoutMs) throws IOException {
+		String name = video.getFileName().toString();
+		int dot = name.lastIndexOf('.');
+		Path out = video.resolveSibling(name.substring(0, dot) + "_joining" + name.substring(dot));
+		Process p = new ProcessBuilder(joinCommand(ffmpeg, video, sound, out))
+			.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.appendTo(log.toFile())).start();
+		try {
+			p.getOutputStream().close();
+			if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+				p.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
+				throw new IOException("ffmpeg did not finish within " + timeoutMs / 1000 + " s");
+			}
+			if (p.exitValue() != 0) throw new IOException("ffmpeg exited with code " + p.exitValue());
+			if (Files.size(out) == 0) throw new IOException("ffmpeg wrote an empty file");
+			Files.move(out, video, StandardCopyOption.REPLACE_EXISTING);
+			Files.delete(sound);
+		} catch (InterruptedException e) {
+			p.destroyForcibly();
+			Thread.currentThread().interrupt();
+			throw new IOException("interrupted", e);
+		} finally {
+			Files.deleteIfExists(out);
+		}
 	}
 
 	/** Splits a command line on whitespace, honoring "double" and 'single' quotes. */

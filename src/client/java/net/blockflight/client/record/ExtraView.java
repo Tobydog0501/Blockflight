@@ -39,6 +39,11 @@ final class ExtraView {
 		return placed && view != ClientConfig.CameraView.FPV;
 	}
 
+	/** Where the last picture was taken from. */
+	FpvCamera camera() {
+		return camera;
+	}
+
 	/** Goes where the screen's camera is: that one has filmed this view until now. */
 	void takeOver(FpvCamera screen) {
 		camera.copy(screen);

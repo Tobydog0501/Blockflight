@@ -280,6 +280,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		parts.put("motors", () -> MotorTest.run(ctx, world));
 		parts.put("nets", () -> NetTest.run(ctx, world));
 		parts.put("fiber", () -> FiberTest.run(ctx, world));
+		parts.put("film", () -> FilmSoundTest.run(ctx, world));
 		parts.forEach((name, test) -> {
 			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) {
 				long t0 = System.nanoTime();
@@ -396,6 +397,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				"case \"$*\" in",
 				"  *-version*) echo 'ffmpeg version 0.0-blockflight-test'; exit 0 ;;",
 				"  *-encoders*) exit 0 ;;",
+				"  *'-c:v copy'*) [ -f \"$(dirname \"$last\")/no_joining\" ] && exit 1; cp \"$5\" \"$last\"; cp \"$7\" \"$5.joined.wav\"; exit 0 ;;", // the sound goes in
 				"esac",
 				"printf '%s\\n' \"$@\" > \"$last.args\"",
 				"[ -f \"$(dirname \"$last\")/slow_${last##*_}\" ] && sleep 4", // an encoder that falls behind, e.g. slow_chase.mp4

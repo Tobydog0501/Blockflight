@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.blockflight.Blockflight;
+import net.blockflight.audio.SoundTrack;
 import net.blockflight.client.BlockflightClient;
 import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
@@ -64,6 +65,8 @@ public final class Recorder {
 	private int fps;
 	/** What time it is in the videos. */
 	private @Nullable FilmClock clock;
+	/** What they hear, or null: the videos have no sound. */
+	private @Nullable FilmSound sound;
 	private long endSlot;
 	private int stopFrames;
 	private @Nullable Path lastSaved;
@@ -85,6 +88,11 @@ public final class Recorder {
 
 	public boolean isRecording() {
 		return state == State.RECORDING;
+	}
+
+	/** The sound of the recording that's running, or null. */
+	public @Nullable FilmSound sound() {
+		return sound;
 	}
 
 	/** The most recent successfully saved video (null if none yet this session). If there were several, the first of them. */
@@ -185,6 +193,10 @@ public final class Recorder {
 					beginStop();
 					return;
 				}
+				if (!afterGui && sound != null && clock != null) {
+					long now = System.nanoTime();
+					sound.frame(now, clock.seconds(now));
+				}
 				long slot = slot();
 				for (Recording r : recordings) {
 					if (r.withHud == afterGui && !r.needsDrawing()) r.capture(target, slot);
@@ -219,6 +231,7 @@ public final class Recorder {
 		Minecraft mc = Minecraft.getInstance();
 		ClientConfig.Recording cfg = ClientConfig.get().recording;
 		List<Recording> started = new ArrayList<>();
+		List<SoundTrack.Sink> sinks = new ArrayList<>();
 		try {
 			int[] size = outputSize(target.width, target.height, cfg.resolution);
 			Path dir = mc.gameDirectory.toPath().resolve("fpv_recordings");
@@ -233,15 +246,24 @@ public final class Recorder {
 				Path file = dir.resolve(name + Recording.suffix(view) + "." + ext);
 				Recording r = new Recording(view, size[0], size[1], cfg, ffmpeg, file, views.size());
 				started.add(r);
-				Blockflight.LOGGER.info("FPV recorder: recording {}", r);
+				if (cfg.sound) sinks.add(r.openSound());
+				Blockflight.LOGGER.info("FPV recorder: recording {}{}", r, cfg.sound ? "" : ", without sound");
 			}
 		} catch (Exception | LinkageError e) {
 			Blockflight.LOGGER.warn("FPV recorder: could not start", e);
+			for (SoundTrack.Sink s : sinks) {
+				try {
+					s.close();
+				} catch (IOException ignored) {
+					// its file goes with the video
+				}
+			}
 			for (Recording r : started) r.abandon(retiring);
 			failStart(e.getMessage() == null ? e.toString() : e.getMessage());
 			return;
 		}
 		recordings = started;
+		sound = sinks.isEmpty() ? null : new FilmSound(started, sinks);
 		turns = new ViewTurns(started.size(), fps, mostFrames(mc));
 		clock = new FilmClock(fps, System.nanoTime());
 		stopFrames = 0;
@@ -339,13 +361,17 @@ public final class Recorder {
 	private void finishInBackground(List<Recording> done) {
 		boolean less = reduced();
 		long end = endSlot;
+		FilmSound heard = endSound(done, done.size() == recordings.size());
 		AtomicInteger left = new AtomicInteger(done.size());
 		for (Recording r : done) {
 			r.release(retiring);
 			finishing.add(r.encoder);
 			Thread t = new Thread(() -> {
 				try {
+					// A MOV file has to have all of its sound before it's closed.
+					if (heard != null) r.soundError = heard.await(r, 30_000);
 					r.encoder.close(end, 120_000);
+					if (heard != null) r.joinSound();
 				} finally {
 					finishing.remove(r.encoder);
 					if (left.decrementAndGet() == 0) Minecraft.getInstance().execute(() -> report(done, less));
@@ -354,6 +380,18 @@ public final class Recorder {
 			t.setDaemon(true);
 			t.start();
 		}
+	}
+
+	/** These videos are as long as they'll be, and so is their sound. all: the whole recording ends. Returns what's still finishing it. */
+	private @Nullable FilmSound endSound(List<Recording> done, boolean all) {
+		FilmSound s = sound;
+		if (s == null) return null;
+		for (Recording r : done) s.end(r, endSlot / (double) fps);
+		if (all) {
+			s.close();
+			sound = null;
+		}
+		return s;
 	}
 
 	/** Tells the pilot which files there are, with links to them. */
@@ -370,6 +408,11 @@ public final class Recorder {
 			}
 			if (r.undrawable) {
 				Gfx.chat(Component.literal("Recording ended early" + which + ": this view couldn't be drawn (see logs/latest.log)").withStyle(ChatFormatting.RED));
+			}
+			if (r.soundError != null) {
+				Path file = r.soundFile();
+				Gfx.chat(Component.literal("The sound couldn't be put into the video" + which + ": " + r.soundError.getMessage()
+					+ (file == null ? "" : ". It's beside it, as " + file.getFileName())).withStyle(ChatFormatting.YELLOW));
 			}
 			saved.add(r);
 			lost += r.dropped();
@@ -419,19 +462,23 @@ public final class Recorder {
 
 	/** Game is closing: finish the files now (frames still on the GPU are lost). */
 	public void shutdown() {
+		List<Recording> closingRecordings = List.of();
 		for (FrameGrabber g : retiring) g.closeNow();
 		retiring.clear();
 		if (state != State.IDLE) {
 			if (state == State.RECORDING) beginStop();
 			List<Recording> last = recordings;
+			FilmSound heard = endSound(last, true);
 			recordings = List.of();
 			turns = null;
 			clock = null;
 			state = State.IDLE;
 			for (Recording r : last) {
 				r.releaseNow();
+				if (heard != null) r.soundError = heard.await(r, 5_000);
 				finishing.add(r.encoder);
 			}
+			closingRecordings = heard == null ? List.of() : last;
 		}
 		// All at the same time, so that it doesn't take longer for several.
 		long end = endSlot;
@@ -444,6 +491,7 @@ public final class Recorder {
 		}
 		try {
 			for (Thread t : closing) t.join(15_000);
+			for (Recording r : closingRecordings) r.joinSound();
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}

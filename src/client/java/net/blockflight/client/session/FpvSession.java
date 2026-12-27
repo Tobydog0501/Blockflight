@@ -1357,6 +1357,20 @@ public final class FpvSession {
 		return hearFromPilot() ? INSTANCE.pilotEye(1F) : cameraPosition();
 	}
 
+	/** Which way their right ear points (unit vector). */
+	public static Vec3 listenerRight() {
+		if (hearFromPilot()) return INSTANCE.pilotLook().cross(INSTANCE.pilotUp());
+		Minecraft mc = Minecraft.getInstance();
+		//? if >=26.1 {
+		var left = mc.gameRenderer.mainCamera().leftVector();
+		//?} elif >=1.21.11 {
+		/*var left = mc.gameRenderer.getMainCamera().leftVector();
+		*///?} else {
+		/*var left = mc.gameRenderer.getMainCamera().getLeftVector();
+		*///?}
+		return new Vec3(-left.x(), -left.y(), -left.z());
+	}
+
 	private static Vec3 cameraPosition() {
 		Minecraft mc = Minecraft.getInstance();
 		//? if >=26.1 {

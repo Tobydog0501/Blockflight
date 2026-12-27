@@ -494,6 +494,9 @@ public final class SettingsScreens {
 		s.add(new Setting.Choice<>("Frame rate", List.of(30, 60), () -> r.fps, v -> r.fps = v, v -> v + " fps", false));
 		s.add(new Setting.Toggle("Record OSD", () -> r.recordOsd, v -> r.recordOsd = v,
 			"On: the video shows the OSD, like analog DVR. Off: clean camera footage, like HD goggles. The chase and line-of-sight views are always clean."));
+		s.add(new Setting.Toggle("Record sound", () -> r.sound, v -> r.sound = v,
+			"Each filmed view hears from its own camera: loud on board, faint from far away. A video of your screen has what you hear. Your master volume doesn't matter, "
+				+ "unless it's 0: then the game plays no sounds at all."));
 		s.add(new Setting.Toggle("GPU encoder", () -> r.hardwareEncoder, v -> r.hardwareEncoder = v,
 			"MP4: use the graphics card's video encoder (NVENC/AMF/QuickSync) when ffmpeg supports it. Much less CPU load "
 				+ "than x264, so the game keeps its frame rate."));

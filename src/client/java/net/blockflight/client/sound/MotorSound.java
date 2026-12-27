@@ -5,6 +5,7 @@ import net.blockflight.Blockflight;
 import net.blockflight.physics.Frame;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -71,7 +72,11 @@ final class MotorSound extends AbstractTickableSoundInstance {
 
 	/** A client-only event (in sounds.json, not the registry). */
 	static SoundEvent event(Frame frame, boolean high, Place place) {
-		return SoundEvent.createVariableRangeEvent(Blockflight.id("motor." + frame.id + (high ? ".high." : ".low.") + place.id));
+		return SoundEvent.createVariableRangeEvent(id(frame, high, place));
+	}
+
+	static Identifier id(Frame frame, boolean high, Place place) {
+		return Blockflight.id("motor." + frame.id + (high ? ".high." : ".low.") + place.id);
 	}
 
 	/**

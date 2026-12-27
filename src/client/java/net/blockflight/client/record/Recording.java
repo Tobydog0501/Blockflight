@@ -10,6 +10,9 @@ import java.util.Locale;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.blockflight.Blockflight;
+import net.blockflight.audio.SoundMixer;
+import net.blockflight.audio.SoundTrack;
+import net.blockflight.audio.WavWriter;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.video.FfmpegEncoder;
@@ -43,6 +46,12 @@ final class Recording {
 	/** It ended because its view couldn't be drawn. */
 	boolean undrawable;
 
+	/** Where ffmpeg is, for an MP4, and the file its sound is written to until it's put into the video. */
+	private final @Nullable String ffmpeg;
+	private final Path wav;
+	/** What went wrong with the sound: the video is fine without it. */
+	@Nullable IOException soundError;
+
 	private final FrameGrabber grabber;
 	private final ConcurrentLinkedQueue<byte[]> pool = new ConcurrentLinkedQueue<>();
 	private final AtomicInteger pooled = new AtomicInteger();
@@ -67,6 +76,9 @@ final class Recording {
 	Recording(ClientConfig.@Nullable CameraView view, int w, int h, ClientConfig.Recording cfg, FfmpegLocator.@Nullable Found ffmpeg, Path file, int files)
 		throws IOException {
 		this.view = view;
+		this.ffmpeg = ffmpeg == null ? null : ffmpeg.path();
+		String name = file.getFileName().toString();
+		wav = file.resolveSibling(name.substring(0, name.lastIndexOf('.')) + ".wav");
 		extra = view == null ? null : new ExtraView(view);
 		withHud = cfg.recordOsd && (view == null || view == ClientConfig.CameraView.FPV);
 
@@ -108,6 +120,31 @@ final class Recording {
 			grabber.close();
 			throw e;
 		}
+	}
+
+	/** Where its sound goes: into the MOV file right away, or beside an MP4 until that's finished. */
+	SoundTrack.Sink openSound() throws IOException {
+		return encoder instanceof MjpegMovEncoder mov ? mov.sound() : new WavWriter(wav, SoundMixer.RATE);
+	}
+
+	/** After its sound and its pictures are complete: puts the sound of an MP4 into it. */
+	void joinSound() {
+		if (ffmpeg == null || !Files.exists(wav)) return;
+		try {
+			if (encoder.error() != null) {
+				Files.delete(wav);
+			} else if (soundError == null) {
+				FfmpegEncoder.join(ffmpeg, encoder.file, wav, log(encoder.file), 300_000);
+			}
+		} catch (IOException e) {
+			Blockflight.LOGGER.warn("FPV recorder: could not put {} into {}", wav.getFileName(), encoder.file.getFileName(), e);
+			soundError = e;
+		}
+	}
+
+	/** The file with its sound, if that's still beside the video. */
+	@Nullable Path soundFile() {
+		return Files.exists(wav) ? wav : null;
 	}
 
 	/**
@@ -224,6 +261,7 @@ final class Recording {
 		encoder.close(0, 5000);
 		try {
 			Files.deleteIfExists(encoder.file);
+			if (ffmpeg != null) Files.deleteIfExists(wav);
 		} catch (IOException e) {
 			Blockflight.LOGGER.debug("FPV recorder: could not delete {}", encoder.file, e);
 		}

@@ -12,9 +12,9 @@ import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 
 /**
- * Minimal QuickTime (.mov) muxer for a single video track whose samples are independent images
- * (Motion-JPEG, fourcc {@code jpeg} "Photo - JPEG"). Samples are streamed into {@code mdat}; the
- * {@code moov} index is written on {@link #close()}.
+ * Minimal QuickTime (.mov) muxer for a video track whose samples are independent images
+ * (Motion-JPEG, fourcc {@code jpeg} "Photo - JPEG"), and a sound track with plain 16-bit stereo samples if there's any sound.
+ * Samples are streamed into {@code mdat}; the {@code moov} index is written on {@link #close()}. Pictures and sound may come from different threads.
  *
  * <p>Sample durations are in units of 1/{@code timescale} s, so a constant-frame-rate video with
  * timescale = fps can stretch a frame over several frame slots without storing it twice.
@@ -37,6 +37,14 @@ public final class MovWriter implements Closeable {
 	private int[] durations = new int[1024];
 	private int count;
 	private boolean closed;
+
+	/** Frames of sound a second, and how many there are. */
+	private int soundRate;
+	private long soundFrames;
+	/** Where each piece of sound is, and how many frames it has. */
+	private long[] soundOffsets = new long[256];
+	private int[] soundSizes = new int[256];
+	private int soundCount;
 
 	public MovWriter(Path path, int width, int height, int timescale) throws IOException {
 		this(path, width, height, timescale, "jpeg", "Photo - JPEG");
@@ -71,7 +79,7 @@ public final class MovWriter implements Closeable {
 		addSample(data, 0, data.length, duration);
 	}
 
-	public void addSample(byte[] data, int off, int len, int duration) throws IOException {
+	public synchronized void addSample(byte[] data, int off, int len, int duration) throws IOException {
 		if (closed) throw new IOException("closed");
 		if (duration <= 0) throw new IllegalArgumentException("duration must be > 0");
 		if (count == offsets.length) {
@@ -87,8 +95,24 @@ public final class MovWriter implements Closeable {
 		writeFully(ByteBuffer.wrap(data, off, len));
 	}
 
+	/** Appends sound: 16-bit stereo, little-endian. It starts with the first picture. The more at once, the shorter the index. */
+	public synchronized void addSound(byte[] pcm, int len, int rate) throws IOException {
+		if (closed) throw new IOException("closed");
+		if (len <= 0) return;
+		if (soundCount == soundOffsets.length) {
+			soundOffsets = Arrays.copyOf(soundOffsets, soundCount * 2);
+			soundSizes = Arrays.copyOf(soundSizes, soundCount * 2);
+		}
+		soundRate = rate;
+		soundOffsets[soundCount] = position;
+		soundSizes[soundCount] = len / 4;
+		soundCount++;
+		soundFrames += len / 4;
+		writeFully(ByteBuffer.wrap(pcm, 0, len));
+	}
+
 	/** Total length in timescale units. */
-	public long totalDuration() {
+	public synchronized long totalDuration() {
 		long d = 0;
 		for (int i = 0; i < count; i++) d += durations[i];
 		return d;
@@ -96,7 +120,7 @@ public final class MovWriter implements Closeable {
 
 	/** Writes the index and closes the file. The file is only playable after this. */
 	@Override
-	public void close() throws IOException {
+	public synchronized void close() throws IOException {
 		if (closed) return;
 		closed = true;
 		try {
@@ -119,13 +143,14 @@ public final class MovWriter implements Closeable {
 		mvhd.u32(0); // version + flags
 		mvhd.u32(0).u32(0); // creation / modification time
 		mvhd.u32(MOVIE_TIMESCALE);
-		mvhd.u32(movieDuration);
+		long soundDuration = soundCount == 0 ? 0 : soundFrames * MOVIE_TIMESCALE / soundRate;
+		mvhd.u32(Math.max(movieDuration, soundDuration));
 		mvhd.u32(0x00010000); // preferred rate 1.0
 		mvhd.u16(0x0100); // preferred volume 1.0
 		mvhd.zeros(10);
 		matrix(mvhd);
 		mvhd.zeros(24); // preview time/duration, poster time, selection time/duration, current time
-		mvhd.u32(2); // next track id
+		mvhd.u32(soundCount == 0 ? 2 : 3); // next track id
 
 		Box tkhd = new Box("tkhd");
 		tkhd.u32(0x0000000F); // version 0, flags: enabled | in movie | in preview | in poster
@@ -153,14 +178,6 @@ public final class MovWriter implements Closeable {
 		vmhd.u32(0x00000001);
 		vmhd.u16(0x0040); // graphics mode: dither copy
 		vmhd.u16(0x8000).u16(0x8000).u16(0x8000);
-
-		Box dhlr = handler("dhlr", "alis", "DataHandler");
-
-		Box alis = new Box("alis");
-		alis.u32(0x00000001); // self reference: media is in this file
-		Box dref = new Box("dref");
-		dref.u32(0).u32(1).child(alis);
-		Box dinf = new Box("dinf").child(dref);
 
 		Box entry = new Box(fourcc);
 		entry.zeros(6);
@@ -212,10 +229,80 @@ public final class MovWriter implements Closeable {
 		for (int i = 0; i < count; i++) co64.u64(offsets[i]);
 
 		Box stbl = new Box("stbl").child(stsd).child(stts).child(stsc).child(stsz).child(co64);
-		Box minf = new Box("minf").child(vmhd).child(dhlr).child(dinf).child(stbl);
+		Box minf = new Box("minf").child(vmhd).child(handler("dhlr", "alis", "DataHandler")).child(dataInThisFile()).child(stbl);
 		Box mdia = new Box("mdia").child(mdhd).child(hdlr).child(minf);
 		Box trak = new Box("trak").child(tkhd).child(mdia);
-		return new Box("moov").child(mvhd).child(trak).bytes();
+		Box moov = new Box("moov").child(mvhd).child(trak);
+		if (soundCount > 0) moov.child(soundTrack(soundDuration));
+		return moov.bytes();
+	}
+
+	private static Box dataInThisFile() {
+		Box alis = new Box("alis");
+		alis.u32(0x00000001); // self reference: media is in this file
+		Box dref = new Box("dref");
+		dref.u32(0).u32(1).child(alis);
+		return new Box("dinf").child(dref);
+	}
+
+	private Box soundTrack(long movieDuration) {
+		Box tkhd = new Box("tkhd");
+		tkhd.u32(0x0000000F);
+		tkhd.u32(0).u32(0);
+		tkhd.u32(2); // track id
+		tkhd.u32(0);
+		tkhd.u32(movieDuration);
+		tkhd.zeros(8);
+		tkhd.u16(0).u16(0).u16(0x0100).u16(0); // layer, alternate group, volume 1.0, reserved
+		matrix(tkhd);
+		tkhd.u32(0).u32(0);
+
+		Box mdhd = new Box("mdhd");
+		mdhd.u32(0);
+		mdhd.u32(0).u32(0);
+		mdhd.u32(soundRate);
+		mdhd.u32(soundFrames);
+		mdhd.u16(0x55C4);
+		mdhd.u16(0);
+
+		Box smhd = new Box("smhd");
+		smhd.u32(0).u16(0).u16(0); // balance: middle
+
+		Box entry = new Box("sowt"); // plain samples, little-endian
+		entry.zeros(6);
+		entry.u16(1); // data reference index
+		entry.u16(0).u16(0).u32(0); // version, revision, vendor
+		entry.u16(2).u16(16); // channels, bits
+		entry.u16(0).u16(0); // compression id, packet size
+		entry.u32((long) soundRate << 16);
+		Box stsd = new Box("stsd");
+		stsd.u32(0).u32(1).child(entry);
+
+		Box stts = new Box("stts");
+		stts.u32(0).u32(1).u32(soundFrames).u32(1);
+
+		// Runs of pieces that are equally long.
+		Box runs = new Box("runs");
+		int entries = 0;
+		for (int i = 0; i < soundCount; i++) {
+			if (i > 0 && soundSizes[i] == soundSizes[i - 1]) continue;
+			runs.u32(i + 1).u32(soundSizes[i]).u32(1);
+			entries++;
+		}
+		Box stsc = new Box("stsc");
+		stsc.u32(0).u32(entries).content(runs);
+
+		Box stsz = new Box("stsz");
+		stsz.u32(0).u32(4).u32(soundFrames); // every frame has 4 bytes
+
+		Box co64 = new Box("co64");
+		co64.u32(0).u32(soundCount);
+		for (int i = 0; i < soundCount; i++) co64.u64(soundOffsets[i]);
+
+		Box stbl = new Box("stbl").child(stsd).child(stts).child(stsc).child(stsz).child(co64);
+		Box minf = new Box("minf").child(smhd).child(handler("dhlr", "alis", "DataHandler")).child(dataInThisFile()).child(stbl);
+		Box mdia = new Box("mdia").child(mdhd).child(handler("mhlr", "soun", "SoundHandler")).child(minf);
+		return new Box("trak").child(tkhd).child(mdia);
 	}
 
 	private static Box handler(String type, String subtype, String name) {
@@ -306,6 +393,12 @@ public final class MovWriter implements Closeable {
 		Box raw(byte[] b, int off, int len) {
 			buf.write(b, off, len);
 			return this;
+		}
+
+		/** What another one has in it, without that one's header. */
+		Box content(Box c) {
+			byte[] b = c.buf.toByteArray();
+			return raw(b, 0, b.length);
 		}
 
 		Box child(Box c) {

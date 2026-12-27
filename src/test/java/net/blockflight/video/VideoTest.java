@@ -97,6 +97,56 @@ class VideoTest {
 	}
 
 	@Test
+	void aMovieHasItsSoundBetweenThePictures() throws IOException {
+		Path file = dir.resolve("sound.mov");
+		byte[] sound = new byte[4 * 48000];
+		new java.util.Random(1).nextBytes(sound);
+		try (MovWriter w = new MovWriter(file, 64, 48, 30)) {
+			for (int i = 0; i < 30; i++) {
+				w.addSample(new byte[100 + i], 1);
+				if (i % 10 == 5) w.addSound(java.util.Arrays.copyOfRange(sound, (i / 10) * 64000, (i / 10 + 1) * 64000), 64000, 48000);
+			}
+		}
+		MovReader r = new MovReader(file);
+		assertEquals(30, r.sizes.size(), "the pictures are as they were");
+		assertEquals(30, r.mediaDuration);
+		assertEquals("sowt", r.soundFourcc);
+		assertEquals(48000, r.soundRate);
+		assertEquals(48000, r.soundFrames, "a second of sound for a second of pictures");
+		org.junit.jupiter.api.Assertions.assertArrayEquals(sound, r.sound);
+	}
+
+	/** The built-in encoder takes the sound in pieces of any size and writes few big ones. */
+	@Test
+	void theBuiltInEncoderKeepsTheSoundWhole() throws Exception {
+		Path file = dir.resolve("whole.mov");
+		MjpegMovEncoder enc = new MjpegMovEncoder(32, 16, 30, file, 0.8F, 1, b -> {
+		});
+		var sink = enc.sound();
+		byte[] sound = new byte[4 * 70001];
+		new java.util.Random(2).nextBytes(sound);
+		for (int at = 0, n; at < sound.length; at += n) {
+			n = Math.min(4 * 777, sound.length - at);
+			sink.write(java.util.Arrays.copyOfRange(sound, at, at + n), n);
+		}
+		sink.close();
+		assertTrue(enc.offer(new byte[32 * 16 * 4], 0));
+		assertTrue(enc.close(44, 20_000));
+		MovReader r = new MovReader(file);
+		org.junit.jupiter.api.Assertions.assertArrayEquals(sound, r.sound);
+		assertEquals(44, r.mediaDuration);
+	}
+
+	@Test
+	void joiningCopiesThePicturesAndAddsTheSound() {
+		var cmd = FfmpegEncoder.joinCommand("ffmpeg", Path.of("/v/a.mp4"), Path.of("/v/a.wav"), Path.of("/v/a_joining.mp4"));
+		String line = String.join(" ", cmd);
+		assertTrue(line.contains("-i " + Path.of("/v/a.mp4").toAbsolutePath() + " -i " + Path.of("/v/a.wav").toAbsolutePath()), line);
+		assertTrue(line.contains("-c:v copy -c:a aac"), line);
+		assertTrue(line.endsWith(Path.of("/v/a_joining.mp4").toAbsolutePath().toString()), line);
+	}
+
+	@Test
 	void ffmpegCommandLine() {
 		List<String> cmd = FfmpegEncoder.command("/x/ffmpeg", "-c:v libx264 -metadata title=\"My flight\"", 1920, 1080, 60,
 			PixelFormat.RGBA, Path.of("/v/out.mp4"));
