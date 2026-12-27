@@ -192,9 +192,10 @@ public final class DronePhysics {
 		s.onGround = hitY && delta.y < 0;
 		s.impactVelocity.set(hitX ? s.vel.x : 0, hitY ? s.vel.y : 0, hitZ ? s.vel.z : 0);
 
-		if (world.holds(s.pos, half)) {
-			// The impact fuse still has to know how it got here.
-			if (!hitX && !hitY && !hitZ && world.inWeb(s.pos)) s.impactVelocity.set(s.vel);
+		// A net catches what has hit it, and not already what ends a step right in front of it: the impact fuse has to know how hard it hit. In a cobweb there's nothing to hit.
+		boolean hit = hitX || hitY || hitZ;
+		if (world.inWeb(s.pos) || hit && world.catches(s.pos, half)) {
+			if (!hit) s.impactVelocity.set(s.vel);
 			s.tangled = true;
 			s.onGround = false;
 			hold(s);

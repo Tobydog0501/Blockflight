@@ -15,9 +15,15 @@ import net.blockflight.client.render.OsdData;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.LostVideo;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.LevelCollider;
 import net.blockflight.payload.Warhead;
 import net.blockflight.payload.WarheadType;
+import net.blockflight.physics.DronePhysics;
+import net.blockflight.physics.DroneProfile;
+import net.blockflight.physics.DroneState;
+import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.Frame;
+import net.blockflight.physics.ImpactFuse;
 import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModItems;
 import net.blockflight.server.WarheadEffects;
@@ -56,6 +62,7 @@ final class NetTest extends TestSite {
 		catches();
 		hangsWithoutItsPilot();
 		cobweb();
+		everyHitCounts();
 		armedGoesOff();
 		dropped();
 		whatTearsIt();
@@ -264,6 +271,46 @@ final class NetTest extends TestSite {
 		shoot(start, 15);
 		waitUntil("a cobweb should catch it", 40, this::tangled);
 		gogglesOff();
+		clean();
+	}
+
+	/** The physics alone against the real nets, from many distances: each hit with the nose has to set off an armed payload, and none gets through or comes loose. */
+	private void everyHitCounts() {
+		wall();
+		double[] speeds = {3, 8, 20, 40};
+		int[][] r = server((level, player) -> {
+			int[][] out = new int[speeds.length][3];
+			for (int k = 0; k < speeds.length; k++) {
+				for (int i = 0; i < 500; i++) {
+					LevelCollider collider = new LevelCollider(level);
+					DroneProfile hardware = Frame.FIVE.hardware().copy();
+					DroneState s = new DroneState();
+					FlightInput in = new FlightInput();
+					in.set(0, 0, 0, 0.5);
+					Vec3 from = at(EAST - 0.9 + i * 0.0009, 3, -8);
+					s.resetAt(from.x, from.y, from.z, -90);
+					s.rot.rotateX(Math.toRadians(-hardware.cameraAngle));
+					s.armed = true;
+					s.vel.set(speeds[k], 0, 0);
+					DronePhysics physics = new DronePhysics();
+					DronePhysics.Event e = DronePhysics.Event.NONE;
+					for (int n = 0; n < 1000 && e != DronePhysics.Event.TANGLED; n++) e = physics.step(s, in, hardware, collider);
+					if (e != DronePhysics.Event.TANGLED) out[k][0]++;
+					else if (!ImpactFuse.triggers(s.impactVelocity, s.rot, hardware.cameraAngle)) out[k][1]++;
+					for (int n = 0; n < 20; n++) physics.step(s, in, hardware, collider);
+					if (!s.tangled) out[k][2]++;
+				}
+			}
+			return out;
+		});
+		StringBuilder said = new StringBuilder();
+		int wrong = 0;
+		for (int k = 0; k < speeds.length; k++) {
+			said.append(String.format(java.util.Locale.ROOT, "%s%.0f m/s: %d got through, %d didn't go off, %d came loose", k > 0 ? "; " : "", speeds[k], r[k][0], r[k][1], r[k][2]));
+			wrong += r[k][0] + r[k][1] + r[k][2];
+		}
+		say("net: of 500 armed hits each, %s", said);
+		assertTrue(wrong == 0, "every hit with the nose has to set off an armed payload: " + said);
 		clean();
 	}
 

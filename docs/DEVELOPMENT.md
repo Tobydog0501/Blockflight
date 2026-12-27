@@ -202,7 +202,7 @@ The game test covers:
   - `FixesTest`: Freecam after a drone with a payload is gone, lava, the recipe book, a settings file with a typo, the OSD in feet;
   - `PilotTest`: fair play on and off for a drone and for Freecam, the hit warning, an Antenna Mast on the roof of an iron hut;
   - `MotorTest`: which motor loops play, idling, hovering and at full throttle, on board and from outside, and the pitch of a fly-by;
-  - `NetTest`: placing nets, an arrow and a player going through, a drone caught (in creative and survival, piloted or not) and falling once the net is gone, cobwebs, an
+  - `NetTest`: placing nets, an arrow and a player going through, a drone caught (in creative and survival, piloted or not) and falling once the net is gone, cobwebs, 2000 hits with the nose that all have to set off an armed payload, an
     armed one going off at it, a bomb on a net roof, what each warhead tears and that nobody behind a net is hurt less, Freecam;
   - `FiberTest`: fitting the spool, its weight, a jammer and iron walls that don't matter, how it's used up, GPS Rescue after that, and that what's left stays with the item;
   - `FilmSoundTest`: three views filmed at once with the drone far from its pilot, the motors first and then a siren: how loud each is in each video, from which side, and

@@ -29,6 +29,11 @@ public interface Collider {
 		return false;
 	}
 
+	/** Whether a net has just caught this box, which has hit something: only if that was the net. */
+	default boolean catches(Vector3d center, Vector3dc half) {
+		return holds(center, half);
+	}
+
 	/** Whether this point is in a cobweb: that has no surface to hit. */
 	default boolean inWeb(Vector3d center) {
 		return false;

@@ -48,7 +48,9 @@ public final class LevelCollider implements Collider {
 	private static final double CACHE_LOOKAHEAD_STEPS = 8;
 	private static final double CACHE_MAX_LOOKAHEAD = 2;
 
-	/** A net this near (blocks) has hold of the drone. */
+	/** A net catches a drone that's this near (blocks): one that has hit it. */
+	private static final double CONTACT = 1e-5;
+	/** From then on it holds it as long as it's this near: positions are rounded on their way to other computers. */
 	private static final double TOUCH = 0.002;
 
 	private final Level level;
@@ -166,14 +168,23 @@ public final class LevelCollider implements Collider {
 
 	@Override
 	public boolean holds(Vector3d c, Vector3dc half) {
+		return inWeb(c) || atNet(c, half, TOUCH);
+	}
+
+	@Override
+	public boolean catches(Vector3d c, Vector3dc half) {
+		return atNet(c, half, CONTACT);
+	}
+
+	/** Whether there's a net within this distance of the box. */
+	private boolean atNet(Vector3d c, Vector3dc half, double near) {
 		if (!nets) return false;
-		if (inWeb(c)) return true;
-		double x0 = c.x - half.x() - TOUCH;
-		double y0 = c.y - half.y() - TOUCH;
-		double z0 = c.z - half.z() - TOUCH;
-		double x1 = c.x + half.x() + TOUCH;
-		double y1 = c.y + half.y() + TOUCH;
-		double z1 = c.z + half.z() + TOUCH;
+		double x0 = c.x - half.x() - near;
+		double y0 = c.y - half.y() - near;
+		double z0 = c.z - half.z() - near;
+		double x1 = c.x + half.x() + near;
+		double y1 = c.y + half.y() + near;
+		double z1 = c.z + half.z() + near;
 		if (!cached || x0 < minX || y0 < minY || z0 < minZ || x1 > maxX || y1 > maxY || z1 > maxZ) {
 			minX = x0 - CACHE_MARGIN;
 			minY = y0 - CACHE_MARGIN;
