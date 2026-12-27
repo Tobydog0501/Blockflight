@@ -48,6 +48,9 @@ game again. *Don't tell me again until the next version* silences that one versi
 switches all of it off. To find out, the game asks GitHub once at each start. It sends nothing about you or your game (GitHub sees your IP
 address, as with any web page), and with the notice off it doesn't ask. Versions before 0.9.6 can't tell you.
 
+**On a server** with 0.10.0 everybody needs 0.10.0, because it has new blocks. The other way round it works: with 0.10.0 you can still join a server
+that has 0.9.x, only without what's new.
+
 ## Radio setup (RadioMaster Pocket / EdgeTX)
 
 1. Plug the radio in over USB and choose **USB Joystick (HID)**. The default "Classic" mode works.
@@ -409,7 +412,7 @@ them all at the same time, each into a file of its own, equally long and in sync
 With `fairPlay` on (the default, also in singleplayer), real drones don't go by what each pilot has set in the **K** menu for signal loss, blocks, static, wind
 and *Full bright*. Everybody has the full signal loss, blocks weaken the signal, the snow is as thick as it should be, it's dark at night (the *Flashlight* works), and the wind
 blows as strongly as `windPercent` says (100 = normal, 0 = calm, up to 200). The same when you watch somebody's video. Rates, camera, hearing and failsafe
-stay yours, and a Freecam goes by your own settings as before. Players with a version before 0.10.0 aren't bound by it.
+stay yours, and a Freecam goes by your own settings as before.
 
 ### No Freecam on your server
 

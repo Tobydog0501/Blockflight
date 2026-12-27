@@ -71,6 +71,10 @@ FACING_OUT = (-90, 180, 0)   # turned so that its top faces out of an item frame
 for item, name, cm in (("drone_3in", "drone_3in", 19.2), ("drone", "drone_5in", 29.6), ("drone_7in", "drone_7in", 40), ("drone_10in", "drone_10in", 56.2)):
     k = cm / 93.75
     mesh_item(item, name, display(((14, 28, 0), (-3.2, 4.6, -1.0 - 3 * k), 0.55 + 0.35 * k), ((75, 0, 0), (0, 1.5, -2.0), k * 1.1), 0.35 + 0.5 * k, fixed=(FACING_OUT, (0, 0, 0), 0.95)))
+# Old names that nobody gets any more (ModItems.OLD_NAMES) look like the 5" drone.
+for old in ("kamikaze_drone", "creative_kamikaze_drone"):
+    with open(os.path.join(ASSETS, "items", "drone.json")) as f: write(os.path.join(ASSETS, "items", old + ".json"), json.load(f))
+    item_model(old, {"parent": "blockflight:item/drone"})
 for size, k in (("3in", 0.7), ("5in", 0.85), ("7in", 1.0), ("10in", 1.15)):
     item = "lipo_battery" + ("" if size == "5in" else "_" + size)
     mesh_item(item, "lipo_" + size, display(((12, -62, 0), (-1.0, 3.8, 0), 0.55 * k), ((0, 90, 0), (0, 2.5, 1), 0.34 * k), 0.4 * k, fixed=((0, 90, 0), (0, 0, 0), 0.9)))

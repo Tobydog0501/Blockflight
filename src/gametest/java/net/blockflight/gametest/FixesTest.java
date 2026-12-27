@@ -30,6 +30,8 @@ import net.blockflight.registry.ModItems;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.Unit;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -57,6 +59,34 @@ final class FixesTest extends TestSite {
 		recipeBook();
 		aTypoInTheSettings();
 		osd();
+		names();
+	}
+
+	/**
+	 * Everything that a server with 0.9.6 has a name for. Mod loaders only let a game in that knows all the names a server has, so none of these may ever go or change, or
+	 * nobody could update before their server does.
+	 */
+	private void names() {
+		known("block", BuiltInRegistries.BLOCK, "drone_alarm drone_interceptor drone_jammer drone_radar radar_screen");
+		known("block entity", BuiltInRegistries.BLOCK_ENTITY_TYPE, "drone_alarm drone_interceptor drone_radar radar_screen");
+		known("entity", BuiltInRegistries.ENTITY_TYPE, "creative_kamikaze_drone drone dropped_warhead kamikaze_drone");
+		known("component", BuiltInRegistries.DATA_COMPONENT_TYPE, "battery_charge dropper linked_drone linked_kamikaze linked_radar payload prop_health tnt vtx warhead");
+		known("item", BuiltInRegistries.ITEM, "ap_warhead creative_kamikaze_drone creative_warhead drone drone_10in drone_3in drone_7in drone_alarm drone_interceptor"
+			+ " drone_jammer drone_radar goggles handheld_jammer he_warhead interceptor_missile kamikaze_drone lipo_battery lipo_battery_10in lipo_battery_3in"
+			+ " lipo_battery_7in payload_dropper radar_map radar_screen radio spare_props thermal_warhead vtx_1g3 vtx_1w");
+		// An old Kamikaze Drone from such a server is seen as a drone.
+		clean();
+		ctx.waitTicks(5);
+		command(String.format(java.util.Locale.ROOT, "summon blockflight:kamikaze_drone %d %d %d", feet.getX(), feet.getY(), feet.getZ() - 3));
+		ctx.waitTicks(10);
+		int drones = server((level, player) -> level.getEntitiesOfClass(DroneEntity.class, new AABB(feet).inflate(6)).size());
+		assertTrue(drones == 1, "an old Kamikaze Drone is a drone: " + drones);
+		ctx.takeScreenshot("90-old-name");
+		clean();
+	}
+
+	private static void known(String what, Registry<?> registry, String names) {
+		for (String name : names.split(" ")) assertTrue(registry.containsKey(Blockflight.id(name)), "servers with 0.9.6 have the " + what + " " + name);
 	}
 
 	private void giveRadio() {

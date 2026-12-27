@@ -145,7 +145,7 @@ tasks {
 		// Item models are written for 1.21.4 and newer, where items/ says that a slot shows a picture and everything else the 3D model. Before that, a model
 		// from Forge itself does it: "base" is the 3D model, a block's or one that the mod draws ("builtin/entity", MeshItems), and "gui" the picture.
 		filesMatching("assets/blockflight/models/item/*.json") {
-			if (!name.endsWith("_slot.json")) {
+			if (!name.endsWith("_slot.json") && !name.endsWith("kamikaze_drone.json")) { // (an old name: it's the 5" drone's model)
 				val item = name.removeSuffix(".json")
 				// While it's used, the Handheld Jammer has another pose (registered in the client entry point).
 				val using = if (item == "handheld_jammer") {

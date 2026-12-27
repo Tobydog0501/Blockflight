@@ -87,6 +87,7 @@ public class BlockflightNeoForgeClient {
 		^///?}
 		modBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> {
 			event.registerEntityRenderer(ModEntities.DRONE, DroneRenderer::new);
+			ModEntities.OLD_NAMES.forEach(type -> event.registerEntityRenderer(type, DroneRenderer::new));
 			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, WarheadRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR, RadarRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);

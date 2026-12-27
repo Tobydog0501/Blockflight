@@ -182,6 +182,15 @@ public final class ModComponents {
 	/*public static final ItemComponent<GlobalPos> LINKED_ANTENNA = new ItemComponent<>("blockflight:linked_antenna", GlobalPos.CODEC);
 	*///?}
 
+	//? if >=1.20.5 {
+	/** A name that servers up to 0.9.6 still have ({@link ModEntities#OLD_NAMES}). Nothing reads it. */
+	public static final DataComponentType<Integer> OLD_PAYLOAD = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("payload"),
+		DataComponentType.<Integer>builder().persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT).build()
+	);
+	//?}
+
 	private ModComponents() {
 	}
 

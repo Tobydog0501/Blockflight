@@ -1,5 +1,6 @@
 package net.blockflight.registry;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.blockflight.Blockflight;
@@ -44,6 +45,10 @@ public final class ModItems {
 	public static final Item DRONE = register("drone", p -> new DroneItem(p, Frame.FIVE), new Item.Properties().stacksTo(1));
 	public static final Item DRONE_7IN = register("drone_7in", p -> new DroneItem(p, Frame.SEVEN), new Item.Properties().stacksTo(1));
 	public static final Item DRONE_10IN = register("drone_10in", p -> new DroneItem(p, Frame.TEN), new Item.Properties().stacksTo(1));
+	/** Names that servers up to 0.9.6 still have ({@link ModEntities#OLD_NAMES}): 5" drones, and not in the creative tab. */
+	public static final List<Item> OLD_NAMES = List.of(
+		register("kamikaze_drone", p -> new DroneItem(p, Frame.FIVE), new Item.Properties().stacksTo(1)),
+		register("creative_kamikaze_drone", p -> new DroneItem(p, Frame.FIVE), new Item.Properties().stacksTo(1)));
 	//? if >=1.21.11 {
 	public static final Item GOGGLES = register("goggles", Item::new, new Item.Properties().stacksTo(1).equippable(EquipmentSlot.HEAD));
 	//?} else {
@@ -213,7 +218,7 @@ public final class ModItems {
 	public static Item[] withModels() {
 		return new Item[] {DRONE_3IN, DRONE, DRONE_7IN, DRONE_10IN, GOGGLES, RADIO, LIPO_BATTERY_3IN, LIPO_BATTERY,
 			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, VTX_1W, VTX_1G3, FIBER_SPOOL,
-			HANDHELD_JAMMER, RADAR_MAP, INTERCEPTOR_MISSILE};
+			HANDHELD_JAMMER, RADAR_MAP, INTERCEPTOR_MISSILE, OLD_NAMES.get(0), OLD_NAMES.get(1)};
 	}
 
 	/** The mod's items, in its own creative tab ({@link ModTabs}). */

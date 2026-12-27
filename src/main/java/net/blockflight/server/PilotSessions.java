@@ -666,9 +666,6 @@ public final class PilotSessions {
 				Net.send(player, new SessionEndS2C("message.blockflight.drone_lost"));
 			} else {
 				Jamming.update(level(player), drone, e.getValue().jammers);
-				if (drone.onFiber() && drone.fiberLeft() <= 0 && !Net.canSend(player, ConditionsS2C.TYPE)) {
-					drone.setJam(1); // a client from before 0.10.0 doesn't know that its fiber has run out, but it knows what this means
-				}
 			}
 		}
 	}
