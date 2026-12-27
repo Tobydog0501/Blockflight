@@ -96,8 +96,8 @@ public final class FilmSound {
 		return track.await(views.indexOf(r), timeoutMs);
 	}
 
-	/** Whether this view hears a drone with the microphone on board. screen: whether the player does. */
+	/** Whether this view hears a drone with the microphone on board. screen: whether the player does, whose screen it films without a flight. flown: we fly it. */
 	public static boolean onboard(ClientConfig.@Nullable CameraView view, boolean screen, boolean flown) {
-		return view == null ? screen : view == ClientConfig.CameraView.FPV && flown;
+		return view == null || !FpvSession.get().active() ? screen : view == ClientConfig.CameraView.FPV && flown;
 	}
 }

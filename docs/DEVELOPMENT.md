@@ -60,7 +60,8 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, mobs, 0.8, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, mobs, 0.8, 0.10, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=0.10 BLOCKFLIGHT_PARTS=nets,fiber SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.10 (fixes, pilot, motors, nets, fiber, film)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -102,7 +103,7 @@ before you commit. Builds don't depend on the active version, because each versi
   1. Set `mod.version` in `stonecutter.properties.toml` and build.
   2. Start the finished jars from `build/libs/<version>/` in a normal installation, above all 1.20.1 (Forge) and 1.21.11 (Fabric). In those, Minecraft's
      names are translated when the jar is made, so a hook can work in the dev client and crash the game for players, or silently do nothing.
-  3. Push, and tag the commit: `git tag v0.9.6 && git push origin v0.9.6`.
+  3. Push, and tag the commit: `git tag v0.10.0 && git push origin v0.10.0`.
   4. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 - **Players are told by the game** (0.9.6 and newer): `update/Release` asks GitHub for the newest release at each start and goes by its tag and the names of its
@@ -131,7 +132,6 @@ The game test covers:
 - the dropper: down camera and impact marker, Drop only while armed, lighter at once, the bomb going off on landing;
 - 0.6.1 server frames: a changed 5" frame from the Server Rules packet reaches the server and the drone's flight
   profile (with the pilot's own camera), and the frame's screen opens from Server Rules;
-- old Kamikaze Drone entities and items loading as a 5" with an HE warhead;
 - 0.7.0: prop damage and the pack carrying over goggles off and on in creative (R still refills), the damage synced to
   the drone entity (chase-view screenshot of the short blades and the OSD Props element), "Hear from: Pilot", and a
   1.3 GHz VTX getting through a stone wall far better than the 5"'s stock 400 mW (fitted, on the item, taken off, a
@@ -146,7 +146,7 @@ The game test covers:
   hits a wall at speed after the goggles come off has chipped props (on the server, the client and the next flight);
   a drone flipped upside down on the ground keeps its camera's near plane out of the ground (screenshot
   `30-flipped-on-the-ground`);
-- 0.7.4: each frame's motor sound loads from `assets/blockflight/sounds.json` with the bee loop files and the range
+- 0.7.4: each frame's motor sounds load from `assets/blockflight/sounds.json` with their files and the range
   in `MotorSound.range` (3" 40 blocks, growing with frame size);
 - 0.7.5: HE hurting a zombie right behind glass almost as much as one in the open, but not behind stone; AP 3 TNT going
   3 deep into stone but 1 into iron, and AP 500 digging a big hole in a stone hill quickly (screenshots `29e`-`29g`);
@@ -193,6 +193,15 @@ The game test covers:
 - 0.9.6, the notice that a newer version is out (`UpdateTest`, `80-*` to `82-*`), with made-up answers: once per start, before the title screen; no reaction to a click in
   its first half second; the link to the jar; quiet about a version until the next one; its switch in the menu; room for everything at 320 x 240. How GitHub is asked is a
   unit test (`ReleaseTest`);
+- 0.10.0, each in a class of its own (screenshots `90-*` to `94-*`):
+  - `FixesTest`: Freecam after a drone with a payload is gone, lava, the recipe book, a settings file with a typo, the OSD in feet;
+  - `PilotTest`: fair play on and off for a drone and for Freecam, the hit warning, an Antenna Mast on the roof of an iron hut;
+  - `MotorTest`: which motor loops play, idling, hovering and at full throttle, on board and from outside, and the pitch of a fly-by;
+  - `NetTest`: placing nets, an arrow and a player going through, a drone caught (in creative and survival, piloted or not) and falling once the net is gone, cobwebs, an
+    armed one going off at it, a bomb on a net roof, what each warhead tears and that nobody behind a net is hurt less, Freecam;
+  - `FiberTest`: fitting the spool, its weight, a jammer and iron walls that don't matter, how it's used up, GPS Rescue after that, and that what's left stays with the item;
+  - `FilmSoundTest`: three views filmed at once with the drone far from its pilot, the motors first and then a siren: how loud each is in each video, from which side, and
+    when an anvil is heard; the sound of an MP4 put into it, or left beside it;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -201,6 +210,8 @@ The game test covers:
   Mod's HUD hidden while flying (check the `replay-*` screenshots).
 
 It writes screenshots to `versions/<mc>/build/run/clientGameTest/screenshots/`.
+
+The game test runs with OpenAL's silent driver (`ALSOFT_DRIVERS=null`), so that there's a sound engine to check on computers without a sound card too.
 
 **Hearing the game without speakers.** The OpenAL library that Minecraft brings can write what it plays to a WAV file. Put this in a
 file and start any client or game test with `ALSOFT_CONF=<that file>`:
@@ -234,6 +245,12 @@ Notes for porting:
   Sodium does that by itself, for every picture, but it would also sort glass and water for each camera in turn, which flickers on the screen (`SodiumSortingMixin`).
   For Iris, `compat/IrisCompat` gives each view a pipeline of its own, by reflection. When a picture breaks off
   because another mod throws, `blockflight$brokeOff` has to put back what would make the next frame throw as well, e.g. the prepared features on 26.x.
+- **Sound in recordings:** `ChannelMixin` notes in a `Voice` what each OpenAL source is told (its samples, position, volume, pitch), and `SoundBufferMixin` keeps the
+  samples that Minecraft would let go of. `audio/SoundMixer` then does for each filmed view what OpenAL does for the player, on a thread of its own and by the clock of
+  the videos (`audio/SoundTrack`). The motors are the exception: `client/sound/Motors` tells each view what it hears of them, since on board they sound different. From
+  1.21.11 on a sound's volume includes the master volume, which `FilmSound` takes out again. When porting, check that `Channel` still has these methods.
+- **Nets** have a shape for whoever asks without saying who they are, for drones and for falling warheads, and none for anybody else (`block/DroneNetBlock`). The drones'
+  physics ask the first way (`entity/LevelCollider`), and so must whatever else is to see a net. Blasts leave them out (`WarheadEffects.obstacle`).
 - Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
   - `CameraMixin` overrides the camera quaternion;
   - the HUD goes through Fabric's `HudElementRegistry` (NeoForge: its GUI layer events);
@@ -248,18 +265,21 @@ Scripts make all of them, in plain Python with nothing to install. Run these fro
 - `tools/gen_models.py [model...]` writes the drones, items and blocks with their textures, the slot pictures and the icon. Each model is code in
   `tools/models/`: `drones.py`, `parts.py` (motors, blades, legs, packs...), `payloads.py`, `gear.py` (the other items) and `blocks.py`.
   `shapes.py` has what they're built from: boxes, plates and eight-sided parts, all flat, no curves. `mats.py` paints the materials.
-- `tools/gen_data.py` writes how items are held, the item model files, the block states and most recipes.
+- `tools/gen_data.py` writes how items are held, the item model files, the block states, most recipes, and what unlocks each of them in the recipe book.
 - `tools/gen_textures.py` draws the radar's scope.
 - `tools/gen_sounds.py [--copies FOLDER] [sound...]` computes the sounds: the alarm's siren, one wail that `client/sound/AlarmSound` plays in
-  a loop, and an interceptor's shot, once as it's heard at the tubes and once as it's heard at the drone, where it swells for as long as
-  `InterceptorBlockEntity.WHOOSH_TICKS`. How they sound is in the numbers at the top of each. Only packing them needs a tool, `oggenc`
+  a loop; an interceptor's shot, once as it's heard at the tubes and once as it's heard at the drone, where it swells for as long as
+  `InterceptorBlockEntity.WHOOSH_TICKS`; and the motors, four loops for each frame that `client/sound/Motors` fades between. How they sound is in the numbers at the
+  top of each. The motors' numbers were measured in recordings of real drones, which the script names; nothing of those is in the mod. What makes them sound real is
+  that no two motors turn equally fast: with nearly equal ones they beat slowly, like an organ. Only packing needs a tool, `oggenc`
   (vorbis-tools), or Docker to run that in. `--copies` also writes WAV files, to listen to.
 
 The mod draws the models in `assets/blockflight/meshes/` itself: `.obj` files, so Blender opens them. The game reads them with
 `model/ObjModel` and expects what the script writes: lengths in centimetres with a drone's nose to -z, each part that can move or be left
 out as a group (`g blade_58`), the point it turns around as a comment (`# pivot motor ...`), its texture as `usemtl`, and a corner's shade
-as a grey vertex colour. Beyond 10 blocks a drone is drawn from its simple `_far` model. The five blocks are normal block models; only what
-turns on them (the radar's antenna, the alarm's light) is a mesh.
+as a grey vertex colour. Beyond 10 blocks a drone is drawn from its simple `_far` model. The blocks are normal block models; only what
+turns on them (the radar's antenna, the alarm's light) is a mesh. The net's texture has holes, which NeoForge and Forge have to be told in the model
+(`render_type`) and Fabric 1.21.11 in its client entry point; 26.x sees it by itself.
 
 A drone's legs are two parts of their own, the struts (`legs`) and the `feet`: for a warhead too big to fit under the drone,
 `DroneMesh` makes the struts longer. `DroneHitboxes.longerLegs` says how much. The physics don't know about it, so `DroneEntity`
@@ -285,6 +305,8 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
 - `src/main/java/net/blockflight/update`: what the newest version on GitHub is (pure Java, unit tested against a little web server); the client's `UpdateNotice`
   asks at the start and shows `screen/UpdateScreen`.
+- `src/main/java/net/blockflight/audio`: the sound of recordings: what plays, the mixer, WAV files (pure Java, unit tested).
+- `src/main/java/net/blockflight/config`: the server's rules, and `Json`, which reads and writes all settings files and puts one it can't read aside.
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe; whose turn it is to be filmed, the zoom, and what a camera
   sees (pure Java, unit tested).
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions

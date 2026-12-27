@@ -159,8 +159,7 @@ final class Motors {
 	/** What one view of a recording hears of it. volume: how loud the player has such sounds. */
 	List<SoundMixer.Solo> solos(int index, ClientConfig.@Nullable CameraView view, float volume) {
 		FpvSession s = FpvSession.get();
-		boolean flown = drone == (s.active() ? s.drone() : VideoReceiver.get().drone());
-		Place place = FilmSound.onboard(view, heardOnboard(), flown) ? Place.ONBOARD : Place.OUTSIDE;
+		Place place = FilmSound.onboard(view, heardOnboard(), drone == s.drone()) ? Place.ONBOARD : Place.OUTSIDE;
 		List<SoundMixer.Solo> out = new ArrayList<>(2);
 		for (int high = 0; high < 2; high++) {
 			Pcm sound = SoundTap.load(MotorSound.id(drone.frame(), high == 1, place));

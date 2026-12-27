@@ -13,12 +13,17 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   maps for everything (LabPBR).
 - **Betaflight-style OSD** with a drag-and-drop editor, an analog video link with static and range, video channels
   you can watch, and full static when the drone is destroyed or the link is lost.
-- **DVR recording** to MP4 (ffmpeg, GPU encoder) or a built-in MOV: what you see, or the FPV, chase and line-of-sight views all at
-  once while you fly in any of them.
+- **DVR recording** with sound, to MP4 (ffmpeg, GPU encoder) or a built-in MOV: what you see, or the FPV, chase and line-of-sight views
+  all at once while you fly in any of them.
+- **Real motor sound** for each frame size, made after recordings of real FPV drones: on board with the frame's deep hum, from outside with the
+  scream of the props.
 - **Multiplayer:** other players see your drone, can shoot it down (arrows, TaCZ guns...), and hostile ranged mobs
   shoot at it. The frame and each prop are hit separately (see *Being shot at*). Jammer block and handheld jammer.
 - **Drone radar:** a radar block with a portable map, a screen block and an alarm, so you know when one is coming, and an
   interceptor that shoots it down.
+- **Nets and fiber:** an Anti-Drone Net that catches drones and lets everything else through, a Fiber Spool for drones that can't be jammed,
+  and an Antenna Mast that sees over the hill you hide behind.
+- **Fair play:** by default everyone's drones fly under the same signal, static and wind, whatever they've set for themselves.
 - **Freecam mode:** a client-only rig with the same physics that works on vanilla servers, and in
   [Replay Mod](https://www.replaymod.com/) replays (Fabric).
 - All items are in the creative inventory's **Blockflight** tab. Mod Menu / NeoForge *Config* opens the settings.
@@ -92,7 +97,8 @@ Right-click a placed drone nobody is flying:
 - with a **warhead** to mount it (5"/7"/10", within the weight limit): it's now a kamikaze drone;
 - with a **Payload Dropper** (100 g), then with warheads to load up to 5 within the weight limit;
 - with a **VTX** to upgrade its video transmitter (only to a better one than the frame came with, see below);
-- with an **empty hand** to take one part off (a loaded warhead, then the dropper or warhead, then a fitted VTX, then
+- with a **Fiber Spool** (5"/7"/10", 300 g of the weight limit) to fly it on a fiber instead (see *Drones on fiber*);
+- with an **empty hand** to take one part off (a loaded warhead, then the dropper or warhead, then a fitted VTX or spool, then
   the LiPo).
   **Sneak** with an empty hand to pick up the whole drone, parts and all.
 
@@ -135,6 +141,27 @@ pack while armed (a lot on a 3", hardly anything on a 10").
 
 Metal is the exception: nothing gets through it, whatever the VTX.
 
+### Drones on fiber
+
+A **Fiber Spool** (glass, glass, glass / redstone, iron, redstone / glass, glass, glass) takes the place of the video transmitter. The video and your
+commands then go through a glass fiber that unwinds behind the drone:
+
+- **Nothing disturbs it:** no jamming, no static from distance or blocks, nobody on the same channel in the way, and nobody else can watch. Radars, mobs,
+  interceptors and nets still get the drone.
+- **It runs out.** A new spool has 400 blocks of fiber (server rule *Fiber length*), and every block flown takes one, back and forth too: it never
+  rewinds. The OSD shows `FIBER 312m` in the place of the link quality, in red for the last 50. After that the link is gone and your failsafe takes over
+  (GPS Rescue still flies home).
+- **What's used stays used**, also when the spool or the drone is in your inventory. In creative, **R** gives a new one.
+- **300 g** count against the payload limit: a 5" still lifts 600 g (2 TNT) next to it, a 3" can't carry a spool.
+
+You can't see the fiber in the world, and nobody can cut it.
+
+### Antenna Mast
+
+Lightning rod / copper, redstone, copper / iron. Right-click it with your radio, and your goggles have a second antenna, as long as you're
+within 32 blocks of the mast. They take the picture from whichever antenna gets it better: sit in a bunker with a mast on its roof, or
+behind a hill with one on top. The OSD says `LQ 87 ANT` while it's the mast's. How far you can fly still counts from your body.
+
 ### Blocks and the video signal
 
 What's between you and the drone takes signal, by what it's made of. Per block, for the stock 400 mW VTX:
@@ -153,8 +180,8 @@ Thin blocks count for how much of the block they fill: a slab half, a door about
 nothing. The signal also finds its way round things: out of a window, over a hill, round a building. A bend costs
 signal (up to 40 % for a right angle on the stock VTX; better VTXs bend better), and the cheapest way wins. Nothing
 sets a floor: sealed in metal, two blocks under water or deep in a cave, the picture is gone. The radio link isn't
-the video link, so you can still fly back out blind. *K → Signal loss* scales all of this, and *Blocks weaken
-signal* turns it off. Freecam isn't affected: its picture is always clear.
+the video link, so you can still fly back out blind. Without *Fair play* (see *Configuration*), *K → Signal loss* scales all of
+this, and *Blocks weaken signal* turns it off. Freecam isn't affected: its picture is always clear.
 
 ## Warheads
 
@@ -268,6 +295,18 @@ points) its radar tracks, as long as redstone has it switched on.
   its lower half. A radar can belong to a team without a player: give it any `owner` and, as `owner_name`, a name you've put in the team, e.g.
   `/team join red RedBase` and `/data merge block <pos> {owner:[I;0,0,0,1],owner_name:"RedBase"}`.
 
+## Anti-Drone Net
+
+Eight string around a stick make 8 nets. A net is a thin sheet, upright, or level if you look up or down while you place it. A click on a
+net adds the next one to the same sheet, on the side you clicked, so a wall or a roof is quickly made (sneak to place one against it instead).
+
+- **People, animals, arrows and bullets go through.** Only drones and the warheads they drop don't.
+- **A caught drone hangs there** with its props stopped, and the OSD says `TANGLED`, until somebody picks it up or breaks the net. In
+  creative, **R** brings it back too. Cobwebs catch drones the same way. A Freecam flies through both.
+- **An armed warhead goes off at a net** if the drone hits it nose-first, as at any block. So hang nets a few blocks away from what they protect.
+- **Blasts tear nets**, HE within about 1.7 blocks (1 TNT) to 3.4 (8 TNT), and nets are no cover from a blast.
+- They don't hide a drone from a radar, and take no signal.
+
 ## Keys
 
 Change keys in *Options › Controls › Key Binds › Blockflight*, and Hold/Toggle in *Switch Bindings*.
@@ -284,6 +323,9 @@ Change keys in *Options › Controls › Key Binds › Blockflight*, and Hold/To
 GPS Rescue and Replay play/pause have no key by default. Keyboard radio (calibration screen): W/S throttle, A/D yaw,
 arrow keys pitch and roll.
 
+**With TaCZ**, both mods use H, G, Z, V and R. With a gun in your hand such a key is the gun's; in the goggles the gun gets no keys or clicks. So put
+the gun away to put the goggles on, or give one of them another key.
+
 ## More features
 
 - **Lost video:** as the signal fades, the snow covers the picture and the OSD in it. When your drone is destroyed or
@@ -299,8 +341,10 @@ arrow keys pitch and roll.
   on what you look at plus a dim trail, not a sharp cone. It needs the mod on the server, and not Freecam.
 - **Flight summary:** when you disarm, the OSD shows the flight's time, top speed, altitude, distance and current, lowest
   voltage and mAh used, until you arm again. Move or hide it in the OSD layout editor.
-- **Fly-by sound:** a drone's motors sound higher as it comes at you and lower as it leaves (Doppler), about 3 semitones
-  at 30 m/s. In your own goggles nothing changes, since your ears fly along.
+- **Motor sound:** each frame size has its own. In the FPV picture you hear it as the drone's microphone does, with the hum of the frame; from behind, in line
+  of sight and with your own ears you hear it from outside. A drone sounds higher as it comes at you and lower as it leaves (Doppler), about 3
+  semitones at 30 m/s.
+- **Hit warning** (*K → Camera*): the edge of the picture turns red for a moment when something hurts your body, more so the more it hurts.
 - **Hear from** (*K → Camera*): hear the world from the drone, or from your body so your drone fades out as it flies
   away. On a server with the mod, sounds, particles and explosions near your drone reach you however far your body
   is. TaCZ gunshots too, as long as the shooter is within about 128 blocks of your body (how far your game keeps
@@ -312,8 +356,11 @@ arrow keys pitch and roll.
 - **Mobs** (skeletons, pillagers, witches, blazes, ghasts, breezes, shulkers, drowned, TaCZ gunners) shoot at drones
   they can see. Server rules `mobsShootDrones` and `mobAccuracyPercent`.
 - **DVR:** videos go to `.minecraft/fpv_recordings/`. MP4 needs [ffmpeg](https://ffmpeg.org/download.html) and uses the
-  GPU's H.264 encoder when it can; MOV needs nothing. Optionally records the OSD. It can film views that aren't on your screen, see
-  *Filming other views*.
+  GPU's H.264 encoder when it can; MOV needs nothing. If ffmpeg isn't found, type where it is into *K → Recording → ffmpeg path*. Optionally records the OSD.
+  It can film views that aren't on your screen, see *Filming other views*.
+- **Sound in videos** (*Record sound*): a video of your screen has what you hear, and each filmed view hears from its own camera, so a siren beside you is loud
+  in line of sight and faint on board. Your master volume doesn't matter, unless it's 0. An MP4 gets its sound when the recording ends; if that fails,
+  it stays beside the video as a `.wav` and the chat says so. Voice chat and the echo of sound mods aren't in it.
 - **Replay Mod** (Fabric): fly Freecam through a replay, also while paused; pause and change speed from the radio.
 
 ### Filming other views
@@ -347,13 +394,22 @@ them all at the same time, each into a file of its own, equally long and in sync
 - `config/blockflight/controllers/<guid>.json`: calibration and switch bindings per radio.
 - `config/blockflight/profiles/*.json`: drone profiles (presets: 3" Freestyle, 5" Freestyle, 5" Racer, 3" Cinewhoop,
   Tiny Whoop, 7" Long Range, 10" Heavy Lift).
+- If one of these has a typo, the game goes on with the defaults, keeps your file as `<name>.json.broken` and tells you in the chat what's wrong with it.
+  Windows paths need two backslashes in them (`C:\\ffmpeg\\bin`).
 - `config/blockflight-server.json`: server rules, also editable in-game under *K → Server Rules* by the host and
-  operators. Among them: `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
+  operators. Among them: `fairPlay` and `windPercent` (see below), `fiberLength`, `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
   `freecamCheck` (see below), `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
   `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),
   `interceptorDelaySeconds`, `interceptorSpeedKmh`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
   `5in`, `7in`, `10in`; a value left out keeps its default).
+
+### Fair play
+
+With `fairPlay` on (the default, also in singleplayer), real drones don't go by what each pilot has set in the **K** menu for signal loss, blocks, static, wind
+and *Full bright*. Everybody has the full signal loss, blocks weaken the signal, the snow is as thick as it should be, it's dark at night (the *Flashlight* works), and the wind
+blows as strongly as `windPercent` says (100 = normal, 0 = calm, up to 200). The same when you watch somebody's video. Rates, camera, hearing and failsafe
+stay yours, and a Freecam goes by your own settings as before. Players with a version before 0.10.0 aren't bound by it.
 
 ### No Freecam on your server
 
@@ -373,14 +429,12 @@ For maps and other mods: whoever fails the check has the scoreboard tag `blockfl
 The answer comes from the player's own computer. That finds forgotten settings and old versions, but somebody who rewrites the mod can make it lie, and
 no server can see through that. It also knows nothing about the freecams of other mods.
 
-**Upgrading to 0.6.0:** old Kamikaze Drones still work: placed ones, and old items when you place them, are a 5" with
-a pack and an HE warhead of the same strength. Old FPV Drones and LiPos are the new 5" ones.
-
 ## Known limitations
 
 - The box a drone touches blocks with tilts with the quad (on its side it fits through a gap half as wide), but stays lined
   up with the block grid. What shots hit does turn with it.
 - Watching needs the pilot's drone to be loaded near you.
+- Rain and snow stop at an Anti-Drone Net, though it's mostly holes.
 - A radar only works while the game is running its chunk (a player is near enough, or it's force-loaded). Its maps show
   NO SIGNAL otherwise, and its interceptors don't shoot. An interceptor's own chunk has to run too.
 - If the server crashes while someone flies with the *Flashlight* on, up to three invisible light blocks can be left
