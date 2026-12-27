@@ -4,6 +4,7 @@ package net.blockflight.client.render;
 /*import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 *///?}
+import java.net.URI;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -13,6 +14,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /*import net.minecraft.client.gui.GuiGraphics;
 *///?}
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 //? if >=1.21.11 {
 import net.minecraft.client.renderer.RenderPipelines;
@@ -56,6 +58,15 @@ public final class Gfx {
 		Minecraft.getInstance().gui.setScreen(screen);
 		//?} else {
 		/*Minecraft.getInstance().setScreen(screen);
+		*///?}
+	}
+
+	/** Minecraft's own question whether to open a link in the browser or to copy it. After that it's back to {@code from}. */
+	public static void openLink(Screen from, URI link) {
+		//? if >=1.21 {
+		ConfirmLinkScreen.confirmLinkNow(from, link);
+		//?} else {
+		/*ConfirmLinkScreen.confirmLinkNow(link.toString(), from, true);
 		*///?}
 	}
 

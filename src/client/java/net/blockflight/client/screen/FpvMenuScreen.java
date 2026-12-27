@@ -15,6 +15,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?}
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.Tooltip;
 import net.blockflight.client.config.ClientConfig;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -48,7 +49,15 @@ public class FpvMenuScreen extends FpvBaseScreen {
 		row(x, y += ROW, "Camera", () -> SettingsScreens.camera(this), "OSD", () -> new OsdSettingsScreen(this));
 		row(x, y += ROW, "Video & Failsafe", () -> SettingsScreens.video(this), "Wind & Weather", () -> SettingsScreens.wind(this));
 		row(x, y += ROW, "Recording (DVR)", () -> SettingsScreens.recording(this), "Server Rules", () -> new ServerRulesScreen(this));
-		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(width / 2 - 100, height - 28, 200, 20).build());
+		var notice = addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.get().updateNotice)
+			.create(x, height - 28, COLUMN, 20, Component.literal("Update notice"), (btn, on) -> {
+				ClientConfig.get().updateNotice = on;
+				if (on) ClientConfig.get().skippedUpdate = "";
+				ClientConfig.save();
+			}));
+		notice.setTooltip(Tooltip.create(Component.literal("Tells you when a newer version of Blockflight is out. For that, the game asks GitHub at each start. "
+			+ "Off and on again also brings back a version you didn't want to hear about.")));
+		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(x + COLUMN + 4, height - 28, COLUMN, 20).build());
 	}
 
 	private void row(int x, int y, String left, java.util.function.Supplier<Screen> leftScreen, String right,

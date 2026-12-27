@@ -73,6 +73,7 @@ public class ReplayModGameTest implements FabricClientGameTest {
 			ClientConfig.get().cameraView = ClientConfig.CameraView.FPV;
 			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
 			ClientConfig.get().wind.enabled = false;
+			ClientConfig.get().updateNotice = false;
 			ControllerProfile p = js.profile();
 			p.bindings.put(Action.ARM.name(), SwitchBinding.axis(ARM_AXIS, 0.33, 1.01));
 			p.bindings.put(Action.REPLAY_PAUSE.name(), SwitchBinding.axis(PAUSE_AXIS, 0.33, 1.01));

@@ -1,6 +1,7 @@
 package net.blockflight.platform;
 
 import java.nio.file.Path;
+import net.blockflight.Blockflight;
 //? if fabric {
 import net.fabricmc.loader.api.FabricLoader;
 //?} elif neoforge {
@@ -34,6 +35,15 @@ public final class Platform {
 		//?} else {
 		/*ModList mods = ModList.get();
 		return mods != null ? mods.isLoaded(id) : LoadingModList.get().getModFileById(id) != null;
+		*///?}
+	}
+
+	/** The version of this mod, with the Minecraft version and mod loader it was built for: "0.9.6+26.3", "0.9.6+1.21.1-neoforge". */
+	public static String modVersion() {
+		//? if fabric {
+		return FabricLoader.getInstance().getModContainer(Blockflight.MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
+		//?} else {
+		/*return ModList.get().getModContainerById(Blockflight.MOD_ID).orElseThrow().getModInfo().getVersion().toString();
 		*///?}
 	}
 }

@@ -31,7 +31,7 @@ public final class BlockflightClient {
 	private BlockflightClient() {
 	}
 
-	/** Config, packet handlers and the DVR. Call before {@link Bindings#registerKeys}. */
+	/** Config, packet handlers, the DVR and the look for a newer version. Call before {@link Bindings#registerKeys}. */
 	public static void init() {
 		ClientConfig.load();
 		ProfileStore.load();
@@ -79,12 +79,14 @@ public final class BlockflightClient {
 		ClientNet.receive(ModPayloads.RadarS2C.TYPE, RadarPictures::receive);
 
 		Recorder.init();
+		UpdateNotice.ask();
 	}
 
 	/** End of every client tick. */
 	public static void onClientTick(Minecraft client) {
 		if (!ReplayModCompat.inReplay()) {
 			tickMod(client);
+			UpdateNotice.tick(client);
 		}
 	}
 

@@ -146,6 +146,10 @@ public final class ClientConfig {
 		}
 	}
 	public Recording recording = new Recording();
+	/** At each start, ask GitHub for the newest version of the mod and tell the player if it's newer. Off: nobody is asked. */
+	public boolean updateNotice = true;
+	/** "Don't tell me again until the next version": nothing is said about this version of the mod, or an older one. */
+	public String skippedUpdate = "";
 	/** Hold/Toggle for radio bindings, by action name. Only actions changed from their default are listed. */
 	public Map<String, SwitchMode> radioModes = new HashMap<>();
 	/** Hold/Toggle for keyboard keys, by action name. Only actions changed from their default are listed. */
@@ -243,6 +247,7 @@ public final class ClientConfig {
 			c.rescueDescentSpeed = clamp(c.rescueDescentSpeed, 0.5, 6, 2);
 			if (c.wind == null) c.wind = new WindSettings();
 			c.wind.sanitize();
+			if (c.skippedUpdate == null) c.skippedUpdate = "";
 			// Unknown mode names come back as null.
 			if (c.radioModes == null) c.radioModes = new HashMap<>();
 			if (c.keyModes == null) c.keyModes = new HashMap<>();

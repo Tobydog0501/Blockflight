@@ -37,6 +37,12 @@ USB-joystick mode. A keyboard debug mode is included for testing.
 Put the jar in your `mods` folder. Minecraft 26.x needs Java 25, 1.21.x Java 21, 1.20.1 Java 17 (the official
 launcher ships the right one). NeoForge and Forge have every feature except Replay Mod support (Fabric-only).
 
+**Updates:** from 0.9.6 on, the game tells you before the title screen when a newer version is out for your Minecraft version and mod loader,
+at every start until you have it. *Download* gives you the link to the right jar: put it in your `mods` folder, delete the old one and start the
+game again. *Don't tell me again until the next version* silences that one version, and *Update notice* at the bottom of the **K** menu
+switches all of it off. To find out, the game asks GitHub once at each start. It sends nothing about you or your game (GitHub sees your IP
+address, as with any web page), and with the notice off it doesn't ask. Versions before 0.9.6 can't tell you.
+
 ## Radio setup (RadioMaster Pocket / EdgeTX)
 
 1. Plug the radio in over USB and choose **USB Joystick (HID)**. The default "Classic" mode works.
@@ -336,7 +342,7 @@ them all at the same time, each into a file of its own, equally long and in sync
 ## Configuration
 
 - `config/blockflight/client.json`: controller, profile, drone type, camera, vision, hearing, recording, wind, video
-  channel, failsafe and key modes.
+  channel, failsafe, key modes and the update notice (`updateNotice`, and `skippedUpdate`, the version you don't want to hear about).
 - `config/blockflight/osd.json`: OSD look and layout (shareable).
 - `config/blockflight/controllers/<guid>.json`: calibration and switch bindings per radio.
 - `config/blockflight/profiles/*.json`: drone profiles (presets: 3" Freestyle, 5" Freestyle, 5" Racer, 3" Cinewhoop,

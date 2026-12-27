@@ -60,7 +60,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, mobs, 0.8, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, mobs, 0.8, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -102,9 +102,13 @@ before you commit. Builds don't depend on the active version, because each versi
   1. Set `mod.version` in `stonecutter.properties.toml` and build.
   2. Start the finished jars from `build/libs/<version>/` in a normal installation, above all 1.20.1 (Forge) and 1.21.11 (Fabric). In those, Minecraft's
      names are translated when the jar is made, so a hook can work in the dev client and crash the game for players, or silently do nothing.
-  3. Push, and tag the commit: `git tag v0.9.5 && git push origin v0.9.5`.
+  3. Push, and tag the commit: `git tag v0.9.6 && git push origin v0.9.6`.
   4. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
+- **Players are told by the game** (0.9.6 and newer): `update/Release` asks GitHub for the newest release at each start and goes by its tag and the names of its
+  jars, so keep both as they are: `vX.Y.Z` and `blockflight-X.Y.Z+<build>.jar`, with the same `<build>` as in the version the mod itself says it is
+  (`26.3`, `1.21.1-neoforge`...). Prereleases aren't announced, nor is a release without a jar for the player's Minecraft version and loader.
+  To see the notice, start a finished jar with a lower number in its `fabric.mod.json` / `mods.toml` / `neoforge.mods.toml`.
 
 The game test covers:
 
@@ -186,6 +190,9 @@ The game test covers:
   the others noticing.
   `BLOCKFLIGHT_TEST_ONLY=views BLOCKFLIGHT_VIEWS=glass,zoom` picks some of its parts, and with Iris and a shader pack in use, `pack` measures whether the views
   smear into each other;
+- 0.9.6, the notice that a newer version is out (`UpdateTest`, `80-*` to `82-*`), with made-up answers: once per start, before the title screen; no reaction to a click in
+  its first half second; the link to the jar; quiet about a version until the next one; its switch in the menu; room for everything at 320 x 240. How GitHub is asked is a
+  unit test (`ReleaseTest`);
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -276,6 +283,8 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/model`: reads the 3D models (pure Java, unit tested), see above.
 - `src/main/java/net/blockflight/rc`: calibration, stick modes, switch bindings (pure Java).
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
+- `src/main/java/net/blockflight/update`: what the newest version on GitHub is (pure Java, unit tested against a little web server); the client's `UpdateNotice`
+  asks at the start and shows `screen/UpdateScreen`.
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe; whose turn it is to be filmed, the zoom, and what a camera
   sees (pure Java, unit tested).
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions

@@ -88,8 +88,14 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			OsdStore.get().horizon = OsdConfig.HorizonStyle.DASHED;
 			// Calm air keeps the flights (and screenshots) repeatable; wind() turns it on for its own checks.
 			ClientConfig.get().wind.enabled = false;
+			// This may be an older version than the newest on GitHub: a notice of that would get in the way.
+			ClientConfig.get().updateNotice = false;
 		});
 
+		if ("update".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY")) || System.getenv("BLOCKFLIGHT_TEST_ONLY") == null) {
+			UpdateTest.run(ctx);
+			if (System.getenv("BLOCKFLIGHT_TEST_ONLY") != null) return;
+		}
 		if ("freecam".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 			try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
 				ctx.waitTicks(20);
@@ -105,7 +111,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("gamerule advance_time false");
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / hitboxes / kamikaze (freecam: above): just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / hitboxes / kamikaze (freecam, update: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				Looks.run(ctx, world);
