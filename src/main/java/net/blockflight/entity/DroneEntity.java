@@ -519,7 +519,7 @@ public class DroneEntity extends Entity {
 			fallProfile = hardware.withPayload(payloadGrams());
 		}
 		if (simInitialized && resting) {
-			if (supported(level, fallProfile)) {
+			if (supported(level, fallProfile) || caught(level, fallProfile)) {
 				return;
 			}
 			// What it sat on is gone: start again from the entity (which may also have been moved, e.g. by a piston).
@@ -535,6 +535,7 @@ public class DroneEntity extends Entity {
 			Vec3 v = getDeltaMovement();
 			sim.vel.set(v.x * 20, v.y * 20, v.z * 20);
 			sim.armed = false;
+			sim.tangled = collider.holds(sim.pos, TiltBox.half(sim.rot, fallProfile, new Vector3d()));
 			sim.motor = getMotor();
 			simInitialized = true;
 			resting = false;
@@ -558,7 +559,7 @@ public class DroneEntity extends Entity {
 		applyState(sim.pos.x, sim.pos.y, sim.pos.z, sim.vel.x, sim.vel.y, sim.vel.z, sim.rot, (float) sim.motor, false);
 		// Not while it's still tipping over onto its flat side (or it would be left standing on its edge).
 		boolean tipping = sim.up(new Vector3d()).distanceSquared(upBefore) > 1e-8;
-		if (sim.onGround && sim.vel.lengthSquared() < 1e-4 && sim.omega.lengthSquared() < 1e-3 && sim.motor < 0.01 && !tipping) {
+		if (sim.tangled || sim.onGround && sim.vel.lengthSquared() < 1e-4 && sim.omega.lengthSquared() < 1e-3 && sim.motor < 0.01 && !tipping) {
 			resting = true;
 		}
 	}
@@ -615,6 +616,11 @@ public class DroneEntity extends Entity {
 		double bottom = getY() + CENTER_OFFSET - half.y;
 		AABB below = new AABB(getX() - half.x, bottom - SUPPORT_PROBE, getZ() - half.z, getX() + half.x, bottom, getZ() + half.z);
 		return level.getBlockCollisions(null, below).iterator().hasNext();
+	}
+
+	/** Whether it hangs in a net or a cobweb. */
+	private boolean caught(ServerLevel level, DroneProfile p) {
+		return new LevelCollider(level).holds(new Vector3d(getX(), getY() + CENTER_OFFSET, getZ()), physicsBox(p));
 	}
 
 	/**

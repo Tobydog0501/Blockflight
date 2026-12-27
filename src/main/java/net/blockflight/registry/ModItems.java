@@ -10,6 +10,7 @@ import net.blockflight.item.HintBlockItem;
 import net.blockflight.item.HintItem;
 import net.blockflight.item.MissileItem;
 import net.blockflight.item.DroneItem;
+import net.blockflight.item.DroneNetItem;
 import net.blockflight.item.RadarLinkedBlockItem;
 import net.blockflight.item.RadarMapItem;
 import net.blockflight.item.RadioItem;
@@ -118,6 +119,13 @@ public final class ModItems {
 		*///?}
 	/** Right-click a Drone Interceptor to load it. */
 	public static final Item INTERCEPTOR_MISSILE = register("interceptor_missile", MissileItem::new, new Item.Properties().stacksTo(8));
+
+	public static final Item DRONE_NET = register("drone_net", p -> new DroneNetItem(ModBlocks.DRONE_NET, p, "tooltip.blockflight.drone_net"),
+		//? if >=1.21.11 {
+		new Item.Properties().useBlockDescriptionPrefix());
+		//?} else {
+		/*new Item.Properties());
+		*///?}
 
 	private ModItems() {
 	}
@@ -233,5 +241,6 @@ public final class ModItems {
 		output.accept(new ItemStack(DRONE_ALARM));
 		output.accept(new ItemStack(DRONE_INTERCEPTOR));
 		output.accept(new ItemStack(INTERCEPTOR_MISSILE));
+		output.accept(new ItemStack(DRONE_NET));
 	}
 }

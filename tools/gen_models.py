@@ -213,9 +213,35 @@ def prop_disc():
     paint.write_png(os.path.join(ROOT, "textures", "entity", "prop_disc.png"), n, n, rows)
 
 
+def net():
+    """The Anti-Drone Net: strands with knots where they cross, 8 meshes to a block, on one flat face. The pattern goes on from block to block."""
+    def picture(path, mesh, thick, edge):
+        rows = []
+        for y in range(64):
+            row = bytearray()
+            for x in range(64):
+                a, b = x % mesh, y % mesh
+                rim = edge and (min(x, y) < edge or max(x, y) >= 64 - edge)
+                on = a < thick or b < thick or (a in (thick, mesh - 1) and b in (thick, mesh - 1))      # (the corners: a knot)
+                if not on and not rim: row += b"\0\0\0\0"; continue
+                # Twisted cord: light and dark along it, the upper side lighter.
+                k = 0.86 + 0.20 * ((x + y) % 4 < 2) + (0.12 if b == 0 or a == 0 else 0) + 0.10 * (paint.rnd(x, y, 9) - 0.5)
+                row += bytes(round(255 * min(1, max(0, c * k))) for c in ((0.50, 0.54, 0.38) if not rim else (0.40, 0.43, 0.30))) + b"\xff"
+            rows.append(bytes(row))
+        paint.write_png(os.path.join(ROOT, "textures", path, "drone_net.png"), 64, 64, rows)
+    picture("block", 8, 2, 0)
+    picture("item", 10, 3, 4)
+    side = {"uv": [0, 0, 16, 16], "texture": "#all"}
+    with open(os.path.join(ROOT, "models", "block", "drone_net.json"), "w") as f:
+        json.dump({"parent": "minecraft:block/block", "render_type": "minecraft:cutout", "ambientocclusion": False, "textures": {"all": "blockflight:block/drone_net", "particle": "blockflight:block/drone_net"},
+                   "elements": [{"from": [0, 0, 8], "to": [16, 16, 8], "shade": False, "faces": {"north": side, "south": side}}]}, f, separators=(",", ":"))
+        f.write("\n")
+
+
 def make(name):
     kind, _, rest = name.partition("_")
     if name == "prop_disc": return prop_disc() or name
+    if name == "drone_net": return net() or name
     if name == "payloads": done = hanging()
     elif name in BLOCKS: done = block(name)
     elif kind == "drone": done = drone(rest)
@@ -225,7 +251,7 @@ def make(name):
 
 
 BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "antenna_mast"]
-MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map", "interceptor_missile", "prop_disc"]
+MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map", "interceptor_missile", "prop_disc", "drone_net"]
 
 if __name__ == "__main__":
     with Pool() as pool:

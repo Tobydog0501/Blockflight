@@ -146,7 +146,7 @@ public final class OsdData {
 		d.pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
 		d.verticalFov = FpvCamera.fpvVerticalFov();
 		if (dropMarker && session.hasDropper() && drone != null && drone.bombCount() > 0) {
-			d.dropPoint = predictDrop(s);
+			d.dropPoint = predictDrop(s, drone);
 		}
 		Vector3d wind = session.input().wind;
 		d.windSpeed = Math.sqrt(wind.x * wind.x + wind.z * wind.z);
@@ -166,19 +166,18 @@ public final class OsdData {
 	}
 
 	/** Where a warhead released now would hit the ground: it starts under the drone with the drone's velocity. */
-	private static double @org.jspecify.annotations.Nullable [] predictDrop(DroneState s) {
+	private static double @org.jspecify.annotations.Nullable [] predictDrop(DroneState s, DroneEntity drone) {
 		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-		if (mc.level == null || mc.player == null) {
+		if (mc.level == null) {
 			return null;
 		}
 		var level = mc.level;
-		var player = mc.player;
 		return DropPredictor.predict(s.pos.x, s.pos.y - DroppedWarheadEntity.DROP_OFFSET, s.pos.z, s.vel.x / 20, s.vel.y / 20, s.vel.z / 20, level.getMinY(),
 			(x0, y0, z0, x1, y1, z1) -> {
 				net.minecraft.world.phys.Vec3 a = new net.minecraft.world.phys.Vec3(x0, y0, z0);
 				net.minecraft.world.phys.Vec3 b = new net.minecraft.world.phys.Vec3(x1, y1, z1);
 				var hit = level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER,
-					net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+					net.minecraft.world.level.ClipContext.Fluid.NONE, drone)); // (as a drone, or a warhead of its, sees blocks: a net stops it)
 				if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
 					return null;
 				}

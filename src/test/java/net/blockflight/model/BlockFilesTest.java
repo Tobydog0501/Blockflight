@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /** The blocks' files that tools/gen_data.py wrote. A mistake in them doesn't stop the game, it only shows in it. */
 class BlockFilesTest {
-	private static final List<String> BLOCKS = List.of("drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "antenna_mast");
+	private static final List<String> BLOCKS = List.of("drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "antenna_mast", "drone_net");
 
 	private static JsonObject json(String path) throws IOException {
 		try (InputStream in = BlockFilesTest.class.getResourceAsStream(path)) {

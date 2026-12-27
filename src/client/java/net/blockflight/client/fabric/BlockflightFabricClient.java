@@ -68,6 +68,12 @@ public class BlockflightFabricClient implements ClientModInitializer {
 		BlockEntityRenderers.register(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.ALARM, AlarmRenderer::new);
 
+		//? if <26.1 {
+		/*// Its texture has holes. (Newer versions see that themselves, and NeoForge and Forge read it in the model.)
+		net.fabricmc.fabric.api.client.rendering.v1.BlockRenderLayerMap.putBlock(net.blockflight.registry.ModBlocks.DRONE_NET,
+			net.minecraft.client.renderer.chunk.ChunkSectionLayer.CUTOUT);
+		*///?}
+
 		HudElementRegistry.addLast(Blockflight.id("radar"), new RadarHud());
 		HudElementRegistry.addLast(Blockflight.id("osd"), new OsdRenderer());
 		for (Identifier id : HIDDEN_IN_FPV) {

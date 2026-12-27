@@ -51,8 +51,8 @@ public final class DronePhysics {
 		{-Math.sqrt(0.5), Math.sqrt(0.5)}, {Math.sqrt(0.5), Math.sqrt(0.5)},
 	};
 
-	/** What the caller should react to. BATTERY_EMPTY: the pack just went flat and the motors cut. */
-	public enum Event { NONE, CRASH, WATER, BATTERY_EMPTY }
+	/** What the caller should react to. BATTERY_EMPTY: the pack just went flat and the motors cut. TANGLED: a net has just caught it. */
+	public enum Event { NONE, CRASH, WATER, BATTERY_EMPTY, TANGLED }
 
 	private final Random random;
 	private final TiltBox box = new TiltBox();
@@ -89,6 +89,13 @@ public final class DronePhysics {
 	public Event step(DroneState s, FlightInput in, DroneProfile p, Collider world) {
 		final double dt = DT;
 		Event event = Event.NONE;
+		if (s.tangled) {
+			if (world.holds(s.pos, TiltBox.half(s.rot, p, tmpA))) {
+				hang(s, p, dt);
+				return event;
+			}
+			s.tangled = false; // the net is gone
+		}
 
 		// ---------------- Angular ----------------
 		box.beforeTurn(s, p);
@@ -185,6 +192,15 @@ public final class DronePhysics {
 		s.onGround = hitY && delta.y < 0;
 		s.impactVelocity.set(hitX ? s.vel.x : 0, hitY ? s.vel.y : 0, hitZ ? s.vel.z : 0);
 
+		if (world.holds(s.pos, half)) {
+			// The impact fuse still has to know how it got here.
+			if (!hitX && !hitY && !hitZ && world.inWeb(s.pos)) s.impactVelocity.set(s.vel);
+			s.tangled = true;
+			s.onGround = false;
+			hold(s);
+			return Event.TANGLED;
+		}
+
 		double impact = 0;
 		if (hitX) impact = Math.max(impact, resolveAxis(s, 0, p));
 		if (hitY) impact = Math.max(impact, resolveAxis(s, 1, p));
@@ -202,6 +218,21 @@ public final class DronePhysics {
 			event = Event.CRASH;
 		}
 		return event;
+	}
+
+	/** Caught in a net: it stays where and as it is. Only its pack recovers. */
+	private static void hang(DroneState s, DroneProfile p, double dt) {
+		s.impactVelocity.zero();
+		hold(s);
+		if (p.batteryEnabled) {
+			Battery.step(s, p, dt);
+		}
+	}
+
+	private static void hold(DroneState s) {
+		s.vel.zero();
+		s.omega.zero();
+		s.motor = 0; // the props are wound up in it
 	}
 
 	/**

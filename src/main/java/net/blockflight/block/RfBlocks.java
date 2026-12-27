@@ -24,7 +24,8 @@ public final class RfBlocks {
 
 	/** What the block is made of, as far as radio waves are concerned. */
 	public static RfMaterial material(BlockState state) {
-		if (state.isAir() || state.is(ModBlocks.ANTENNA_MAST)) return RfMaterial.NONE; // (the antennas on a mast aren't in its own way)
+		// (The antennas on a mast aren't in its own way, and a net is mostly holes.)
+		if (state.isAir() || state.is(ModBlocks.ANTENNA_MAST) || state.is(ModBlocks.DRONE_NET)) return RfMaterial.NONE;
 		String sound = breakSound(state);
 		for (String word : METAL_SOUNDS) {
 			if (sound.contains(word)) return RfMaterial.METAL;

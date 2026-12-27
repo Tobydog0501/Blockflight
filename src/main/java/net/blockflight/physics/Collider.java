@@ -22,6 +22,18 @@ public interface Collider {
 		return false;
 	}
 
+	/**
+	 * Whether a net or a cobweb has hold of this box, which a touch is enough for. It hangs there then, until the net is gone.
+	 */
+	default boolean holds(Vector3d center, Vector3dc half) {
+		return false;
+	}
+
+	/** Whether this point is in a cobweb: that has no surface to hit. */
+	default boolean inWeb(Vector3d center) {
+		return false;
+	}
+
 	Collider NONE = new Collider() {
 		@Override
 		public Vector3d collide(Vector3d center, Vector3dc half, Vector3d delta, Vector3d out) {

@@ -62,6 +62,7 @@ public final class FpvSession {
 		FAILSAFE("FAILSAFE"),
 		CRASH("CRASH"),
 		WATER("WATER"),
+		TANGLED("TANGLED"),
 		NO_BATTERY("NO BATTERY"),
 		THROTTLE("THROTTLE"),
 		ARM_SWITCH("ARM SWITCH"),
@@ -631,7 +632,7 @@ public final class FpvSession {
 			unstick(); // the collision size was edited mid-flight: a bigger box must not start inside the ground
 		}
 		boolean ghost = isGhost();
-		Collider collider = ghost ? Collider.NONE : new LevelCollider(mc.level);
+		Collider collider = ghost ? Collider.NONE : new LevelCollider(mc.level, kind == Kind.ENTITY);
 		accumulator += frameDt;
 		int steps = 0;
 		if (ghost && !state.armed) {
@@ -823,6 +824,8 @@ public final class FpvSession {
 			DroneSounds.playLocal(SoundEvents.ITEM_BREAK.value(), state.pos, 0.8F, 1.3F);
 		} else if (ev == DronePhysics.Event.BATTERY_EMPTY) {
 			DroneSounds.playLocal(SoundEvents.BEACON_DEACTIVATE, state.pos, 0.8F, 1.6F);
+		} else if (ev == DronePhysics.Event.TANGLED) {
+			DroneSounds.playLocal(SoundEvents.WOOL_BREAK, state.pos, 1.0F, 0.8F);
 		} else if (ev == DronePhysics.Event.WATER) {
 			wentInWater = true;
 			DroneSounds.playLocal(SoundEvents.GENERIC_EXTINGUISH_FIRE, state.pos, 0.6F, 1.6F);
@@ -865,7 +868,10 @@ public final class FpvSession {
 		unstuckHitbox = p.hitboxSize;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level != null && !isGhost()) {
-			new LevelCollider(mc.level).depenetrate(state.pos, TiltBox.half(state.rot, p, new Vector3d()));
+			LevelCollider collider = new LevelCollider(mc.level, kind == Kind.ENTITY);
+			Vector3d half = TiltBox.half(state.rot, p, new Vector3d());
+			collider.depenetrate(state.pos, half);
+			state.tangled = collider.holds(state.pos, half); // it may hang in a net from the flight before
 		}
 	}
 
@@ -1073,6 +1079,7 @@ public final class FpvSession {
 		if (failsafe) return Warning.FAILSAFE;
 		if (crashed) return Warning.CRASH;
 		if (wentInWater) return Warning.WATER;
+		if (state.tangled) return Warning.TANGLED;
 		if (kind == Kind.ENTITY && !drone.hasBattery()) return Warning.NO_BATTERY;
 		if (flightProfile().batteryEnabled && state.batteryEmpty) return Warning.BATTERY_EMPTY;
 		if (needSwitchCycle) return Warning.ARM_SWITCH;
@@ -1240,8 +1247,12 @@ public final class FpvSession {
 		*///?}
 	}
 
-	/** Back to the launch point, disarmed. */
+	/** Back to the launch point, disarmed. In survival a net or a cobweb doesn't let go of the drone. */
 	public void reset() {
+		if (state.tangled && wearPersistent) {
+			overlay("message.blockflight.tangled");
+			return;
+		}
 		state.resetAt(home.x, home.y, home.z, homeYaw);
 		unstick();
 		prev.copyFrom(state);

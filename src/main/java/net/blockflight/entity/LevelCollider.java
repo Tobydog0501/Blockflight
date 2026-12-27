@@ -1,13 +1,18 @@
 package net.blockflight.entity;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import net.blockflight.block.DroneNetBlock;
 import net.blockflight.physics.Collider;
+import net.blockflight.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -26,6 +31,8 @@ import org.jspecify.annotations.Nullable;
  * a region around the step's swept box and is refilled whenever a step's swept box leaves it. Each step collides with
  * the cached shapes whose bounds overlap its swept box: all the shapes vanilla would find there (in the same order),
  * plus at most a few whose bounds overlap but whose shape doesn't, which can't limit the movement.
+ *
+ * <p>Nets ({@link DroneNetBlock}) and cobwebs catch the drone. A Freecam is a camera and goes through both, like the player it belongs to.
  */
 public final class LevelCollider implements Collider {
 	/** Farthest (blocks) {@link #depenetrate} moves a box before deciding it is buried and leaving it alone. */
@@ -41,8 +48,18 @@ public final class LevelCollider implements Collider {
 	private static final double CACHE_LOOKAHEAD_STEPS = 8;
 	private static final double CACHE_MAX_LOOKAHEAD = 2;
 
+	/** A net this near (blocks) has hold of the drone. */
+	private static final double TOUCH = 0.002;
+
 	private final Level level;
+	/** Whether nets and cobwebs are there for it. */
+	private final boolean nets;
 	private final BlockPos.MutableBlockPos waterPos = new BlockPos.MutableBlockPos();
+	/** The block last looked at for a cobweb. */
+	private final BlockPos.MutableBlockPos webPos = new BlockPos.MutableBlockPos(0, Integer.MIN_VALUE, 0);
+	private boolean web;
+	/** Which of the cached shapes are nets. */
+	private final IntArrayList netShapes = new IntArrayList();
 	/** The cached shapes, and their bounds as minX, minY, minZ, maxX, maxY, maxZ per shape. */
 	private final List<VoxelShape> shapes = new ArrayList<>();
 	private double[] bounds = new double[6 * 16];
@@ -57,7 +74,13 @@ public final class LevelCollider implements Collider {
 	private double maxZ;
 
 	public LevelCollider(Level level) {
+		this(level, true);
+	}
+
+	/** @param nets false for a Freecam, which nets and cobwebs don't catch */
+	public LevelCollider(Level level, boolean nets) {
 		this.level = level;
+		this.nets = nets;
 	}
 
 	@Override
@@ -113,6 +136,7 @@ public final class LevelCollider implements Collider {
 
 	private void fill(AABB region) {
 		shapes.clear();
+		netShapes.clear();
 		for (VoxelShape shape : level.getBlockCollisions(null, region)) {
 			int i = shapes.size() * 6;
 			if (i + 6 > bounds.length) {
@@ -124,9 +148,58 @@ public final class LevelCollider implements Collider {
 			bounds[i + 3] = shape.max(Direction.Axis.X);
 			bounds[i + 4] = shape.max(Direction.Axis.Y);
 			bounds[i + 5] = shape.max(Direction.Axis.Z);
+			if (isNet(level, bounds[i], bounds[i + 1], bounds[i + 2], bounds[i + 3], bounds[i + 4], bounds[i + 5])) {
+				if (!nets) continue;
+				netShapes.add(shapes.size());
+			}
 			shapes.add(shape);
 		}
 		cached = true;
+	}
+
+	/** Whether a block shape with these bounds is a net's: as thin as one, and there's one there. */
+	private static boolean isNet(Level level, double x0, double y0, double z0, double x1, double y1, double z1) {
+		double thinnest = Math.min(x1 - x0, Math.min(y1 - y0, z1 - z0));
+		return Math.abs(thinnest - DroneNetBlock.THICKNESS) < 1e-6
+			&& level.getBlockState(BlockPos.containing((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)).is(ModBlocks.DRONE_NET);
+	}
+
+	@Override
+	public boolean holds(Vector3d c, Vector3dc half) {
+		if (!nets) return false;
+		if (inWeb(c)) return true;
+		double x0 = c.x - half.x() - TOUCH;
+		double y0 = c.y - half.y() - TOUCH;
+		double z0 = c.z - half.z() - TOUCH;
+		double x1 = c.x + half.x() + TOUCH;
+		double y1 = c.y + half.y() + TOUCH;
+		double z1 = c.z + half.z() + TOUCH;
+		if (!cached || x0 < minX || y0 < minY || z0 < minZ || x1 > maxX || y1 > maxY || z1 > maxZ) {
+			minX = x0 - CACHE_MARGIN;
+			minY = y0 - CACHE_MARGIN;
+			minZ = z0 - CACHE_MARGIN;
+			maxX = x1 + CACHE_MARGIN;
+			maxY = y1 + CACHE_MARGIN;
+			maxZ = z1 + CACHE_MARGIN;
+			fill(new AABB(minX, minY, minZ, maxX, maxY, maxZ));
+		}
+		for (int k = 0; k < netShapes.size(); k++) {
+			int i = netShapes.getInt(k) * 6;
+			if (bounds[i] < x1 && bounds[i + 3] > x0 && bounds[i + 1] < y1 && bounds[i + 4] > y0 && bounds[i + 2] < z1 && bounds[i + 5] > z0) return true;
+		}
+		return false;
+	}
+
+	@Override
+	public boolean inWeb(Vector3d c) {
+		if (!nets) return false;
+		int x = Mth.floor(c.x);
+		int y = Mth.floor(c.y);
+		int z = Mth.floor(c.z);
+		if (x != webPos.getX() || y != webPos.getY() || z != webPos.getZ()) {
+			web = level.getBlockState(webPos.set(x, y, z)).is(Blocks.COBWEB);
+		}
+		return web;
 	}
 
 	@Override
@@ -139,7 +212,7 @@ public final class LevelCollider implements Collider {
 	@Override
 	public boolean depenetrate(Vector3d c, Vector3dc half) {
 		AABB box = new AABB(c.x - half.x(), c.y - half.y(), c.z - half.z(), c.x + half.x(), c.y + half.y(), c.z + half.z());
-		Vec3 way = wayOut(level, box.inflate(FREE_GAP), MAX_WAY_OUT);
+		Vec3 way = wayOut(level, box.inflate(FREE_GAP), MAX_WAY_OUT, nets);
 		if (way == null || way.equals(Vec3.ZERO)) {
 			return false; // free, or buried: moving it far would only teleport it somewhere odd
 		}
@@ -153,6 +226,10 @@ public final class LevelCollider implements Collider {
 	 * than {@code max} blocks or doesn't come free.
 	 */
 	public static @Nullable Vec3 wayOut(Level level, AABB box, double max) {
+		return wayOut(level, box, max, true);
+	}
+
+	private static @Nullable Vec3 wayOut(Level level, AABB box, double max, boolean nets) {
 		Vec3 way = Vec3.ZERO;
 		for (int push = 0; push <= WAY_OUT_PUSHES; push++) {
 			AABB at = box.move(way);
@@ -160,6 +237,8 @@ public final class LevelCollider implements Collider {
 			Vec3 next = null;
 			double deepest = WAY_OUT_TOLERANCE;
 			for (VoxelShape shape : level.getBlockCollisions(null, at)) {
+				AABB all = shape.bounds();
+				if (!nets && isNet(level, all.minX, all.minY, all.minZ, all.maxX, all.maxY, all.maxZ)) continue;
 				for (AABB part : shape.toAabbs()) {
 					if (!part.intersects(at)) continue;
 					double[] ways = {

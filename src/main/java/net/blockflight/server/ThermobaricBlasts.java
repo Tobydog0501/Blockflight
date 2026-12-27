@@ -8,6 +8,7 @@ import java.util.concurrent.Executors;
 import net.blockflight.Blockflight;
 import net.blockflight.payload.BlockSet;
 import net.blockflight.payload.Thermobaric;
+import net.blockflight.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -130,6 +131,13 @@ public final class ThermobaricBlasts {
 					cursor.set(x, y, z);
 					// Only if it's still something the wave can break (things may have changed since).
 					if (!WarheadEffects.open(level, cursor) && LevelSpace.breakable(level, cursor)) {
+						broken.add(x, y, z);
+					}
+				});
+				// Nets don't stop the wave, but it tears them.
+				result.forEachCell((x, y, z, impulse) -> {
+					BlockState state = level.getBlockState(cursor.set(x, y, z));
+					if (state.is(ModBlocks.DRONE_NET) && power * Thermobaric.BREAK * result.peak(x, y, z) >= state.getBlock().getExplosionResistance()) {
 						broken.add(x, y, z);
 					}
 				});

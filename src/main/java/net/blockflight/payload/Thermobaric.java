@@ -38,7 +38,7 @@ public final class Thermobaric {
 	/** How long the wave runs, in radii crossed. */
 	static final float DURATION = 3;
 	/** A block breaks when power × this × the pressure beside it reaches its blast resistance. */
-	static final double BREAK = 2.0;
+	public static final double BREAK = 2.0;
 	/** Damage = power × this × I / (1 + I), I being the impulse. */
 	static final double DAMAGE = 5.35;
 	/** Knockback (blocks per tick) per unit of push (see {@link Pulse}) and power. */

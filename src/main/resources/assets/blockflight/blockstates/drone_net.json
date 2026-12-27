@@ -1,0 +1,15 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "blockflight:block/drone_net",
+      "y": 90
+    },
+    "axis=y": {
+      "model": "blockflight:block/drone_net",
+      "x": 90
+    },
+    "axis=z": {
+      "model": "blockflight:block/drone_net"
+    }
+  }
+}

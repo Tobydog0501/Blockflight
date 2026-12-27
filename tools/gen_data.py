@@ -175,6 +175,10 @@ variants("drone_interceptor", [("facing=%s,half=lower,powered=%s" % (f, on), "dr
 drop_self("drone_interceptor", half="lower")
 variants("antenna_mast", [("", "antenna_mast", 0)])
 drop_self("antenna_mast")
+write(os.path.join(ASSETS, "blockstates", "drone_net.json"), {"variants": {"axis=" + a: dict({"model": "blockflight:block/drone_net"}, **turn) for a, turn in (("x", {"y": 90}), ("y", {"x": 90}), ("z", {}))}})
+drop_self("drone_net")
+# (TaCZ's bullets go through what's in this list.)
+write(os.path.join("src", "main", "resources", "data", "tacz", "tags", "block", "bullet_ignore.json"), {"replace": False, "values": ["blockflight:drone_net"]})
 # The placed radar's antenna turns (RadarRenderer); the item has it standing still.
 # With its antennas the jammer is nearly two blocks high.
 block_item("drone_jammer", "drone_jammer", ((4, 150, 0), (-1.0, 1.0, 0), 0.40), on_shelf=((0, 180, 0), (0, 0, 0), 0.85))
@@ -183,6 +187,7 @@ block_item("radar_screen", "radar_screen", ((4, 150, 0), (-1.0, 2.4, 0), 0.40))
 block_item("drone_alarm", "drone_alarm", ((8, 20, 0), (-1.2, 5.0, 0), 0.50), fixed=((0, 0, 0), (0, 1.8, 0), 0.7))
 
 block_item("antenna_mast", "antenna_mast", ((6, 150, 0), (-1.0, 2.6, 0), 0.46))
+block_item("drone_net", "drone_net", ((0, 20, 0), (-1.0, 3.2, 0), 0.5))
 
 # It's two blocks high; its item model has the middle of both in the middle.
 block_item("drone_interceptor", "drone_interceptor_item", ((4, 150, 0), (-1.0, 4.6, 0), 0.27), thirdperson_righthand=((75, 45, 0), (0, 2.5, 0), 0.27),
@@ -198,6 +203,7 @@ shaped("drone_interceptor", ["DID", "IRI", "IBI"], {"D": "minecraft:dispenser", 
 shaped("interceptor_missile", [" I ", "ITI", "RGR"], {"I": IRON, "T": "minecraft:tnt", "R": REDSTONE, "G": "minecraft:gunpowder"}, "blockflight:interceptor_missile")
 
 shaped("antenna_mast", [" L ", "CRC", " I "], {"L": ROD, "C": COPPER, "R": REDSTONE, "I": IRON}, "blockflight:antenna_mast")
+shaped("drone_net", ["SSS", "SKS", "SSS"], {"S": "minecraft:string", "K": "minecraft:stick"}, "blockflight:drone_net", 8)
 
 # ---------------------------------------------------------------- the recipe book
 def unlock(names, *items):
@@ -215,6 +221,7 @@ for size in ("_3in", "", "_7in", "_10in"):
     unlock("lipo_battery" + size + "_recharge", "blockflight:lipo_battery" + size)
 unlock(["spare_props", "vtx_1w", "vtx_1g3"], *DRONES)
 unlock("antenna_mast", ROD, "blockflight:radio")
+unlock("drone_net", "minecraft:string")
 unlock("payload_dropper", "minecraft:dropper", *DRONES[1:])
 unlock([kind + "_warhead" + ("" if tnt == 1 else "_%d_tnt" % tnt) for kind in ("he", "thermal", "ap") for tnt in range(1, 9)], "minecraft:tnt")
 unlock(["handheld_jammer", "drone_jammer"], ROD, *DRONES)

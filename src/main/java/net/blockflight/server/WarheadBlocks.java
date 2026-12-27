@@ -132,7 +132,7 @@ final class WarheadBlocks {
 		public boolean open(int x, int y, int z) {
 			BlockState state = state(x, y, z);
 			if (!jet && !state.getFluidState().isEmpty()) return false;
-			return state.getCollisionShape(level, cursor).isEmpty();
+			return WarheadEffects.obstacle(level, cursor, state).isEmpty();
 		}
 
 		@Override

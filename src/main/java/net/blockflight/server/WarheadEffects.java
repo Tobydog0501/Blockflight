@@ -8,10 +8,12 @@ import java.util.Optional;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.payload.ApJet;
+import net.blockflight.payload.BlockSet;
 import net.blockflight.payload.HighExplosive;
 import net.blockflight.payload.Thermobaric;
 import net.blockflight.payload.Warhead;
 import net.blockflight.physics.VoxelWalk;
+import net.blockflight.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +27,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
@@ -56,6 +59,9 @@ public final class WarheadEffects {
 	 * an explosion would break even when it breaks none, and at creative powers that takes seconds.
 	 */
 	private static final float MAX_VANILLA_POWER = 16;
+
+	/** How far (blocks) in front of it a shaped charge tears nets. */
+	private static final double TORN = 1.5;
 
 	private WarheadEffects() {
 	}
@@ -170,7 +176,13 @@ public final class WarheadEffects {
 			}
 		}
 		if (breakBlocks) {
-			WarheadBlocks.destroy(level, shot.broken(), false, true, culprit);
+			BlockSet broken = shot.broken();
+			// The net it hit, if it was one: the jet goes through it, but it's torn.
+			for (double t = 0; t <= TORN; t += 0.25) {
+				BlockPos pos = BlockPos.containing(c.add(axis.scale(t)));
+				if (level.getBlockState(pos).is(ModBlocks.DRONE_NET)) broken.add(pos.getX(), pos.getY(), pos.getZ());
+			}
+			WarheadBlocks.destroy(level, broken, false, true, culprit);
 		}
 		hits.forEach((e, amount) -> hurt(level, e, damage, amount));
 		Vec3 entryPoint = shot.entry >= 0 ? c.add(axis.scale(Math.max(0, shot.entry - 0.2))) : c;
@@ -244,7 +256,7 @@ public final class WarheadEffects {
 		while (w.enter < length) {
 			BlockState state = level.getBlockState(pos.set(w.x, w.y, w.z));
 			if (!state.isAir()) {
-				VoxelShape shape = state.getCollisionShape(level, pos);
+				VoxelShape shape = obstacle(level, pos, state);
 				if (!shape.isEmpty() && shape.clip(from, to, pos) != null
 					&& (state.getBlock().getExplosionResistance() > HighExplosive.FRAGILE || ++panes > HighExplosive.MAX_PANES)) {
 					return 0;
@@ -276,9 +288,14 @@ public final class WarheadEffects {
 		*///?}
 	}
 
+	/** What of a block is in a blast's way. A net is mostly holes: it shields nobody. */
+	static VoxelShape obstacle(ServerLevel level, BlockPos pos, BlockState state) {
+		return state.is(ModBlocks.DRONE_NET) ? Shapes.empty() : state.getCollisionShape(level, pos);
+	}
+
 	/** Whether a pressure wave passes freely: nothing to collide with. */
 	static boolean open(ServerLevel level, BlockPos pos) {
-		return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+		return obstacle(level, pos, level.getBlockState(pos)).isEmpty();
 	}
 
 	/**

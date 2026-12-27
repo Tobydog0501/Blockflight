@@ -4,6 +4,7 @@ import java.util.function.Function;
 import net.blockflight.Blockflight;
 import net.blockflight.block.AlarmBlock;
 import net.blockflight.block.AntennaMastBlock;
+import net.blockflight.block.DroneNetBlock;
 import net.blockflight.block.InterceptorBlock;
 import net.blockflight.block.JammerBlock;
 import net.blockflight.block.RadarBlock;
@@ -70,6 +71,14 @@ public final class ModBlocks {
 		.strength(2.0F, 6.0F)
 		.requiresCorrectToolForDrops()
 		.sound(SoundType.METAL)
+		.noOcclusion());
+
+	/** Catches drones, and nothing else. (Solid as far as water goes, which would wash it away otherwise.) */
+	public static final Block DRONE_NET = register("drone_net", DroneNetBlock::new, BlockBehaviour.Properties.of()
+		.mapColor(MapColor.COLOR_GREEN)
+		.strength(0.5F, 0.8F)
+		.sound(SoundType.WOOL)
+		.forceSolidOn()
 		.noOcclusion());
 
 	/** Jammers are points of interest, so the server can find the ones near a drone without scanning blocks. */

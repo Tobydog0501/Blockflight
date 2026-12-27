@@ -19,6 +19,8 @@ public final class DroneState {
 	public boolean armed;
 	public boolean onGround;
 	public boolean inWater;
+	/** Caught in a net or a cobweb: it hangs there with its props stopped until that's gone. */
+	public boolean tangled;
 	/**
 	 * Velocity (m/s, world frame) into whatever the quad hit during the last step: the pre-collision velocity on the
 	 * blocked axes, zero if nothing was hit. Used by the kamikaze impact fuse.
@@ -56,6 +58,7 @@ public final class DroneState {
 		armed = o.armed;
 		onGround = o.onGround;
 		inWater = o.inWater;
+		tangled = o.tangled;
 		impactVelocity.set(o.impactVelocity);
 		batteryCharge = o.batteryCharge;
 		batteryDrawnMah = o.batteryDrawnMah;
@@ -112,6 +115,7 @@ public final class DroneState {
 		omega.zero();
 		motor = 0;
 		onGround = false;
+		tangled = false;
 		impactVelocity.zero();
 		// Minecraft yaw 0 = facing +Z (south). Body forward is -Z, so rotate by PI - yaw.
 		rot.identity().rotateY(Math.PI - Math.toRadians(yawDegrees));
