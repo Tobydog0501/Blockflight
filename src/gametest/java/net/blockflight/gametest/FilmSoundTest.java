@@ -19,13 +19,17 @@ import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.ClientConfig.CameraView;
 import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.mixin.SoundEngineAccessor;
+import net.blockflight.client.mixin.SoundManagerAccessor;
 import net.blockflight.client.record.Recorder;
+import net.blockflight.client.sound.SoundTap;
 import net.blockflight.physics.Frame;
 import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModItems;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
@@ -36,6 +40,10 @@ import net.minecraft.world.phys.Vec3;
  * to hear that from its own camera, as long as the pictures and at the right time. Then an MP4, whose sound is put into it at the end.
  */
 final class FilmSoundTest extends TestSite {
+	/** The longest sounds of the game, 7 to 18 seconds. */
+	private static final List<String> LONG = List.of("entity.ender_dragon.death", "entity.enderman.stare", "entity.wither.spawn", "item.elytra.flying", "block.portal.travel",
+		"entity.warden.emerge", "entity.wither.death", "block.end_portal.spawn");
+
 	private FilmSoundTest(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		super(ctx, world, new BlockPos(2300, 0, 700));
 	}
@@ -143,13 +151,22 @@ final class FilmSoundTest extends TestSite {
 		return ctx.computeOnClient(mc -> Recorder.get().lastFiles());
 	}
 
+	/** Whether the samples of one of the game's sounds are in memory. */
+	private boolean samplesOf(String sound) {
+		return ctx.computeOnClient(mc -> SoundTap.pcm(((SoundEngineAccessor) ((SoundManagerAccessor) mc.getSoundManager()).blockflight$engine()).blockflight$buffers()
+			.getCompleteBuffer(Identifier.withDefaultNamespace("sounds/" + sound + ".ogg")).join()).loaded());
+	}
+
 	private void throttle(float stick) {
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, stick, 0)));
 	}
 
 	@Override
 	void test() {
-		ctx.runOnClient(mc -> mc.options.getSoundSourceOptionInstance(SoundSource.MUSIC).set(0.0));
+		ctx.runOnClient(mc -> {
+			mc.options.getSoundSourceOptionInstance(SoundSource.MUSIC).set(0.0);
+			mc.options.getSoundSourceOptionInstance(SoundSource.UI).set(0.0); // the notice of new recipes makes a sound at any time
+		});
 		onServer((level, player) -> player.getInventory().add(new ItemStack(ModItems.RADIO)));
 		ctx.waitTicks(3);
 		BlockPos alarm = feet.offset(3, 0, 0);
@@ -204,7 +221,7 @@ final class FilmSoundTest extends TestSite {
 
 		double hit = los.starts(quiet + 0.7, -45);
 		say("an anvil at %.2f s of the video is heard at %.2f s", struck, hit);
-		assertTrue(hit > struck - 0.06 && hit < struck + 0.25, "a sound is in the video when it was in the game: " + struck + ", " + hit);
+		assertTrue(hit > struck - 0.01 && hit < struck + 0.25, "a sound is in the video when it was in the game, and never before: " + struck + ", " + hit);
 
 		double[] wail = {fpv.loud(2, siren + 1.5, over - 0.1), chase.loud(2, siren + 1.5, over - 0.1), los.loud(2, siren + 1.5, over - 0.1)};
 		say("a siren beside the pilot: FPV %.1f dB, chase %.1f dB, line of sight %.1f dB", wail[0], wail[1], wail[2]);
@@ -227,17 +244,36 @@ final class FilmSoundTest extends TestSite {
 		});
 		try {
 			ctx.waitTicks(20);
+			// The siren takes a few seconds to run down, and music plays even at volume 0. Once they're stopped, no sound may be left behind.
+			ctx.runOnClient(mc -> mc.getSoundManager().stop());
+			ctx.waitFor(mc -> SoundTap.playing().isEmpty(), 100);
+			assertTrue(ctx.computeOnClient(mc -> SoundTap.inMemory()) == 0 && !samplesOf("random/anvil_land"), "without a recording no samples are kept");
 			record();
 			ctx.waitTicks(5);
+			// A recording mixes 80 ms after the game, and reads long sounds again in between. The shortest sounds last 36 ms, and none of them may get lost.
+			for (String l : LONG) {
+				command(String.format(java.util.Locale.ROOT, "playsound minecraft:%s block @a %d %d %d 0.001", l, feet.getX(), feet.getY(), feet.getZ()));
+				ctx.waitTicks(2);
+				command(String.format(java.util.Locale.ROOT, "playsound minecraft:entity.chicken.step block @a %d %d %d 1", feet.getX(), feet.getY(), feet.getZ()));
+				ctx.waitTicks(4);
+			}
+			double clicked = film();
 			command(String.format(java.util.Locale.ROOT, "playsound minecraft:block.anvil.land block @a %d %d %d 1", feet.getX(), feet.getY(), feet.getZ()));
 			ctx.waitTicks(25);
+			int inMemory = ctx.computeOnClient(mc -> SoundTap.inMemory());
+			assertTrue(inMemory > 1 && samplesOf("random/anvil_land"), "read again for the recording: " + inMemory);
 			Path file = stopRecording().get(0);
+			waitUntil("the samples are gone again", 40, () -> ctx.computeOnClient(mc -> SoundTap.inMemory()) == 0 && !samplesOf("random/anvil_land"));
 			Path beside = file.resolveSibling(file.getFileName().toString().replace(".mp4", ".wav"));
 			Path joined = Path.of(file + ".joined.wav");
 			assertTrue(Files.exists(joined) && !Files.exists(beside), "ffmpeg should get the sound, and it isn't left beside the video");
 			byte[] wav = Files.readAllBytes(joined);
 			Heard h = new Heard(samples(java.util.Arrays.copyOfRange(wav, 44, wav.length)), 0);
 			assertTrue(h.seconds() > 1.2 && h.loud(2, 0, h.seconds()) > -50, "with what the player heard: " + h.seconds() + " s, " + h.loud(2, 0, h.seconds()) + " dB");
+			int heard = 0;
+			for (double t = 0; !Double.isNaN(t = h.starts(t, -40)) && t < clicked - 0.02; t += 0.15) heard++;
+			say("%d of %d steps of a chicken are in the video", heard, LONG.size());
+			assertTrue(heard == LONG.size(), "every step is heard: " + heard);
 			// If it doesn't work out, both files stay.
 			Files.createFile(file.resolveSibling("no_joining"));
 			ctx.waitTicks(5);

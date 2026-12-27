@@ -1,5 +1,6 @@
 package net.blockflight.audio;
 
+import java.nio.ShortBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -105,6 +106,7 @@ public final class SoundMixer {
 			Hearing h = hearings.get(v);
 			Map<Object, Playing> known = solos.get(v);
 			for (Solo s : h.solos) {
+				if (s.sound.frames == 0) continue;
 				Playing p = known.computeIfAbsent(s.key, x -> new Playing(views));
 				float[] sides = sides(h.ears, s.x, s.y, s.z, s.range, s.gain, false);
 				double step = s.pitch * s.sound.rate / RATE;
@@ -136,6 +138,7 @@ public final class SoundMixer {
 		int last = n;
 		if (s.stopped() && s.stopNanos() < to) last = (int) Math.max(first + 1, (s.stopNanos() - from) * n / Math.max(1, to - from));
 		long length = s.sound() != null ? s.sound().frames : ends(s);
+		if (length <= 0) return false;
 		if (s.looping() && s.sound() != null) p.at %= length;
 		else if (p.at >= length) return s.sound() == null; // (more of a stream may come)
 		double step = s.pitch() * (double) s.rate() / RATE;
@@ -195,10 +198,11 @@ public final class SoundMixer {
 			float[] to = source[c];
 			if (sound != null) {
 				int frames = sound.frames;
+				ShortBuffer samples = sound.samples();
 				for (int i = 0; i < count; i++) {
 					long f = first + i;
 					if (loop && frames > 0) f = Math.floorMod(f, (long) frames);
-					to[i] = f >= 0 && f < frames ? sound.at((int) f, c) : 0;
+					to[i] = f >= 0 && f < frames ? sound.at(samples, (int) f, c) : 0;
 				}
 			} else {
 				long start = before;
@@ -206,7 +210,8 @@ public final class SoundMixer {
 				for (Pcm piece : pieces) {
 					int i0 = (int) Math.max(0, start - first);
 					int i1 = (int) Math.min(count, start + piece.frames - first);
-					for (int i = i0; i < i1; i++) to[i] = piece.at((int) (first + i - start), Math.min(c, piece.channels - 1));
+					ShortBuffer samples = piece.samples();
+					for (int i = i0; i < i1; i++) to[i] = piece.at(samples, (int) (first + i - start), Math.min(c, piece.channels - 1));
 					start += piece.frames;
 				}
 			}

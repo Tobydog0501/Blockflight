@@ -45,6 +45,7 @@ public final class SoundTrack {
 	private final CountDownLatch[] done;
 	private final @Nullable IOException[] errors;
 	private final long[] written;
+	private final Runnable after;
 	private final Thread thread;
 	private volatile boolean ending;
 
@@ -52,8 +53,10 @@ public final class SoundTrack {
 	 * @param playing all sounds the game plays, may change at any time
 	 * @param except sounds that are left out, may change at any time
 	 * @param sinks one for each view
+	 * @param after run (on its own thread) when it doesn't need any sound any more
 	 */
-	public SoundTrack(Collection<Voice> playing, Set<Pcm> except, List<Sink> sinks) {
+	public SoundTrack(Collection<Voice> playing, Set<Pcm> except, List<Sink> sinks, Runnable after) {
+		this.after = after;
 		this.playing = playing;
 		this.except = except;
 		this.sinks = List.copyOf(sinks);
@@ -102,6 +105,20 @@ public final class SoundTrack {
 	}
 
 	private void run() {
+		try {
+			mixAll();
+		} catch (RuntimeException e) {
+			// The videos go on without it, and the pilot is told.
+			for (int v = 0; v < sinks.size(); v++) {
+				if (done[v].getCount() > 0 && errors[v] == null) errors[v] = new IOException("mixing failed (" + e + ")", e);
+			}
+		} finally {
+			for (int v = 0; v < sinks.size(); v++) if (done[v].getCount() > 0) finish(v, null, 0);
+			after.run();
+		}
+	}
+
+	private void mixAll() {
 		Moment last = null;
 		int open = sinks.size();
 		while (open > 0) {
@@ -116,19 +133,14 @@ public final class SoundTrack {
 				break;
 			}
 			if (item instanceof Moment m) {
-				if (last == null) {
-					last = m;
-				} else {
-					last = mix(last, m);
-				}
+				// The videos may have begun a while before the first screen frame. That's part of them, or all of the sound would come too early.
+				if (last == null) last = new Moment(m.nanos - Math.round(m.film * 1e9), 0, m.loudness, m.hearings);
+				last = mix(last, m);
 			} else if (item instanceof End e) {
 				if (done[e.view].getCount() == 0) continue;
 				finish(e.view, last, e.film);
 				open--;
 			}
-		}
-		for (int v = 0; v < sinks.size(); v++) {
-			if (done[v].getCount() > 0) finish(v, null, 0);
 		}
 	}
 

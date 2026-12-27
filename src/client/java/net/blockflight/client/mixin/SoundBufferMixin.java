@@ -12,7 +12,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Keeps a sound's samples, which Minecraft lets go of once OpenAL has them: recordings mix it themselves. */
+/**
+ * Remembers what a sound is like, since recordings mix it themselves: its length and rate, and which file it's from ({@link SoundBufferLibraryMixin}). Only a sound
+ * that isn't from one of the game's files (TaCZ's guns, which TaCZ keeps in memory anyway) keeps its samples.
+ */
 @Mixin(SoundBuffer.class)
 public abstract class SoundBufferMixin implements SoundTap.Decoded {
 	@Unique

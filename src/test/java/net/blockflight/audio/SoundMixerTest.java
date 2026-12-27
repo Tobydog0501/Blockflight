@@ -212,7 +212,7 @@ class SoundMixerTest {
 		Voice v = voice(sine(500, 60, 48000, 0.3), 0, 0, -1, 0);
 		long start = System.nanoTime() - 20_000 * MS; // (all of it is in the past: nothing has to wait)
 		v.play(start);
-		SoundTrack track = new SoundTrack(playing, Set.of(), List.of(new WavWriter(a, SoundMixer.RATE), new WavWriter(b, SoundMixer.RATE)));
+		SoundTrack track = new SoundTrack(playing, Set.of(), List.of(new WavWriter(a, SoundMixer.RATE), new WavWriter(b, SoundMixer.RATE)), () -> { });
 		List<SoundMixer.Hearing> hearings = List.of(new SoundMixer.Hearing(HERE, List.of()), new SoundMixer.Hearing(HERE, List.of()));
 		java.util.Random random = new java.util.Random(4);
 		long now = start;
@@ -241,5 +241,105 @@ class SoundMixerTest {
 			for (int i = 0; i < 4800; i++) sum += Math.pow(h.getShort(44 + (s * 4800 + i) * 4) / 32767.0, 2);
 			assertEquals(0.3 * 0.5, Math.sqrt(sum / 4800), 0.01, "tenth " + s);
 		}
+	}
+
+	/** The videos begin a moment before the first screen frame is drawn. What's played later has to come at its time all the same. */
+	@Test
+	void theFirstPictureIsLate(@TempDir Path dir) throws Exception {
+		Path a = dir.resolve("a.wav");
+		long start = System.nanoTime() - 20_000 * MS;
+		voice(sine(500, 0.2, 48000, 0.5), 0, 0, -1, 0).play(start + 1000 * MS);
+		SoundTrack track = new SoundTrack(playing, Set.of(), List.of(new WavWriter(a, SoundMixer.RATE)), () -> { });
+		for (int i = 0; i <= 30; i++) track.moment(start + (300 + i * 50) * MS, 0.3 + i * 0.05, 1, List.of(new SoundMixer.Hearing(HERE, List.of())));
+		track.end(0, 1.8);
+		track.close();
+		assertNull(track.await(0, 10_000));
+		ByteBuffer h = ByteBuffer.wrap(Files.readAllBytes(a)).order(ByteOrder.LITTLE_ENDIAN);
+		assertEquals(Math.round(1.8 * SoundMixer.RATE), (h.capacity() - 44) / 4);
+		int first = 0;
+		while (Math.abs(h.getShort(44 + first * 4)) < 300) first++;
+		assertEquals(48_000, first, 48, "one second after the recording began is one second into the video");
+	}
+
+	/** Whatever goes wrong in there, the videos get finished. */
+	@Test
+	void aBrokenSoundDoesntHoldUpTheVideo(@TempDir Path dir) throws Exception {
+		Set<Voice> broken = new java.util.AbstractSet<>() {
+			@Override
+			public java.util.Iterator<Voice> iterator() {
+				throw new IllegalStateException("broken");
+			}
+
+			@Override
+			public int size() {
+				return 1;
+			}
+		};
+		Path file = dir.resolve("a.wav");
+		java.util.concurrent.CountDownLatch over = new java.util.concurrent.CountDownLatch(1);
+		SoundTrack track = new SoundTrack(broken, Set.of(), List.of(new WavWriter(file, SoundMixer.RATE)), over::countDown);
+		long past = System.nanoTime() - 5000 * MS;
+		for (int i = 0; i < 5; i++) track.moment(past + i * 100 * MS, i * 0.1, 1, List.of(new SoundMixer.Hearing(HERE, List.of())));
+		track.end(0, 0.5);
+		track.close();
+		assertTrue(track.await(0, 5000).getMessage().contains("broken"));
+		assertTrue(Files.exists(file));
+		assertTrue(over.await(5, java.util.concurrent.TimeUnit.SECONDS), "whoever holds the sounds is told in any case");
+		// And one whose file can't be written any more.
+		SoundTrack full = new SoundTrack(playing, Set.of(), List.of(new SoundTrack.Sink() {
+			@Override
+			public void write(byte[] pcm, int length) throws java.io.IOException {
+				throw new java.io.IOException("disk full");
+			}
+
+			@Override
+			public void close() {
+			}
+		}), () -> { });
+		for (int i = 0; i < 5; i++) full.moment(past + i * 100 * MS, i * 0.1, 1, List.of(new SoundMixer.Hearing(HERE, List.of())));
+		full.end(0, 0.5);
+		full.close();
+		assertEquals("disk full", full.await(0, 5000).getMessage());
+	}
+
+	/** The samples of a sound from a file are read again for a recording, and only then. */
+	@Test
+	void samplesAreReadAgain() {
+		int[] reads = {0};
+		Pcm kept = sine(440, 0.5, 44100, 0.5);
+		Pcm sound = sine(440, 0.5, 44100, 0.5);
+		sound.letGo();
+		assertTrue(sound.loaded(), "not from a file: they can't be read again");
+		sound.from(() -> {
+			reads[0]++;
+			return sine(440, 0.5, 44100, 0.5);
+		});
+		assertTrue(!sound.loaded() && sound.hasFile() && sound.frames == kept.frames && sound.rate == 44100, "it still knows how long it is");
+		for (int i = 0; i < 1000; i++) assertEquals(kept.at(kept.samples(), i, 0), sound.at(sound.samples(), i, 0));
+		assertEquals(1, reads[0], "once is enough");
+		sound.letGo();
+		assertTrue(!sound.loaded());
+		assertEquals(kept.at(kept.samples(), 77, 0), sound.at(sound.samples(), 77, 0));
+		assertEquals(2, reads[0]);
+	}
+
+	/** Another mod may play a sound in another form than the file has it (in mono, so that it comes from somewhere), and the file may be gone by now. */
+	@Test
+	void anotherFileThanBefore() {
+		Pcm mono = sound(100, 1, 48000, i -> 0.25);
+		mono.from(() -> sound(100, 2, 48000, i -> 0.5, i -> 0));
+		assertEquals(0.25, mono.at(mono.samples(), 50, 0), 1e-3, "both sides together");
+		Pcm stereo = sound(100, 2, 48000, i -> 0.5, i -> 0.5);
+		stereo.from(() -> sound(60, 1, 48000, i -> 0.5));
+		assertEquals(0.5, stereo.at(stereo.samples(), 59, 1), 1e-3);
+		assertEquals(0, stereo.at(stereo.samples(), 60, 1), "shorter now: silence after it");
+		Pcm gone = sound(100, 1, 48000, i -> 0.5);
+		gone.from(() -> {
+			throw new java.io.IOException("no such file");
+		});
+		assertEquals(0, gone.at(gone.samples(), 50, 0));
+		Pcm slower = sound(100, 1, 48000, i -> 0.5);
+		slower.from(() -> sound(100, 1, 22050, i -> 0.5));
+		assertEquals(0, slower.at(slower.samples(), 50, 0), "at another speed it would be wrong");
 	}
 }

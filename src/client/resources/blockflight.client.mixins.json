@@ -16,6 +16,7 @@
 		"RecordingIndicatorMixin",
 		"ReplayOverlayMixin",
 		"SodiumSortingMixin",
+		"SoundBufferLibraryMixin",
 		"SoundBufferMixin",
 		"SoundEngineAccessor",
 		"SoundEngineMixin",

@@ -35,7 +35,8 @@ public final class FilmSound {
 
 	FilmSound(List<Recording> views, List<SoundTrack.Sink> sinks) {
 		this.views = List.copyOf(views);
-		track = new SoundTrack(SoundTap.playing(), motors, sinks);
+		SoundTap.hold();
+		track = new SoundTrack(SoundTap.playing(), motors, sinks, SoundTap::release);
 	}
 
 	/** Where the views' ears are now, in their order. */
