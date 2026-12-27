@@ -96,6 +96,10 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			UpdateTest.run(ctx);
 			if (System.getenv("BLOCKFLIGHT_TEST_ONLY") != null) return;
 		}
+		if ("multiplayer".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+			multiplayer(ctx);
+			return;
+		}
 		if ("freecam".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 			try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
 				ctx.waitTicks(20);
@@ -112,7 +116,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			world.getServer().runOnServer(FpvClientGameTest::noFairPlay);
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / 0.10 / hitboxes / kamikaze (freecam, update: above): just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / 0.10 / hitboxes / kamikaze (freecam, update, multiplayer: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				Looks.run(ctx, world);
@@ -148,6 +152,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 			if ("0.10".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				zeroTen(ctx, world);
+				allRight();
 				return;
 			}
 			if ("mobs".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
@@ -236,33 +241,58 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ctx.waitTicks(5);
 			ctx.takeScreenshot("11-pilot-view-after-exit");
 
-			freecam(ctx, world);
-			FreecamCheckTest.inSingleplayer(ctx, world);
-			signalSettings(ctx);
-			fadingOsd(ctx);
-			osdEditor(ctx);
-			switchModes(ctx);
-			vision(ctx, world);
-			kamikaze(ctx, world);
-			creativeWarhead(ctx, world);
-			zeroSix(ctx, world);
-			crashAfterGogglesOff(ctx, world);
-			flippedOnTheGround(ctx, world);
-			shootDown(ctx, world);
-			mobsShootDrones(ctx, world);
-			zeroFour(ctx, world);
-			survival(ctx, world);
-			restingDroneFalls(ctx, world);
-			zeroEight(ctx, world);
-			hitboxes(ctx, world);
-			collider(world);
-			ViewsTest.run(ctx, world);
+			part(ctx, "freecam", () -> freecam(ctx, world));
+			part(ctx, "freecam check", () -> FreecamCheckTest.inSingleplayer(ctx, world));
+			part(ctx, "signal settings", () -> signalSettings(ctx));
+			part(ctx, "fading OSD", () -> fadingOsd(ctx));
+			part(ctx, "OSD editor", () -> osdEditor(ctx));
+			part(ctx, "switch modes", () -> switchModes(ctx));
+			part(ctx, "vision", () -> vision(ctx, world));
+			part(ctx, "kamikaze", () -> kamikaze(ctx, world));
+			part(ctx, "creative warhead", () -> creativeWarhead(ctx, world));
+			part(ctx, "0.6", () -> zeroSix(ctx, world));
+			part(ctx, "crash after goggles off", () -> crashAfterGogglesOff(ctx, world));
+			part(ctx, "flipped on the ground", () -> flippedOnTheGround(ctx, world));
+			part(ctx, "shoot down", () -> shootDown(ctx, world));
+			part(ctx, "mobs", () -> mobsShootDrones(ctx, world));
+			part(ctx, "0.4", () -> zeroFour(ctx, world));
+			part(ctx, "survival", () -> survival(ctx, world));
+			part(ctx, "resting drone falls", () -> restingDroneFalls(ctx, world));
+			part(ctx, "0.8", () -> zeroEight(ctx, world));
+			part(ctx, "hitboxes", () -> hitboxes(ctx, world));
+			part(ctx, "collider", () -> collider(world));
+			part(ctx, "views", () -> ViewsTest.run(ctx, world));
 			zeroTen(ctx, world);
 		}
 
-		multiplayer(ctx);
-		FreecamCheckTest.onServer(ctx);
+		part(ctx, "multiplayer", () -> multiplayer(ctx));
+		part(ctx, "freecam check on a server", () -> FreecamCheckTest.onServer(ctx));
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(null));
+		allRight();
+	}
+
+	/** What was wrong so far, part by part. */
+	private final java.util.List<String> wrong = new java.util.ArrayList<>();
+
+	/** Runs one part of the test. If something in it is wrong, the others still run, so that one run shows everything; the whole test then fails at its end. */
+	private void part(ClientGameTestContext ctx, String name, Runnable test) {
+		long t0 = System.nanoTime();
+		try {
+			test.run();
+			System.out.printf(java.util.Locale.ROOT, "[blockflight-test] part %s: passed in %.0f s%n", name, (System.nanoTime() - t0) / 1e9);
+		} catch (RuntimeException | AssertionError e) {
+			wrong.add(name + ": " + e.getMessage());
+			System.out.println("[blockflight-test] part " + name + ": WRONG: " + e);
+			e.printStackTrace();
+			// The next one starts as usual: no screen, no goggles, sticks at rest.
+			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+			ctx.setScreen(() -> null);
+			if (ctx.computeOnClient(mc -> FpvSession.get().active())) exitGoggles(ctx);
+		}
+	}
+
+	private void allRight() {
+		assertTrue(wrong.isEmpty(), wrong.size() + " parts of the test failed: " + String.join(" | ", wrong));
 	}
 
 	/** The pilots' own settings count (the rule is on by default): most of the test is about those, and flies in calm air. */
@@ -272,7 +302,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	}
 
 	/** What's new in 0.10.0. BLOCKFLIGHT_PARTS=fixes,nets picks some of it. */
-	private static void zeroTen(ClientGameTestContext ctx, TestSingleplayerContext world) {
+	private void zeroTen(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		String chosen = System.getenv("BLOCKFLIGHT_PARTS");
 		java.util.Map<String, Runnable> parts = new java.util.LinkedHashMap<>();
 		parts.put("fixes", () -> FixesTest.run(ctx, world));
@@ -282,11 +312,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		parts.put("fiber", () -> FiberTest.run(ctx, world));
 		parts.put("film", () -> FilmSoundTest.run(ctx, world));
 		parts.forEach((name, test) -> {
-			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) {
-				long t0 = System.nanoTime();
-				test.run();
-				System.out.printf(java.util.Locale.ROOT, "[blockflight-test] 0.10.0 %s: passed in %.0f s%n", name, (System.nanoTime() - t0) / 1e9);
-			}
+			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) part(ctx, "0.10 " + name, test);
 		});
 	}
 
@@ -2851,6 +2877,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	/** Same loop against a dedicated server: real packet encoding, server validation and entity tracking. */
 	private void multiplayer(ClientGameTestContext ctx) {
 		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
+		net.blockflight.config.ServerConfig.get().fairPlay = true; // the default; it's the same settings as in the world before
 		try (TestDedicatedServerContext server = ctx.worldBuilder().createServer();
 			//? if >=26.1 {
 			TestDedicatedServerConnection conn = server.connect()) {
@@ -2863,7 +2890,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			//?} else {
 			/*conn.getClientWorld().waitForChunksRender();
 			*///?}
-			ctx.waitFor(mc -> net.blockflight.client.session.Conditions.fairPlay(), 40); // the server's rule, on by default
+			ctx.waitFor(mc -> net.blockflight.client.session.Conditions.fairPlay(), 40); // a player gets the server's rule on joining
 			server.runOnServer(FpvClientGameTest::noFairPlay);
 			ctx.waitFor(mc -> !net.blockflight.client.session.Conditions.fairPlay(), 40);
 			ctx.getInput().pressKey(Bindings.key(Action.QUICK_DEPLOY));
@@ -2997,8 +3024,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	private void creativeTab() {
 		java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
 		net.blockflight.registry.ModItems.creativeTabItems(items::add);
-		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers, radar, its map, screen and alarm, interceptor and missile.
-		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4 + 2, "the Blockflight tab should list 47 items, got " + items.size());
+		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers, radar, its map, screen and alarm, interceptor and missile,
+		// fiber spool, antenna mast and net.
+		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4 + 2 + 3, "the Blockflight tab should list 50 items, got " + items.size());
 		assertTrue(net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(net.blockflight.registry.ModTabs.MAIN_KEY),
 			"the Blockflight tab is registered");
 	}

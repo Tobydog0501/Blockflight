@@ -60,13 +60,15 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, mobs, 0.8, 0.10, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, multiplayer, mobs, 0.8, 0.10, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=0.10 BLOCKFLIGHT_PARTS=nets,fiber SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.10 (fixes, pilot, motors, nets, fiber, film)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
 ```
+
+The whole test goes on after a part of it fails, and lists at its end what was wrong.
 
 **Short of memory?** For each NeoForge and Forge version, ModDevGradle decompiles Minecraft in a process that may take 4 GB.
 With `CI=true` in front of `./gradlew` it patches Minecraft's jar instead, as on GitHub (then your IDE has no Minecraft
@@ -110,6 +112,9 @@ before you commit. Builds don't depend on the active version, because each versi
   jars, so keep both as they are: `vX.Y.Z` and `blockflight-X.Y.Z+<build>.jar`, with the same `<build>` as in the version the mod itself says it is
   (`26.3`, `1.21.1-neoforge`...). Prereleases aren't announced, nor is a release without a jar for the player's Minecraft version and loader.
   To see the notice, start a finished jar with a lower number in its `fabric.mod.json` / `mods.toml` / `neoforge.mods.toml`.
+- **Names stay.** Mod loaders only let a game onto a server if it knows every block, item, entity and item component the server has a name for. A new version may add
+  some (then older games can't join newer servers), but never rename or remove one, or players couldn't update before their server does. `FixesTest.names` has
+  all names of 0.9.6; two that nothing uses any more are in `ModItems.OLD_NAMES` and `ModEntities.OLD_NAMES`.
 
 The game test covers:
 
@@ -245,12 +250,14 @@ Notes for porting:
   Sodium does that by itself, for every picture, but it would also sort glass and water for each camera in turn, which flickers on the screen (`SodiumSortingMixin`).
   For Iris, `compat/IrisCompat` gives each view a pipeline of its own, by reflection. When a picture breaks off
   because another mod throws, `blockflight$brokeOff` has to put back what would make the next frame throw as well, e.g. the prepared features on 26.x.
-- **Sound in recordings:** `ChannelMixin` notes in a `Voice` what each OpenAL source is told (its samples, position, volume, pitch), and `SoundBufferMixin` keeps the
-  samples that Minecraft would let go of. `audio/SoundMixer` then does for each filmed view what OpenAL does for the player, on a thread of its own and by the clock of
-  the videos (`audio/SoundTrack`). The motors are the exception: `client/sound/Motors` tells each view what it hears of them, since on board they sound different. From
+- **Sound in recordings:** `ChannelMixin` notes in a `Voice` what each OpenAL source is told (its sound, position, volume, pitch). `audio/SoundMixer` then does for each
+  filmed view what OpenAL does for the player, on a thread of its own and by the clock of the videos (`audio/SoundTrack`), about 80 ms after the game. Minecraft lets go of
+  a sound's samples once OpenAL has them, and so do we: `SoundBufferLibraryMixin` notes which file a sound is from, and a recording decodes it again (`SoundTap`; all
+  sounds together would be 830 MB). Sounds that aren't from there (TaCZ's guns) keep theirs. The motors are the exception: `client/sound/Motors` tells each view what it hears of them, since on board they sound different. From
   1.21.11 on a sound's volume includes the master volume, which `FilmSound` takes out again. When porting, check that `Channel` still has these methods.
 - **Nets** have a shape for whoever asks without saying who they are, for drones and for falling warheads, and none for anybody else (`block/DroneNetBlock`). The drones'
-  physics ask the first way (`entity/LevelCollider`), and so must whatever else is to see a net. Blasts leave them out (`WarheadEffects.obstacle`).
+  physics ask the first way (`entity/LevelCollider`), and so must whatever else is to see a net. Blasts leave them out (`WarheadEffects.obstacle`). Arrows ask both
+  ways, so `AbstractArrowMixin` answers the second time. When porting, look whether anything else that flies does.
 - Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
   - `CameraMixin` overrides the camera quaternion;
   - the HUD goes through Fabric's `HudElementRegistry` (NeoForge: its GUI layer events);
