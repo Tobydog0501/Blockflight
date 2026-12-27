@@ -143,6 +143,13 @@ final class NetTest extends TestSite {
 		double x = server((level, player) -> level.getEntitiesOfClass(AbstractArrow.class, new AABB(feet).inflate(60)).stream().mapToDouble(Entity::getX).max().orElse(-1));
 		assertTrue(x > feet.getX() + EAST + 3, "an arrow flies through: it's at " + (x - feet.getX()));
 		command("kill @e[type=arrow]");
+		// This one is right in the sheet at the end of its first tick. Minecraft looks then whether it's in a block, and doesn't say that it's an arrow.
+		Vec3 near = at(EAST - 1.5, 1.5, -8);
+		command(String.format(java.util.Locale.ROOT, "summon minecraft:arrow %.2f %.2f %.2f {Motion:[1.5,0.1,0.0]}", near.x, near.y, near.z));
+		ctx.waitTicks(10);
+		x = server((level, player) -> level.getEntitiesOfClass(AbstractArrow.class, new AABB(feet).inflate(60)).stream().mapToDouble(Entity::getX).max().orElse(-1));
+		assertTrue(x > feet.getX() + EAST + 3, "no arrow sticks in a net: it's at " + (x - feet.getX()));
+		command("kill @e[type=arrow]");
 	}
 
 	private void giveRadio() {

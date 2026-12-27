@@ -4,6 +4,7 @@
 	"plugin": "net.blockflight.mixin.CommonMixinPlugin",
 	"compatibilityLevel": "JAVA_${java}",
 	"mixins": [
+		"AbstractArrowMixin",
 		"AbstractSkeletonInvoker",
 		"BlazeInvoker",
 		"BreezeShootMixin",
