@@ -47,8 +47,8 @@ class FrameSpecsTest {
 		assertEquals(250, Frame.THREE.hardware().massGrams, 1e-9);
 		assertTrue(Frame.THREE.carriesPayload());
 		Warhead one = Warhead.of(WarheadType.HE, 1);
-		assertNull(Loadout.canMount(Frame.THREE, false, one));
-		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canMount(Frame.THREE, false, Warhead.of(WarheadType.HE, 2)));
+		assertNull(Loadout.canMount(Frame.THREE, false, one, false));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canMount(Frame.THREE, false, Warhead.of(WarheadType.HE, 2), false));
 
 		// The map isn't kept: changing it later doesn't change what's flown.
 		specs.get("5in").massGrams = 5;
@@ -57,7 +57,7 @@ class FrameSpecsTest {
 		FrameSpecs.reset();
 		assertEquals(650, Frame.FIVE.hardware().massGrams, 1e-9);
 		assertFalse(Frame.THREE.carriesPayload());
-		assertEquals(Loadout.Problem.NO_PAYLOAD, Loadout.canMount(Frame.THREE, false, one));
+		assertEquals(Loadout.Problem.NO_PAYLOAD, Loadout.canMount(Frame.THREE, false, one, false));
 	}
 
 	@Test

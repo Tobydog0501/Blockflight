@@ -251,7 +251,7 @@ def make(name):
 
 
 BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "antenna_mast"]
-MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map", "interceptor_missile", "prop_disc", "drone_net"]
+MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map", "interceptor_missile", "prop_disc", "drone_net"]
 
 if __name__ == "__main__":
     with Pool() as pool:

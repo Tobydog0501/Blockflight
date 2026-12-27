@@ -469,6 +469,17 @@ public final class ModPayloads {
 		}
 	}
 
+	/** Client to server (0.10.0): the pilot has reset the drone (R). Where that brings a fresh pack and new props, a spool gets new fiber too. */
+	public record RefillC2S(int droneId) implements CustomPacketPayload {
+		public static final Type<RefillC2S> TYPE = new Type<>(Blockflight.id("refill"));
+		public static final StreamCodec<FriendlyByteBuf, RefillC2S> CODEC = StreamCodec.of((buf, p) -> buf.writeVarInt(p.droneId), buf -> new RefillC2S(buf.readVarInt()));
+
+		@Override
+		public Type<RefillC2S> type() {
+			return TYPE;
+		}
+	}
+
 	/**
 	 * What a radar display shows: the Portable Radar Map in the player's hand, or the Radar Screen at
 	 * {@code display}. Contacts are relative to the radar; {@code range} is the edge of the scope in blocks.
@@ -576,5 +587,6 @@ public final class ModPayloads {
 
 		Net.since("0.10.0");
 		Net.toClient(ConditionsS2C.TYPE, ConditionsS2C.CODEC);
+		Net.toServer(RefillC2S.TYPE, RefillC2S.CODEC);
 	}
 }

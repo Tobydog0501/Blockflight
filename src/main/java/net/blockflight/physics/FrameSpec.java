@@ -125,7 +125,8 @@ public final class FrameSpec {
 		batteryResistanceMilliohm = clamp(batteryResistanceMilliohm, fallback.batteryResistanceMilliohm, 0, 1000);
 		propToughness = clamp(propToughness, fallback.propToughness, 0.5, 100);
 		maxPayloadGrams = clamp(maxPayloadGrams, fallback.maxPayloadGrams, 0, MAX_PAYLOAD_GRAMS);
-		if (Vtx.byId(vtx, null) == null) vtx = fallback.vtx;
+		Vtx known = Vtx.byId(vtx, null);
+		if (known == null || known == Vtx.FIBER) vtx = fallback.vtx; // (a frame doesn't come with a spool)
 		return this;
 	}
 

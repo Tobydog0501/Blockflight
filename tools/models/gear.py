@@ -197,6 +197,15 @@ def vtx(big):
     return g
 
 
+def fiber_spool():
+    """A spool of fiber as it's fitted to a drone, standing on its front plate, with the plug that goes into the flight controller."""
+    g = Gear(8.0, (-0.8, 0.55, 0.9))
+    m = g.m
+    s = P.spool(m).turn("x", -90)
+    g.put("item", s, bar([(1.2, 0.15, 2.0), (1.7, 0.15, 3.0), (0.6, 0.15, 3.9)], 0.26, 0.26, m("rubber", M.BLACK), ends=False), cube(0.9, 0.5, 0.8, m("plastic", M.WHITE), back=m("plug")).move(0.2, 0.25, 4.1))
+    return g
+
+
 def vtx_1w(): return vtx(False)
 def vtx_1g3(): return vtx(True)
 

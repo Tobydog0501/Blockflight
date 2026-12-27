@@ -58,7 +58,7 @@ class SignalPathsTest {
 	@Test
 	void openSkyCostsNothing() {
 		World w = new World();
-		for (Vtx v : Vtx.values()) {
+		for (Vtx v : Vtx.radios()) {
 			assertEquals(0, full(w, v), 1e-12);
 			assertEquals(0, SignalPaths.loss(w, v, PX, PY, PZ, DX, DY, DZ, new SignalPaths.Search(), 10), 1e-12);
 		}
@@ -88,7 +88,7 @@ class SignalPathsTest {
 	@Test
 	void aSealedMetalBoxIsAFaradayCage() {
 		World w = new World().shell(-2, -2, -14, 3, 3, -9, RfMaterial.METAL);
-		for (Vtx v : Vtx.values()) {
+		for (Vtx v : Vtx.radios()) {
 			assertTrue(full(w, v) >= 1, v + " in a sealed box: " + full(w, v));
 		}
 		// A window facing the pilot: a clear line again.
@@ -167,7 +167,7 @@ class SignalPathsTest {
 			house("side"),
 		};
 		for (World w : scenes) {
-			for (Vtx v : Vtx.values()) {
+			for (Vtx v : Vtx.radios()) {
 				double full = full(w, v);
 				double straight = Math.min(10, straight(w, v));
 				SignalPaths.Search search = new SignalPaths.Search();

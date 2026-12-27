@@ -1,0 +1,92 @@
+{
+  "textures": {
+    "particle": "blockflight:item/fiber_spool"
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        14,
+        -30,
+        0
+      ],
+      "translation": [
+        -1.8,
+        4.4,
+        0
+      ],
+      "scale": [
+        0.48,
+        0.48,
+        0.48
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        3.0,
+        -1.0
+      ],
+      "scale": [
+        0.32,
+        0.32,
+        0.32
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        -34,
+        222,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        -3
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    },
+    "on_shelf": {
+      "rotation": [
+        34,
+        42,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        3
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    }
+  }
+}

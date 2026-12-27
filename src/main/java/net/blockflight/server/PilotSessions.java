@@ -27,6 +27,7 @@ import net.blockflight.network.ModPayloads.DroneLightC2S;
 import net.blockflight.network.ModPayloads.DroneStateC2S;
 import net.blockflight.network.ModPayloads.DroneWearC2S;
 import net.blockflight.network.ModPayloads.DroneWearS2C;
+import net.blockflight.network.ModPayloads.RefillC2S;
 import net.blockflight.network.ModPayloads.RulesRequestC2S;
 import net.blockflight.network.ModPayloads.FrameSpecsS2C;
 import net.blockflight.network.ModPayloads.FreecamAnswerC2S;
@@ -83,6 +84,9 @@ public final class PilotSessions {
 	/** How far (blocks) a reported detonation point may be from where the server last saw the drone. */
 	private static final double DETONATE_SLACK = 16;
 
+	/** A drone that's this far (blocks) from where it was a tick ago hasn't flown there: its pilot reset it. */
+	private static final double JUMP = 8;
+
 	/** Drones let go of in the air, until they come to rest: a radar still sees them fall. */
 	private static final Set<UUID> FALLING = new HashSet<>();
 	/** A drone with its motors off that moves slower than this (blocks per tick, 1 m/s) isn't in the air. */
@@ -107,6 +111,7 @@ public final class PilotSessions {
 		Net.receive(SetCreativeWarheadC2S.TYPE, (p, player) -> CreativeWarheadItem.set(
 			player, p.offhand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, WarheadType.byOrdinal(p.warheadType()), p.power()));
 		Net.receive(DropC2S.TYPE, (p, player) -> drop(player, p));
+		Net.receive(RefillC2S.TYPE, (p, player) -> refill(player, p));
 		Net.receive(FreecamAnswerC2S.TYPE, (p, player) -> FreecamCheck.onAnswer(player, p));
 	}
 
@@ -464,6 +469,10 @@ public final class PilotSessions {
 			return;
 		}
 		q.normalize();
+		if (drone.onFiber()) {
+			double flown = new Vec3(p.x(), p.y() - DroneEntity.CENTER_OFFSET, p.z()).distanceTo(drone.position());
+			if (flown < JUMP) drone.unwind(flown);
+		}
 		drone.applyState(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), q, Math.max(0, Math.min(1, p.motor())), p.armed());
 	}
 
@@ -488,6 +497,13 @@ public final class PilotSessions {
 			}
 		}
 		drone.setWear(charge, props, p.voltage());
+	}
+
+	private static void refill(ServerPlayer player, RefillC2S p) {
+		DroneEntity drone = sessionDrone(player, p.droneId());
+		if (drone != null && !wearPersists(player)) {
+			drone.refillFiber();
+		}
 	}
 
 	/** The pilot's video transmitter settings, for people watching. */
@@ -650,6 +666,9 @@ public final class PilotSessions {
 				Net.send(player, new SessionEndS2C("message.blockflight.drone_lost"));
 			} else {
 				Jamming.update(level(player), drone, e.getValue().jammers);
+				if (drone.onFiber() && drone.fiberLeft() <= 0 && !Net.canSend(player, ConditionsS2C.TYPE)) {
+					drone.setJam(1); // a client from before 0.10.0 doesn't know that its fiber has run out, but it knows what this means
+				}
 			}
 		}
 	}

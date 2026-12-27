@@ -149,6 +149,17 @@ public final class ModComponents {
 	/*public static final ItemComponent<String> VTX = new ItemComponent<>("blockflight:vtx", Codec.STRING);
 	*///?}
 
+	/** How much fiber (0..1) is left on a Fiber Spool item, or on the spool of a drone item. Missing = a new one. */
+	//? if >=1.20.5 {
+	public static final DataComponentType<Float> FIBER_LEFT = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("fiber_left"),
+		DataComponentType.<Float>builder().persistent(Codec.floatRange(0, 1)).networkSynchronized(ByteBufCodecs.FLOAT).build()
+	);
+	//?} else {
+	/*public static final ItemComponent<Float> FIBER_LEFT = new ItemComponent<>("blockflight:fiber_left", Codec.floatRange(0, 1));
+	*///?}
+
 	/** The Drone Radar a Portable Radar Map, Radar Screen, Drone Alarm or Drone Interceptor item is linked to. */
 	//? if >=1.20.5 {
 	public static final DataComponentType<GlobalPos> LINKED_RADAR = Registry.register(

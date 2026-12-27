@@ -60,6 +60,7 @@ public final class FpvSession {
 		NOT_CALIBRATED("CALIBRATE RADIO"),
 		RX_LOSS("RX LOSS"),
 		FAILSAFE("FAILSAFE"),
+		NO_FIBER("NO FIBER"),
 		CRASH("CRASH"),
 		WATER("WATER"),
 		TANGLED("TANGLED"),
@@ -166,6 +167,8 @@ public final class FpvSession {
 	private boolean jammed;
 	/** Video from other drones on our channel bleeding into ours, 0..1. */
 	private double interference;
+	/** Our link is a fiber, and there's none left. */
+	private boolean fiberOut;
 	/** Server rules from 0.4.0 servers (null: none received, e.g. vanilla server). */
 	private ModPayloads.@Nullable ServerRules2S2C rules2;
 	/**
@@ -517,6 +520,7 @@ public final class FpvSession {
 		stateSent = null;
 		stopRescue();
 		jammed = false;
+		fiberOut = false;
 		interference = 0;
 		videoChannelSent = -2;
 		// A fresh pack and new props until the server's values arrive (onWear): a drone entity keeps its wear.
@@ -854,6 +858,11 @@ public final class FpvSession {
 		return kind == Kind.ENTITY && drone != null ? drone.effectiveVtx() : Vtx.MW400;
 	}
 
+	/** The drone we fly has a fiber spool instead of a video transmitter. */
+	public boolean onFiber() {
+		return kind == Kind.ENTITY && drone != null && drone.onFiber();
+	}
+
 	private boolean isGhost() {
 		return kind == Kind.FREECAM && ClientConfig.get().freecamGhost;
 	}
@@ -951,11 +960,15 @@ public final class FpvSession {
 		Vec3 eye = pilotEye(1);
 		Vec3 dronePos = new Vec3(state.pos.x, state.pos.y, state.pos.z);
 		double jam = kind == Kind.ENTITY ? drone.jam() : 0;
-		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY ? cfg.videoChannel : -1);
+		boolean broken = onFiber() && drone.fiberLeft() <= 0;
+		if (broken && !fiberOut) overlay("message.blockflight.fiber_out");
+		fiberOut = broken;
+		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY && !onFiber() ? cfg.videoChannel : -1);
 		Vec3 mast = kind == Kind.ENTITY ? LinkedMast.antenna(mc, eye) : null;
-		signal.update(mc.level, eye, mast, dronePos, serverRange, Conditions.blocksWeakenSignal(kind), Conditions.signalLoss(kind), failsafeAtEdge, jam, interference, vtx());
+		signal.update(mc.level, eye, mast, dronePos, serverRange, Conditions.blocksWeakenSignal(kind), Conditions.signalLoss(kind), failsafeAtEdge, broken,
+			jam, interference, vtx());
 		jammed = signal.jammed();
-		failsafe = (failsafeAtEdge && signal.lost()) || jammed;
+		failsafe = (failsafeAtEdge && signal.lost()) || jammed || broken;
 		updateWind(mc);
 
 		updateArming(radioOk);
@@ -1270,6 +1283,9 @@ public final class FpvSession {
 			state.repairProps();
 			lastWorstProp = 1;
 			prev.copyFrom(state);
+			if (onFiber() && ClientNet.canSend(ModPayloads.RefillC2S.TYPE)) {
+				ClientNet.send(new ModPayloads.RefillC2S(drone.getId()));
+			}
 		}
 	}
 
@@ -1384,6 +1400,7 @@ public final class FpvSession {
 	public @Nullable Warning warning() {
 		if (!active()) return null;
 		if (rxLoss) return Warning.RX_LOSS;
+		if (fiberOut) return Warning.NO_FIBER;
 		if (failsafe) return Warning.FAILSAFE;
 		if (state.armed) return flightWarning();
 		if (refused != null && needSwitchCycle) return refused;

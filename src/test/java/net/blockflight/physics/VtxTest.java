@@ -22,9 +22,9 @@ class VtxTest {
 
 	@Test
 	void aBetterVtxLosesLessToWallsAndBendsButNotToMetal() {
-		for (int i = 1; i < Vtx.values().length; i++) {
-			Vtx worse = Vtx.values()[i - 1];
-			Vtx better = Vtx.values()[i];
+		for (int i = 1; i < Vtx.radios().size(); i++) {
+			Vtx worse = Vtx.radios().get(i - 1);
+			Vtx better = Vtx.radios().get(i);
 			assertTrue(better.blockLoss(RfMaterial.STONE.loss, 0) < worse.blockLoss(RfMaterial.STONE.loss, 0), better + " vs " + worse);
 			assertTrue(better.bendLoss(1) < worse.bendLoss(1), better + " bends better than " + worse);
 			assertEquals(worse.blockLoss(0, RfMaterial.METAL.loss), better.blockLoss(0, RfMaterial.METAL.loss), 1e-12,
@@ -35,11 +35,22 @@ class VtxTest {
 		// A building's worth of stone (20 blocks): no cap any more; the 1.3 GHz loses a quarter of what the stock one does.
 		assertEquals(0.7, 20 * Vtx.MW400.blockLoss(RfMaterial.STONE.loss, 0), 1e-9);
 		assertEquals(0.175, 20 * Vtx.GHZ1_3.blockLoss(RfMaterial.STONE.loss, 0), 1e-9);
-		for (Vtx v : Vtx.values()) {
+		for (Vtx v : Vtx.radios()) {
 			assertEquals(0, v.edgeLoss(160 * v.fadeStart, 160), 1e-9, v + " fade start");
 			assertTrue(v.blockLoss(0, RfMaterial.METAL.loss) >= 1, v + ": one block of metal takes the whole picture");
 		}
 		assertEquals(0, Vtx.GHZ1_3.edgeLoss(140, 160), 1e-9, "a clean picture where the stock VTX is half static");
+	}
+
+	@Test
+	void nothingWeakensAFiber() {
+		assertEquals(0, Vtx.FIBER.blockLoss(RfMaterial.STONE.loss, RfMaterial.METAL.loss));
+		assertEquals(0, Vtx.FIBER.bendLoss(Math.PI));
+		assertEquals(0, Vtx.FIBER.edgeLoss(159, 160));
+		assertEquals(1, Vtx.FIBER.edgeLoss(160, 160), "it ends where the loaded world ends");
+		assertEquals(0, Vtx.FIBER.extraWatts);
+		for (Vtx v : Vtx.radios()) assertTrue(Vtx.FIBER.betterThan(v));
+		assertSame(Vtx.MW400, FrameSpecs.parse("{\"5in\": {\"vtx\": \"fiber\"}}").get("5in").vtx(), "a frame can't come with one");
 	}
 
 	@Test

@@ -73,6 +73,8 @@ public final class OsdData {
 	public double windSpeed;
 	public double windRelative;
 	public int videoChannel = -1;
+	/** Metres of fiber left, or -1 on a radio link. */
+	public double fiber = -1;
 	/** Static on the picture, 0..1. */
 	public double staticLevel;
 	public double leftX;
@@ -100,7 +102,7 @@ public final class OsdData {
 		DroneEntity drone = session.drone();
 		if (d.kamikaze && drone != null) {
 			d.payloadName = drone.isKamikaze()
-				? drone.warheadType().osdName + " " + Math.round(drone.payloadGrams()) + "G"
+				? drone.warheadType().osdName + " " + Math.round(drone.warheadGrams()) + "G"
 				: "DROP " + drone.bombCount();
 		}
 		d.payloadArmed = session.payloadArmed();
@@ -123,7 +125,8 @@ public final class OsdData {
 		d.batteryLow = s.batteryCharge * 100 < profile.lowBatteryPercent;
 		d.propDamage = profile.propDamage;
 		System.arraycopy(s.propHealth, 0, d.props, 0, 4);
-		d.videoChannel = session.kind() == FpvSession.Kind.ENTITY ? ClientConfig.get().videoChannel : -1;
+		d.videoChannel = session.kind() == FpvSession.Kind.ENTITY && !session.onFiber() ? ClientConfig.get().videoChannel : -1;
+		d.fiber = session.onFiber() && drone != null ? drone.fiberLeft() : -1;
 		d.linkQuality = (int) Math.round(d.signal * 100);
 		d.overMast = session.signal().overMast();
 		d.distance = (int) session.signal().distance();

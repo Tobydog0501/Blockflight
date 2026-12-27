@@ -80,6 +80,7 @@ mesh_item("goggles", "goggles", display(((8, 148, 0), (-2.6, 5.2, -1.0), 0.60), 
                                         head=((0, 0, 0), (0, 0, 0), 1)), head="worn")
 for item, k in (("vtx_1w", 0.52), ("vtx_1g3", 0.64)):
     mesh_item(item, item, display(((20, -34, 0), (-1.6, 4.8, 0), k), ((75, 0, 0), (0, 3.0, -1.0), 0.65 * k), 0.8 * k, fixed=((-34, 222, 0), (0, 0, -4), 0.95)))
+mesh_item("fiber_spool", "fiber_spool", display(((14, -30, 0), (-1.8, 4.4, 0), 0.48), ((75, 0, 0), (0, 3.0, -1.0), 0.32), 0.40, fixed=((-34, 222, 0), (0, 0, -3), 0.9)))
 mesh_item("spare_props", "spare_props", display(((52, 0, 0), (-2.0, 4.8, 0), 0.56), ((75, 0, 0), (0, 2.5, -1.5), 0.36), 0.42, fixed=(FACING_OUT, (0, 0, 0), 0.9)))
 # Warheads: these poses are for 900 g; the game draws heavier ones bigger.
 for item in ("he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead"):
@@ -134,6 +135,8 @@ shaped("payload_dropper", ["IDI", " R "], {"I": IRON, "D": "minecraft:dropper", 
 ROD, GOLD = "minecraft:lightning_rod", "minecraft:gold_ingot"
 shaped("vtx_1w", ["CLC", "RGR"], {"C": COPPER, "L": ROD, "R": REDSTONE, "G": GOLD}, "blockflight:vtx_1w")
 shaped("vtx_1g3", [" L ", "GBG", "GEG"], {"L": ROD, "G": GOLD, "B": BLOCK, "E": "minecraft:ender_pearl"}, "blockflight:vtx_1g3")
+
+shaped("fiber_spool", ["GGG", "RIR", "GGG"], {"G": "minecraft:glass", "R": REDSTONE, "I": IRON}, "blockflight:fiber_spool")
 
 # Warheads: a casing plus 1..8 TNT (casings since 0.6.5: HE copper, thermal redstone, AP iron).
 for kind, casing in (("he", COPPER), ("thermal", REDSTONE), ("ap", IRON)):
@@ -222,6 +225,7 @@ for size in ("_3in", "", "_7in", "_10in"):
 unlock(["spare_props", "vtx_1w", "vtx_1g3"], *DRONES)
 unlock("antenna_mast", ROD, "blockflight:radio")
 unlock("drone_net", "minecraft:string")
+unlock("fiber_spool", *DRONES[1:])
 unlock("payload_dropper", "minecraft:dropper", *DRONES[1:])
 unlock([kind + "_warhead" + ("" if tnt == 1 else "_%d_tnt" % tnt) for kind in ("he", "thermal", "ap") for tnt in range(1, 9)], "minecraft:tnt")
 unlock(["handheld_jammer", "drone_jammer"], ROD, *DRONES)

@@ -279,6 +279,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		parts.put("pilot", () -> PilotTest.run(ctx, world));
 		parts.put("motors", () -> MotorTest.run(ctx, world));
 		parts.put("nets", () -> NetTest.run(ctx, world));
+		parts.put("fiber", () -> FiberTest.run(ctx, world));
 		parts.forEach((name, test) -> {
 			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) {
 				long t0 = System.nanoTime();

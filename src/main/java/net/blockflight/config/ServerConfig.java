@@ -29,6 +29,8 @@ public final class ServerConfig {
 	/** The Creative Warhead's strongest blast; also the highest cap. */
 	public static final float MAX_EXPLOSION_POWER = 500.0F;
 	public static final int MAX_WIND_PERCENT = 200;
+	public static final int MIN_FIBER = 50;
+	public static final int MAX_FIBER = 5000;
 	/** The brightest flashlight (a light block's highest level). */
 	public static final int MAX_LIGHT_LEVEL = 15;
 	/** Largest jammer radius / handheld jammer range (blocks). */
@@ -77,6 +79,8 @@ public final class ServerConfig {
 	public boolean fairPlay = true;
 	/** How strong that wind is, 0..200 % of the usual one. 0 = calm. */
 	public int windPercent = 100;
+	/** Blocks a drone can fly on a new Fiber Spool. */
+	public int fiberLength = 400;
 	/**
 	 * Strongest warhead allowed, for every type (HE, thermobaric, AP; kamikaze or dropped). A warhead is as strong as its
 	 * TNT (2 per TNT, up to 16; creeper = 3, TNT = 4, charged creeper = 6; a Creative Warhead up to 500) but never
@@ -215,6 +219,7 @@ public final class ServerConfig {
 		if (!sent.has("freecamCheck")) cfg.freecamCheck = now.freecamCheck; // since 0.9.4
 		if (!sent.has("fairPlay")) cfg.fairPlay = now.fairPlay; // since 0.10.0
 		if (!sent.has("windPercent")) cfg.windPercent = now.windPercent;
+		if (!sent.has("fiberLength")) cfg.fiberLength = now.fiberLength;
 	}
 
 	/** How long a Drone Interceptor's shot takes at a drone this far away (blocks), in ticks. */
@@ -253,6 +258,7 @@ public final class ServerConfig {
 		cfg.kamikazeMaxExplosionPower = Float.isFinite(cfg.kamikazeMaxExplosionPower)
 			? Math.max(0, Math.min(MAX_EXPLOSION_POWER, cfg.kamikazeMaxExplosionPower)) : MAX_EXPLOSION_POWER;
 		cfg.windPercent = Math.max(0, Math.min(MAX_WIND_PERCENT, cfg.windPercent));
+		cfg.fiberLength = Math.max(MIN_FIBER, Math.min(MAX_FIBER, cfg.fiberLength));
 		cfg.droneLightLevel = Math.max(0, Math.min(MAX_LIGHT_LEVEL, cfg.droneLightLevel));
 		cfg.maxRangeBlocks = Math.max(0, cfg.maxRangeBlocks);
 		cfg.jammerRadius = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.jammerRadius));

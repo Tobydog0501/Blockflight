@@ -140,7 +140,7 @@ public final class VideoReceiver {
 		int range = rules != null ? rules.maxRange() : 160;
 		interference = interference(mc, eye, pos, d, channel);
 		signal.update(mc.level, eye, LinkedMast.antenna(mc, eye), pos, range, Conditions.blocksWeakenSignal(FpvSession.Kind.ENTITY),
-			Conditions.signalLoss(FpvSession.Kind.ENTITY), false, d.jam(), interference, d.effectiveVtx());
+			Conditions.signalLoss(FpvSession.Kind.ENTITY), false, false, d.jam(), interference, d.effectiveVtx());
 	}
 
 	/** Piloted drones that transmit video, around the player. */

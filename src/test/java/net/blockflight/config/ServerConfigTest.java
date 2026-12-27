@@ -217,6 +217,9 @@ class ServerConfigTest {
 		assertFalse(ServerConfig.parse("{\"fairPlay\": false}").fairPlay);
 		assertEquals(ServerConfig.MAX_WIND_PERCENT, ServerConfig.parse("{\"windPercent\": 900}").windPercent);
 		assertEquals(0, ServerConfig.parse("{\"windPercent\": -5}").windPercent);
+		assertEquals(400, cfg.fiberLength);
+		assertEquals(ServerConfig.MIN_FIBER, ServerConfig.parse("{\"fiberLength\": 0}").fiberLength);
+		assertEquals(ServerConfig.MAX_FIBER, ServerConfig.parse("{\"fiberLength\": 99999}").fiberLength);
 	}
 
 	/** An operator with an older version changes a rule on the screen: it sends all the rules it knows. */

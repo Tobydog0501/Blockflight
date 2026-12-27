@@ -237,3 +237,17 @@ def antenna(m, kind, fine=True):
     if kind == "1w": return s.add(drum([(0.55, 0.8, 0.36, m("ribs", M.DARK)), (0.8, 3.7, 0.44), (3.7, 4.0, 0.30)], black, bottom=False))
     s.add(drum([(0.55, 0.9, 0.36, m("ribs", M.DARK)), (0.9, 2.6, 0.44), (2.6, 3.0, 0.32)], black, bottom=False))
     return s.add(box(-0.2, 3.0, -0.2, 0.2, 11.3, 0.2, black, bottom=None), box(-0.27, 11.3, -0.27, 0.27, 11.8, 0.27, dark))
+
+
+def spool(m, fine=True):
+    """
+    A spool of glass fiber lying along +z, for a 5": its plates, the windings between them, and the guide the fiber runs out of. It reaches 2.2 to the sides
+    (entity/DroneHitboxes.java, SPOOL_WIDE) and is 5 long.
+    """
+    dark, glass = m("plastic", M.DARK), m("windings", (0.72, 0.80, 0.84))
+    if not fine: return drum([(0, 0.35, 2.2), (0.35, 3.3, 1.75, glass), (3.3, 3.65, 2.2), (3.65, 5.0, 0.9)], dark).turn("x", 90)
+    s = drum([(0, 0.3, 2.2), (0.3, 0.4, 1.95, m("metal", M.GUNMETAL)), (0.4, 3.25, 1.78, glass), (3.25, 3.35, 1.95, m("metal", M.GUNMETAL)), (3.35, 3.65, 2.2), (3.65, 4.3, 1.35, m("ribs", M.DARK)), (4.3, 4.85, 0.8), (4.85, 5.0, 0.35, m("metal", M.BRASS))], dark)
+    s = s.turn("x", 90)
+    # The bracket it hangs in, and the first bit of fiber.
+    for x in (-0.9, 0.9): s.add(box(x - 0.2, -0.45, -0.6, x + 0.2, 0.45, 0.02, m("printed", M.BLACK)))
+    return s.add(bar([(0, 0, 4.95), (0, -0.15, 5.9), (0.1, -0.7, 7.2)], 0.08, 0.08, glass, ends=False))

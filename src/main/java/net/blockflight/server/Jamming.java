@@ -72,6 +72,10 @@ public final class Jamming {
 
 	/** Updates a piloted drone's jamming. Called every server tick for every pilot session, with that session's jammers. */
 	static void update(ServerLevel level, DroneEntity drone, Nearby nearby) {
+		if (drone.onFiber()) {
+			drone.setJam(0);
+			return;
+		}
 		drone.setJam((float) jam(level, new Vec3(drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ()), nearby));
 	}
 

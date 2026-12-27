@@ -53,6 +53,9 @@ public final class OsdRenderer implements HudElement {
 	private final Random noise = new Random();
 	private boolean noiseReady;
 
+	/** From this many metres of fiber left the OSD warns. */
+	private static final double FIBER_LOW = 50;
+
 	/** Screen-space box of a drawn element, for hit testing in the editor. */
 	public record Box(int x0, int y0, int x1, int y1) {
 		public boolean contains(double x, double y) {
@@ -215,8 +218,9 @@ public final class OsdRenderer implements HudElement {
 				show = !text.isEmpty() && (blinkOn || editor || d.warning == null);
 			}
 			case LINK_QUALITY -> {
-				text = "LQ " + d.linkQuality + (d.overMast ? " ANT" : "");
-				if (d.linkQuality < 30) {
+				// On fiber it's always 100: how much of that is left says more.
+				text = d.fiber >= 0 ? "FIBER " + length(d.fiber, cfg.metric) : "LQ " + d.linkQuality + (d.overMast ? " ANT" : "");
+				if (d.fiber >= 0 ? d.fiber < FIBER_LOW : d.linkQuality < 30) {
 					color = warn;
 					show = blinkOn || editor;
 				}

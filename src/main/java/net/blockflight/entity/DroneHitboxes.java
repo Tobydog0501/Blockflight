@@ -34,6 +34,10 @@ public final class DroneHitboxes {
 	private static final double PROP_HIGH = 2.15;
 	/** The underside of the frame, where a payload hangs. */
 	private static final double BELLY = -1.5;
+	/** A fiber spool at the tail: how far it reaches to the sides, down and back (tools/models/parts.py, spool). */
+	private static final double SPOOL_WIDE = 2.2;
+	private static final double SPOOL_LOW = -2.6;
+	private static final double SPOOL_BACK = 11.1;
 	/** The weight (g) a warhead's model is drawn for; its volume follows its weight. */
 	private static final double WARHEAD_GRAMS = 900;
 	/** Room between a payload and the ground the drone stands on, for which its legs get longer. */
@@ -60,9 +64,20 @@ public final class DroneHitboxes {
 	 * @param brokenProps bit i: prop i is gone
 	 */
 	public static DroneHitboxes of(Frame frame, @Nullable WarheadType warhead, double payloadGrams, int bombs, int brokenProps) {
+		return of(frame, warhead, payloadGrams, bombs, brokenProps, false);
+	}
+
+	/** @param spool with a spool of fiber at its tail */
+	public static DroneHitboxes of(Frame frame, @Nullable WarheadType warhead, double payloadGrams, int bombs, int brokenProps, boolean spool) {
 		double unit = UNIT * frame.modelScale;
 		List<Box> boxes = new ArrayList<>(5);
 		double[] body = body(warhead, payloadGrams, bombs);
+		if (spool) {
+			body[0] = Math.min(body[0], -SPOOL_WIDE);
+			body[1] = Math.min(body[1], SPOOL_LOW);
+			body[3] = Math.max(body[3], SPOOL_WIDE);
+			body[5] = Math.max(body[5], SPOOL_BACK);
+		}
 		boxes.add(new Box(FRAME, body[0] * unit, body[1] * unit, body[2] * unit, body[3] * unit, body[4] * unit, body[5] * unit));
 		for (int i = 0; i < 4; i++) {
 			if ((brokenProps >> i & 1) != 0) continue;

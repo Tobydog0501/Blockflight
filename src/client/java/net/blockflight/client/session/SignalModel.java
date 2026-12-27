@@ -34,12 +34,13 @@ public final class SignalModel {
 	 * @param mastAntenna the goggles' second antenna, or null
 	 * @param lossAmount 0..1: how strongly distance and terrain weaken the link (0 = perfect signal everywhere)
 	 * @param failsafeAtEdge whether the link drops completely past the range limit
+	 * @param broken the link is gone whatever else is so: the fiber has run out
 	 * @param jam 0..1 from jammers (1 = no link at all)
 	 * @param interference 0..1 static from other video transmitters on the same channel
 	 * @param vtx the drone's video transmitter
 	 */
 	public void update(Level level, Vec3 pilotEye, @Nullable Vec3 mastAntenna, Vec3 drone, int serverRange, boolean obstruction, double lossAmount,
-		boolean failsafeAtEdge, double jam, double interference, Vtx vtx) {
+		boolean failsafeAtEdge, boolean broken, double jam, double interference, Vtx vtx) {
 		range = rangeFor(serverRange);
 
 		double dx = drone.x - pilotEye.x;
@@ -63,7 +64,7 @@ public final class SignalModel {
 		double target = Math.max(0, Math.min(1, 1 - amount * loss));
 		target = Math.min(target, 1 - Math.max(0, Math.min(1, jam)));
 		jammed = jam >= 0.999;
-		boolean cut = (failsafeAtEdge && distance >= range) || jammed;
+		boolean cut = (failsafeAtEdge && distance >= range) || jammed || broken;
 		if (cut) {
 			target = 0;
 		}

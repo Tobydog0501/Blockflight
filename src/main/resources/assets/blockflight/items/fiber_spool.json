@@ -1,0 +1,23 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": "gui",
+        "model": {
+          "type": "minecraft:model",
+          "model": "blockflight:item/fiber_spool_slot"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:special",
+      "base": "blockflight:item/fiber_spool",
+      "model": {
+        "type": "blockflight:mesh",
+        "mesh": "fiber_spool"
+      }
+    }
+  }
+}

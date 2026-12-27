@@ -44,8 +44,9 @@ class Drone:
         for name, piece in zip(("arms", "legs", "feet"), P.leg(self.m, *where, self.fine, k)):
             if piece: self.put(name, piece)
 
-    def antennas(self, at, direction, scale=1.0):
-        """One group per video transmitter: only the fitted one's is drawn."""
+    def antennas(self, at, direction, tail, k, scale=1.0):
+        """One group per video transmitter: only the fitted one's is drawn. In the place of one there can be a spool of fiber at the tail; k: how big, against a 5"."""
+        self.put("vtx_fiber", P.spool(self.m, self.fine).scale(k).move(0, -0.4 * k, tail + 0.1 * k))
         for kind in ("25mw", "400mw", "1w", "1g3"): self.put("vtx_" + kind, aim(P.antenna(self.m, kind, self.fine).scale(scale), at, direction))
 
     # -------------------------------------------------------------- 5", 7" and 10": two plates with the arms and the electronics between them
@@ -110,7 +111,7 @@ class Drone:
         tpu = m("printed", M.BLACK)
         self.put("frame", box(-0.8 * k, y1, tail - 0.65, 0.8 * k, deck, tail, tpu, front=None))
         if fine: self.put("frame", aim(cube(0.75, 1.1, 0.75, tpu, bottom=None), (0, deck - 0.11, tail - 0.15), (0, 0.8, 0.6)))
-        self.antennas((0, deck + 0.24, tail + 0.1), (0, 0.8, 0.6), antenna)
+        self.antennas((0, deck + 0.24, tail + 0.1), (0, 0.8, 0.6), tail, reach / 8.5, antenna)
         plug = (-1.0 * k, top + 0.40, plug_z if plug_z is not None else tail - 1.25)
         self.put("frame", P.xt(m, fine=fine).turn("y", 180).move(*plug))
         if fine:
@@ -207,7 +208,7 @@ class Drone:
         self.put("frame", box(-0.71, 0.80, -3.72, 0.71, 0.96, -2.55, tpu))
         # The rear: antenna mount and the small plug.
         self.put("frame", box(-0.5, y1, 3.35, 0.5, deck, 3.8, m("printed", M.BLACK), front=None))
-        self.antennas((0, 0.35, 3.7), (0, 0.85, 0.53), 0.72)
+        self.antennas((0, 0.35, 3.7), (0, 0.85, 0.53), 3.8, 0.65, 0.72)
         plug = (-0.62, 0.70, 3.0)
         self.put("frame", P.xt(m, 0.95, 0.5, 1.0, fine).turn("y", 180).move(*plug))
         if fine:

@@ -65,7 +65,7 @@ public final class DroneLook {
 		look.vtx = drone.effectiveVtx();
 		if (drone.isKamikaze()) {
 			look.warhead = part(drone.warheadType(), drone.creativeWarhead());
-			look.payloadScale = payloadScale(drone.payloadGrams());
+			look.payloadScale = payloadScale(drone.warheadGrams());
 		} else if (drone.hasDropper()) {
 			look.dropper = true;
 			look.bombs = new String[drone.bombCount()];

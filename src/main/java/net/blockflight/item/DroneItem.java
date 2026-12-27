@@ -17,6 +17,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -86,7 +87,9 @@ public class DroneItem extends Item {
 				.withStyle(intact == 4 ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
 		}
 		Vtx vtx = Vtx.byId(ItemData.get(stack, ModComponents.VTX), null);
-		builder.accept(vtx != null
+		builder.accept(vtx == Vtx.FIBER
+			? Component.translatable("tooltip.blockflight.drone.fiber", Mth.ceil(FiberSpoolItem.left(stack) * 100)).withStyle(ChatFormatting.AQUA)
+			: vtx != null
 			? Component.translatable("tooltip.blockflight.drone.vtx", vtx.label).withStyle(ChatFormatting.AQUA)
 			: Component.translatable("tooltip.blockflight.drone.vtx_stock", frame.vtx().label).withStyle(ChatFormatting.GRAY));
 		Warhead warhead = warhead(stack);

@@ -86,7 +86,7 @@ public class FrameRulesScreen extends SettingsScreen {
 		String vtxTip = "The video transmitter this frame comes with. A better one can still be fitted as a part. Stronger ones "
 			+ "lose less signal to walls and draw more from the pack.";
 		s.add(canEdit
-			? new Setting.Choice<>("Video transmitter", List.of(Vtx.values()), p::vtx, v -> p.vtx = v.id, v -> v.label, false, vtxTip)
+			? new Setting.Choice<>("Video transmitter", Vtx.radios(), p::vtx, v -> p.vtx = v.id, v -> v.label, false, vtxTip)
 			: new Setting.Info("Video transmitter", p.vtx().label));
 		s.add(new Setting.Header("Payload"));
 		number(s, "Max payload", () -> p.maxPayloadGrams, v -> p.maxPayloadGrams = v, 0, 5000, 100, "%.0f g",

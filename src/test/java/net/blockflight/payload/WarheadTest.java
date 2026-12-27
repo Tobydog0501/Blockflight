@@ -103,28 +103,28 @@ class WarheadTest {
 	void loadoutRules() {
 		Warhead three = Warhead.of(WarheadType.HE, 3);
 		Warhead four = Warhead.of(WarheadType.HE, 4);
-		assertEquals(Loadout.Problem.NO_PAYLOAD, Loadout.canMount(Frame.THREE, false, three));
-		assertNull(Loadout.canMount(Frame.FIVE, false, three));
-		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canMount(Frame.FIVE, false, four));
-		assertNull(Loadout.canMount(Frame.SEVEN, false, four));
-		assertEquals(Loadout.Problem.HAS_DROPPER, Loadout.canMount(Frame.TEN, true, three));
+		assertEquals(Loadout.Problem.NO_PAYLOAD, Loadout.canMount(Frame.THREE, false, three, false));
+		assertNull(Loadout.canMount(Frame.FIVE, false, three, false));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canMount(Frame.FIVE, false, four, false));
+		assertNull(Loadout.canMount(Frame.SEVEN, false, four, false));
+		assertEquals(Loadout.Problem.HAS_DROPPER, Loadout.canMount(Frame.TEN, true, three, false));
 		// The creative warhead fits any payload frame.
-		assertNull(Loadout.canMount(Frame.FIVE, false, Warhead.creative(WarheadType.AP, 500)));
+		assertNull(Loadout.canMount(Frame.FIVE, false, Warhead.creative(WarheadType.AP, 500), false));
 		assertEquals(Loadout.Problem.NO_PAYLOAD, Loadout.canFitDropper(Frame.THREE, false));
 		assertEquals(Loadout.Problem.HAS_WARHEAD, Loadout.canFitDropper(Frame.FIVE, true));
 		assertNull(Loadout.canFitDropper(Frame.FIVE, false));
 
 		Warhead one = Warhead.of(WarheadType.HE, 1);
 		// 5": three 1-TNT bombs (900 g) fit, a fourth doesn't.
-		assertNull(Loadout.canLoad(Frame.FIVE, List.of(one, one), one));
-		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canLoad(Frame.FIVE, List.of(one, one, one), one));
+		assertNull(Loadout.canLoad(Frame.FIVE, List.of(one, one), one, false));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canLoad(Frame.FIVE, List.of(one, one, one), one, false));
 		// 10": five 1-TNT bombs fit, a sixth is one too many even though it isn't too heavy.
-		assertNull(Loadout.canLoad(Frame.TEN, List.of(one, one, one, one), one));
-		assertEquals(Loadout.Problem.DROPPER_FULL, Loadout.canLoad(Frame.TEN, List.of(one, one, one, one, one), one));
-		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canLoad(Frame.TEN, List.of(four, four), one));
-		assertEquals(100 + 900, Loadout.payloadGrams(null, List.of(one, one, one)), 1e-9);
-		assertEquals(900, Loadout.payloadGrams(three, null), 1e-9);
-		assertEquals(0, Loadout.payloadGrams(null, null), 1e-9);
+		assertNull(Loadout.canLoad(Frame.TEN, List.of(one, one, one, one), one, false));
+		assertEquals(Loadout.Problem.DROPPER_FULL, Loadout.canLoad(Frame.TEN, List.of(one, one, one, one, one), one, false));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canLoad(Frame.TEN, List.of(four, four), one, false));
+		assertEquals(100 + 900, Loadout.payloadGrams(null, List.of(one, one, one), false), 1e-9);
+		assertEquals(900, Loadout.payloadGrams(three, null, false), 1e-9);
+		assertEquals(0, Loadout.payloadGrams(null, null, false), 1e-9);
 	}
 
 	/** Each warhead recipe: its casing and as much TNT as the result says. */
@@ -166,5 +166,24 @@ class WarheadTest {
 		try (InputStream stream = in) {
 			return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
 		}
+	}
+
+	@Test
+	void aFiberSpoolTakesItsShareOfTheLimit() {
+		Warhead one = Warhead.of(WarheadType.HE, 1);
+		Warhead two = Warhead.of(WarheadType.HE, 2);
+		Warhead three = Warhead.of(WarheadType.HE, 3);
+		assertEquals(Loadout.Problem.NO_PAYLOAD, Loadout.canFitSpool(Frame.THREE, null, null));
+		assertNull(Loadout.canFitSpool(Frame.FIVE, null, null));
+		assertNull(Loadout.canFitSpool(Frame.FIVE, two, null));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canFitSpool(Frame.FIVE, three, null), "300 g next to 900 g is more than a 5\" lifts");
+		assertNull(Loadout.canFitSpool(Frame.FIVE, null, List.of(one, one)));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canFitSpool(Frame.FIVE, null, List.of(one, one, one)));
+		assertNull(Loadout.canMount(Frame.FIVE, false, two, true));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canMount(Frame.FIVE, false, three, true));
+		assertNull(Loadout.canLoad(Frame.FIVE, List.of(one), one, true));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canLoad(Frame.FIVE, List.of(one, one), one, true));
+		assertEquals(300, Loadout.payloadGrams(null, null, true), 1e-9);
+		assertEquals(900, Loadout.payloadGrams(two, null, true), 1e-9);
 	}
 }

@@ -9,6 +9,7 @@ import net.blockflight.Blockflight;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.item.BatteryItem;
 import net.blockflight.item.DroneItem;
+import net.blockflight.item.FiberSpoolItem;
 import net.blockflight.item.WarheadItem;
 import net.blockflight.network.ModPayloads.DroneLightC2S;
 import net.blockflight.payload.Loadout;
@@ -146,6 +147,8 @@ public class DroneEntity extends Entity {
 	private static final EntityDataAccessor<Integer> DATA_PROPS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
 	/** The fitted VTX part (ordinal), or -1 for the one the frame came with. */
 	private static final EntityDataAccessor<Integer> DATA_VTX_PART = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+	/** On fiber: how many blocks of it are left. */
+	private static final EntityDataAccessor<Float> DATA_FIBER = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
 	/** {@link #DATA_PROPS} with every prop intact. */
 	private static final int PROPS_INTACT = 0xFFFFFFFF;
 	public static final int PAYLOAD_NONE = 0;
@@ -180,6 +183,8 @@ public class DroneEntity extends Entity {
 	private @Nullable List<Warhead> dropper;
 	/** A VTX fitted as a part; null = the one the frame came with. */
 	private @Nullable Vtx vtx;
+	/** If that's a fiber spool: how much is left on it, 0..1 of a new one. */
+	private float fiber = 1F;
 
 	/**
 	 * Server side: the payload is armed. Set by the pilot, and kept when they leave. Not saved (a reloaded world has it
@@ -249,13 +254,14 @@ public class DroneEntity extends Entity {
 		builder.define(DATA_PAYLOAD_GRAMS, 0F);
 		builder.define(DATA_PROPS, PROPS_INTACT);
 		builder.define(DATA_VTX_PART, -1);
+		builder.define(DATA_FIBER, 0F);
 	}
 
 	@Override
 	public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
 		super.onSyncedDataUpdated(accessor);
 		boolean parts = DATA_FRAME.equals(accessor) || DATA_PROPS.equals(accessor) || DATA_PAYLOAD.equals(accessor)
-			|| DATA_WARHEAD.equals(accessor) || DATA_PAYLOAD_GRAMS.equals(accessor) || DATA_BOMBS.equals(accessor);
+			|| DATA_WARHEAD.equals(accessor) || DATA_PAYLOAD_GRAMS.equals(accessor) || DATA_BOMBS.equals(accessor) || DATA_VTX_PART.equals(accessor);
 		if (parts) {
 			hitboxes = null;
 		}
@@ -274,7 +280,7 @@ public class DroneEntity extends Entity {
 			for (int i = 0; i < 4; i++) {
 				if (syncedPropHealth(i) <= 0) broken |= 1 << i;
 			}
-			h = DroneHitboxes.of(frame(), isKamikaze() ? warheadType() : null, payloadGrams(), hasDropper() ? bombCount() : -1, broken);
+			h = DroneHitboxes.of(frame(), isKamikaze() ? warheadType() : null, warheadGrams(), hasDropper() ? bombCount() : -1, broken, onFiber());
 			hitboxes = h;
 		}
 		return h;
@@ -698,7 +704,7 @@ public class DroneEntity extends Entity {
 
 	/** The pilot's video transmitter: channel 0..7 (R1..R8, -1 = off), camera uptilt and horizontal FOV. */
 	public void setVideo(int channel, float cameraAngle, float fov) {
-		getEntityData().set(DATA_VTX, channel >= 0 && channel < VIDEO_CHANNELS ? channel : -1);
+		getEntityData().set(DATA_VTX, channel >= 0 && channel < VIDEO_CHANNELS && !onFiber() ? channel : -1);
 		getEntityData().set(DATA_CAMERA_ANGLE, Float.isFinite(cameraAngle) ? Math.max(-10, Math.min(80, cameraAngle)) : 30F);
 		getEntityData().set(DATA_FOV, Float.isFinite(fov) ? Math.max(60, Math.min(170, fov)) : 110F);
 	}
@@ -812,6 +818,46 @@ public class DroneEntity extends Entity {
 	private void setVtx(@Nullable Vtx v) {
 		vtx = v;
 		getEntityData().set(DATA_VTX_PART, v != null ? v.ordinal() : -1);
+		syncPayload(); // a spool has a weight
+	}
+
+	/** Its link is a fiber instead of a radio (both sides). */
+	public boolean onFiber() {
+		return fittedVtx() == Vtx.FIBER;
+	}
+
+	/** Blocks it can still fly on its fiber (both sides). */
+	public float fiberLeft() {
+		return getEntityData().get(DATA_FIBER);
+	}
+
+	/** Fits a spool with this much on it, 0..1 (server side). */
+	private void setSpool(float left) {
+		setVtx(Vtx.FIBER);
+		setFiber(left);
+	}
+
+	private void setFiber(float left) {
+		fiber = clamp01(left, 1F);
+		float blocks = fiber * ServerConfig.get().fiberLength;
+		// Not every centimetre, but always that it's over.
+		if (Math.abs(blocks - fiberLeft()) >= 0.5F || blocks == 0) {
+			getEntityData().set(DATA_FIBER, blocks);
+		}
+	}
+
+	/** It has flown this far with its pilot (blocks): that much fiber has come off the spool, and never goes back on (server side). */
+	public void unwind(double blocks) {
+		if (onFiber() && blocks > 0) {
+			setFiber((float) (fiber - blocks / ServerConfig.get().fiberLength));
+		}
+	}
+
+	/** A new spool in the place of the old one (server side). */
+	public void refillFiber() {
+		if (onFiber()) {
+			setFiber(1F);
+		}
 	}
 
 	/** Sets the wear (server side): charge 0..1, prop health 0..1 each, and the voltage people watching see. */
@@ -919,6 +965,11 @@ public class DroneEntity extends Entity {
 		return getEntityData().get(DATA_PAYLOAD_GRAMS);
 	}
 
+	/** That without its fiber spool: a kamikaze's warhead (both sides). */
+	public double warheadGrams() {
+		return payloadGrams() - (onFiber() ? Loadout.SPOOL_GRAMS : 0);
+	}
+
 	/** The mounted warhead (server side). */
 	public @Nullable Warhead warhead() {
 		return warhead;
@@ -956,7 +1007,7 @@ public class DroneEntity extends Entity {
 			}
 		}
 		getEntityData().set(DATA_BOMBS, bits);
-		getEntityData().set(DATA_PAYLOAD_GRAMS, (float) Loadout.payloadGrams(warhead, dropper));
+		getEntityData().set(DATA_PAYLOAD_GRAMS, (float) Loadout.payloadGrams(warhead, dropper, vtx == Vtx.FIBER));
 		if (kind == PAYLOAD_NONE) {
 			payloadArmed = false;
 			armedBy = null;
@@ -1168,8 +1219,16 @@ public class DroneEntity extends Entity {
 			return;
 		}
 		Vtx newVtx = ModItems.vtxOf(held);
+		if (newVtx == Vtx.FIBER) {
+			fitSpool(player, held, f);
+			return;
+		}
 		if (newVtx != null) {
 			Vtx current = effectiveVtx();
+			if (current == Vtx.FIBER) {
+				Blockflight.overlay(player, Component.translatable("message.blockflight.on_fiber"));
+				return;
+			}
 			if (!newVtx.betterThan(current)) {
 				Blockflight.overlay(player, Component.translatable("message.blockflight.vtx_not_better", f.label, current.label));
 				return;
@@ -1232,7 +1291,7 @@ public class DroneEntity extends Entity {
 			return;
 		}
 		if (dropper != null) {
-			Loadout.Problem problem = Loadout.canLoad(f, dropper, w);
+			Loadout.Problem problem = Loadout.canLoad(f, dropper, w, onFiber());
 			if (problem != null) {
 				refuse(player, problem, f);
 				return;
@@ -1243,7 +1302,7 @@ public class DroneEntity extends Entity {
 			consume(held, player);
 			Blockflight.overlay(player, Component.translatable("message.blockflight.payload.loaded", WarheadItem.describe(w), load.size(), Loadout.MAX_BOMBS));
 		} else {
-			Loadout.Problem problem = Loadout.canMount(f, false, w);
+			Loadout.Problem problem = Loadout.canMount(f, false, w, onFiber());
 			if (problem != null) {
 				refuse(player, problem, f);
 				return;
@@ -1258,6 +1317,31 @@ public class DroneEntity extends Entity {
 			RadioItem.payloadChanged(player, this);
 		}
 		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_CHAIN.value(), SoundSource.NEUTRAL, 0.7F, 0.8F);
+	}
+
+	/** Fits a fiber spool in the place of the video transmitter, or of a spool with less on it. */
+	private void fitSpool(Player player, ItemStack held, Frame f) {
+		float left = FiberSpoolItem.left(held);
+		if (onFiber() && fiber >= left) {
+			Blockflight.overlay(player, Component.translatable("message.blockflight.fiber_not_longer", Math.round(fiberLeft())));
+			return;
+		}
+		Loadout.Problem problem = onFiber() ? null : Loadout.canFitSpool(f, warhead, dropper);
+		if (problem != null) {
+			refuse(player, problem, f);
+			return;
+		}
+		Vtx old = vtx;
+		float oldLeft = fiber;
+		setSpool(left);
+		consume(held, player);
+		if (old == Vtx.FIBER && oldLeft > 0) {
+			give(player, FiberSpoolItem.stack(oldLeft));
+		} else if (old != null && old != Vtx.FIBER) {
+			give(player, new ItemStack(ModItems.vtx(old)));
+		}
+		Blockflight.overlay(player, Component.translatable("message.blockflight.fiber_fitted", Math.round(fiberLeft())));
+		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.NEUTRAL, 0.6F, 1.8F);
 	}
 
 	private void refuse(Player player, Loadout.Problem problem, Frame f) {
@@ -1282,6 +1366,14 @@ public class DroneEntity extends Entity {
 			part = WarheadItem.stack(warhead);
 			setWarhead(null);
 			RadioItem.payloadChanged(player, this);
+		} else if (vtx == Vtx.FIBER) {
+			setVtx(null);
+			if (fiber <= 0) {
+				Blockflight.overlay(player, Component.translatable("message.blockflight.fiber_empty")); // nobody needs that one any more
+				level().playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 0.7F);
+				return;
+			}
+			part = FiberSpoolItem.stack(fiber);
 		} else if (vtx != null && ModItems.vtx(vtx) != null) {
 			part = new ItemStack(ModItems.vtx(vtx));
 			setVtx(null);
@@ -1335,6 +1427,9 @@ public class DroneEntity extends Entity {
 		}
 		if (vtx != null) {
 			ItemData.set(stack, ModComponents.VTX, vtx.id);
+			if (vtx == Vtx.FIBER && fiber < 1F) {
+				ItemData.set(stack, ModComponents.FIBER_LEFT, fiber);
+			}
 		}
 		return stack;
 	}
@@ -1353,6 +1448,7 @@ public class DroneEntity extends Entity {
 		}
 		syncProps();
 		setVtx(Vtx.byId(ItemData.get(stack, ModComponents.VTX), null));
+		setFiber(FiberSpoolItem.left(stack));
 		warhead = DroneItem.warhead(stack);
 		List<Warhead> load = ItemData.get(stack, ModComponents.DROPPER);
 		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
@@ -1614,6 +1710,7 @@ public class DroneEntity extends Entity {
 		output.storeNullable("dropper", ModComponents.WARHEAD_CODEC.listOf(), dropper);
 		if (vtx != null) {
 			output.putString("vtx", vtx.id);
+			if (vtx == Vtx.FIBER) output.putFloat("fiber", fiber);
 		}
 	}
 
@@ -1632,6 +1729,7 @@ public class DroneEntity extends Entity {
 		}
 		syncProps();
 		setVtx(Vtx.byId(input.getStringOr("vtx", ""), null));
+		setFiber(input.getFloatOr("fiber", 1F));
 		warhead = input.read("warhead", ModComponents.WARHEAD_CODEC).orElse(null);
 		List<Warhead> load = input.read("dropper", ModComponents.WARHEAD_CODEC.listOf()).orElse(null);
 		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
@@ -1660,6 +1758,7 @@ public class DroneEntity extends Entity {
 		}
 		if (vtx != null) {
 			tag.putString("vtx", vtx.id);
+			if (vtx == Vtx.FIBER) tag.putFloat("fiber", fiber);
 		}
 	}
 
@@ -1680,6 +1779,7 @@ public class DroneEntity extends Entity {
 		}
 		syncProps();
 		setVtx(Vtx.byId(tag.getString("vtx"), null));
+		setFiber(tag.contains("fiber") ? tag.getFloat("fiber") : 1F);
 		warhead = tag.contains("warhead") ? ModComponents.WARHEAD_CODEC.parse(NbtOps.INSTANCE, tag.get("warhead")).result().orElse(null) : null;
 		List<Warhead> load = tag.contains("dropper")
 			? ModComponents.WARHEAD_CODEC.listOf().parse(NbtOps.INSTANCE, tag.get("dropper")).result().orElse(null) : null;

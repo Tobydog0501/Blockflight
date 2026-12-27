@@ -79,6 +79,9 @@ class DroneHitboxesTest {
 		double loaded = box(DroneHitboxes.of(Frame.FIVE, null, 600, 2, 0), DroneHitboxes.FRAME).y0();
 		assertTrue(empty < bare.y0() && loaded < empty, "a dropper hangs down, further with bombs in it");
 
+		DroneHitboxes.Box spool = box(DroneHitboxes.of(Frame.FIVE, null, 0, -1, 0, true), DroneHitboxes.FRAME);
+		assertTrue(spool.z1() > bare.z1() + 0.04 && spool.z0() == bare.z0(), "a fiber spool sticks out behind");
+
 		DroneHitboxes damaged = DroneHitboxes.of(Frame.FIVE, null, 0, -1, 1 << FR | 1 << RL);
 		assertEquals(3, damaged.boxes().size());
 		assertTrue(damaged.boxes().stream().noneMatch(b -> b.part() == FR || b.part() == RL));

@@ -104,6 +104,12 @@ def bolt(c, m):
     c.material(0.65, IRON)
 
 
+def windings(c, m):
+    """Fiber on a spool: fine lines side by side, with a glint."""
+    def px(x, y): return shade(m.color, (0.80 if y % 2 else 1.0) + 0.10 * (rnd(x // 3, y, 12) - 0.5) + (0.18 if (x + 2 * y) % 11 == 0 else 0))
+    c.each(px).raise_(lambda x, y: 0.5 * (y % 2)).material(0.8, GLASS)
+
+
 def ribs(c, m):
     """Grooves across: grips, knurled rings, bellows."""
     n = m.more.get("every", 2)

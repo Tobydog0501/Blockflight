@@ -124,6 +124,8 @@ public class ServerRulesScreen extends SettingsScreen {
 				+ "static, wind, and no Full bright. Freecams go by the players' settings. (Players with Blockflight before 0.10.0 aren't bound by it.)");
 		number(s, "Fair play wind", () -> r.windPercent, v -> r.windPercent = (int) Math.round(v), 0, ServerConfig.MAX_WIND_PERCENT, 5,
 			r.windPercent == 0 ? "calm" : r.windPercent + "%", "%.0f%%", "The wind everyone has with fair play on. 100% = about 2.5 m/s at 10 m on an average day. 0 = calm.");
+		number(s, "Fiber length", () -> r.fiberLength, v -> r.fiberLength = (int) Math.round(v), ServerConfig.MIN_FIBER, ServerConfig.MAX_FIBER, 50,
+			r.fiberLength + " m", "%.0f m", "How far a drone can fly on a new Fiber Spool. It never rewinds: every metre flown counts.");
 		toggle(s, "GPS Rescue", () -> r.allowGpsRescue, v -> r.allowGpsRescue = v);
 		toggle(s, "Watching others' video", () -> r.allowSpectating, v -> r.allowSpectating = v);
 		toggle(s, "Survival wear", () -> r.persistentWear, v -> r.persistentWear = v,

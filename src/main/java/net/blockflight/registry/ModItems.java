@@ -5,6 +5,7 @@ import java.util.function.Function;
 import net.blockflight.Blockflight;
 import net.blockflight.item.BatteryItem;
 import net.blockflight.item.CreativeWarheadItem;
+import net.blockflight.item.FiberSpoolItem;
 import net.blockflight.item.HandheldJammerItem;
 import net.blockflight.item.HintBlockItem;
 import net.blockflight.item.HintItem;
@@ -69,6 +70,8 @@ public final class ModItems {
 	/** Video transmitter upgrades: right-click a drone to fit one that's better than the VTX its frame came with. */
 	public static final Item VTX_1W = register("vtx_1w", p -> new HintItem(p, "tooltip.blockflight.vtx_1w"), new Item.Properties().stacksTo(16));
 	public static final Item VTX_1G3 = register("vtx_1g3", p -> new HintItem(p, "tooltip.blockflight.vtx_1g3"), new Item.Properties().stacksTo(16));
+	/** Takes the place of the video transmitter: the pilot's link is a fiber, as long as there's some left. */
+	public static final Item FIBER_SPOOL = register("fiber_spool", FiberSpoolItem::new, new Item.Properties().stacksTo(16));
 	/** A second antenna for the goggles: right-click it with the radio. */
 	public static final Item ANTENNA_MAST = register("antenna_mast", p -> new HintBlockItem(ModBlocks.ANTENNA_MAST, p, "tooltip.blockflight.antenna_mast"),
 		//? if >=1.21.11 {
@@ -193,6 +196,7 @@ public final class ModItems {
 		return switch (vtx) {
 			case W1 -> VTX_1W;
 			case GHZ1_3 -> VTX_1G3;
+			case FIBER -> FIBER_SPOOL;
 			default -> null;
 		};
 	}
@@ -201,13 +205,14 @@ public final class ModItems {
 	public static @org.jspecify.annotations.Nullable Vtx vtxOf(ItemStack stack) {
 		if (stack.is(VTX_1W)) return Vtx.W1;
 		if (stack.is(VTX_1G3)) return Vtx.GHZ1_3;
+		if (stack.is(FIBER_SPOOL)) return Vtx.FIBER;
 		return null;
 	}
 
 	/** The items drawn as a 3D model in the hand (all but the blocks, which have block models). */
 	public static Item[] withModels() {
 		return new Item[] {DRONE_3IN, DRONE, DRONE_7IN, DRONE_10IN, GOGGLES, RADIO, LIPO_BATTERY_3IN, LIPO_BATTERY,
-			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, VTX_1W, VTX_1G3,
+			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, VTX_1W, VTX_1G3, FIBER_SPOOL,
 			HANDHELD_JAMMER, RADAR_MAP, INTERCEPTOR_MISSILE};
 	}
 
@@ -223,6 +228,7 @@ public final class ModItems {
 		output.accept(new ItemStack(PAYLOAD_DROPPER));
 		output.accept(new ItemStack(VTX_1W));
 		output.accept(new ItemStack(VTX_1G3));
+		output.accept(new ItemStack(FIBER_SPOOL));
 		// Every warhead that can be crafted: each type with 1..8 TNT.
 		for (WarheadType type : WarheadType.values()) {
 			for (int tnt = Warhead.MIN_TNT; tnt <= Warhead.MAX_TNT; tnt++) {

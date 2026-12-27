@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 
 /** The models that tools/gen_models.py wrote: they can be read, have what the game draws, and fit the drone's hitboxes. */
 class ModelFilesTest {
-	private static final List<String> ITEMS = List.of("radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "spare_props", "radar_map",
+	private static final List<String> ITEMS = List.of("radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map",
 		"interceptor_missile", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in");
 	private static final String[] BLADES = {"100", "92", "82", "70", "58", "46", "34", "24", "15"};
 	private static final double CM = 0.01;
@@ -237,6 +237,20 @@ class ModelFilesTest {
 			}
 		}
 		assertTrue(bad.isEmpty(), "\n" + bad);
+	}
+
+	/** So can a spool of fiber at its tail, but for the fiber that hangs out of it. */
+	@Test
+	void theSpoolIsInTheHitbox() {
+		for (Frame frame : Frame.values()) {
+			if (!frame.carriesPayload()) continue;
+			DroneHitboxes.Box b = DroneHitboxes.of(frame, null, 0, -1, 0, true).boxes().get(0);
+			float[] spool = ObjModel.load("drone_" + frame.id).part("vtx_fiber").bounds();
+			double k = frame.modelScale;
+			assertTrue(spool[0] > b.x0() / CM - 0.1 * k && spool[3] < b.x1() / CM + 0.1 * k, frame + " to the sides");
+			assertTrue(spool[1] > b.y0() / CM - 0.1 * k && spool[4] < b.y1() / CM + 0.1 * k, frame + " up and down");
+			assertTrue(spool[5] > b.z1() / CM - 0.3 * k && spool[5] < b.z1() / CM + 2.6 * k, frame + " behind: " + spool[5] + " of " + b.z1() / CM);
+		}
 	}
 
 	/** Where you see a drone you can hit it, whatever it carries, and hardly anywhere else. */

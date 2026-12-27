@@ -1,5 +1,6 @@
 package net.blockflight.physics;
 
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,7 +23,12 @@ public enum Vtx {
 	/** A 1 W 5.8 GHz VTX (7" and 10" default; also a part). */
 	W1("1w", "1 W", 0.6, 0.85, 7),
 	/** A 1.3 GHz long-range VTX (a part): goes through buildings. */
-	GHZ1_3("1g3", "1.3 GHz", 0.25, 0.90, 13);
+	GHZ1_3("1g3", "1.3 GHz", 0.25, 0.90, 13),
+	/**
+	 * Not a transmitter: a spool of glass fiber (a part) that unwinds behind the drone and carries the video and the pilot's commands. Nothing on the way weakens
+	 * it, nothing jams it and nobody else sees the picture, until it's used up (DroneEntity).
+	 */
+	FIBER("fiber", "fiber", 0, 1, 0);
 
 	/** What bending 90 degrees around an obstacle costs the 400 mW VTX (in proportion to the angle). */
 	public static final double BEND_LOSS_PER_RIGHT_ANGLE = 0.4;
@@ -51,7 +57,7 @@ public enum Vtx {
 	 * whose metal part costs {@code conductor} (see {@link RfMaterial}).
 	 */
 	public double blockLoss(double dielectric, double conductor) {
-		return dielectric * wallLoss + conductor;
+		return this == FIBER ? 0 : dielectric * wallLoss + conductor;
 	}
 
 	/** Signal lost to bending {@code radians} around an obstacle (0 for a straight line). */
@@ -64,6 +70,11 @@ public enum Vtx {
 		double e0 = range * fadeStart;
 		double t = range <= e0 ? (distance >= range ? 1 : 0) : Math.max(0, Math.min(1, (distance - e0) / (range - e0)));
 		return t * t * (3 - 2 * t);
+	}
+
+	/** The ones that transmit by radio, which a frame can come with. */
+	public static List<Vtx> radios() {
+		return List.of(MW25, MW400, W1, GHZ1_3);
 	}
 
 	/** Whether this one gets a better picture than {@code other}. */
