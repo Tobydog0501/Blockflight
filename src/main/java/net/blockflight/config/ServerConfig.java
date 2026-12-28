@@ -31,6 +31,7 @@ public final class ServerConfig {
 	public static final int MAX_WIND_PERCENT = 200;
 	public static final int MIN_FIBER = 50;
 	public static final int MAX_FIBER = 5000;
+	public static final int MAX_FIBER_MINUTES = 120;
 	/** The brightest flashlight (a light block's highest level). */
 	public static final int MAX_LIGHT_LEVEL = 15;
 	/** Largest jammer radius / handheld jammer range (blocks). */
@@ -83,6 +84,11 @@ public final class ServerConfig {
 	public int windPercent = 100;
 	/** Blocks a drone can fly on a new Fiber Spool. */
 	public int fiberLength = 400;
+	/**
+	 * How long (minutes) a drone's fiber stays in the world after its last flight. It can be seen, followed to its pilot, and cut. 0 = there's nothing to see or to cut,
+	 * as before 0.11.0.
+	 */
+	public int fiberStaysMinutes = 10;
 	/**
 	 * Strongest warhead allowed, for every type (HE, thermobaric, AP; kamikaze or dropped). A warhead is as strong as its
 	 * TNT (2 per TNT, up to 16; creeper = 3, TNT = 4, charged creeper = 6; a Creative Warhead up to 500) but never
@@ -227,6 +233,7 @@ public final class ServerConfig {
 		if (!sent.has("windPercent")) cfg.windPercent = now.windPercent;
 		if (!sent.has("fiberLength")) cfg.fiberLength = now.fiberLength;
 		if (!sent.has("finderRange")) cfg.finderRange = now.finderRange; // since 0.11.0
+		if (!sent.has("fiberStaysMinutes")) cfg.fiberStaysMinutes = now.fiberStaysMinutes;
 	}
 
 	/** How long a Drone Interceptor's shot takes at a drone this far away (blocks), in ticks. */
@@ -266,6 +273,7 @@ public final class ServerConfig {
 			? Math.max(0, Math.min(MAX_EXPLOSION_POWER, cfg.kamikazeMaxExplosionPower)) : MAX_EXPLOSION_POWER;
 		cfg.windPercent = Math.max(0, Math.min(MAX_WIND_PERCENT, cfg.windPercent));
 		cfg.fiberLength = Math.max(MIN_FIBER, Math.min(MAX_FIBER, cfg.fiberLength));
+		cfg.fiberStaysMinutes = Math.max(0, Math.min(MAX_FIBER_MINUTES, cfg.fiberStaysMinutes));
 		cfg.droneLightLevel = Math.max(0, Math.min(MAX_LIGHT_LEVEL, cfg.droneLightLevel));
 		cfg.maxRangeBlocks = Math.max(0, cfg.maxRangeBlocks);
 		cfg.jammerRadius = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.jammerRadius));

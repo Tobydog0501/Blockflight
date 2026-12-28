@@ -27,6 +27,7 @@ import net.blockflight.physics.Vtx;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
+import net.blockflight.server.Fibers;
 import net.blockflight.server.PilotSessions;
 import net.blockflight.server.WarheadEffects;
 import net.minecraft.core.BlockPos;
@@ -147,7 +148,7 @@ public class DroneEntity extends Entity {
 	private static final EntityDataAccessor<Integer> DATA_PROPS = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
 	/** The fitted VTX part (ordinal), or -1 for the one the frame came with. */
 	private static final EntityDataAccessor<Integer> DATA_VTX_PART = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
-	/** On fiber: how many blocks of it are left. */
+	/** On fiber: how many blocks of it are left on the spool. If it's cut, -1 minus that. */
 	private static final EntityDataAccessor<Float> DATA_FIBER = SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
 	/** {@link #DATA_PROPS} with every prop intact. */
 	private static final int PROPS_INTACT = 0xFFFFFFFF;
@@ -183,8 +184,9 @@ public class DroneEntity extends Entity {
 	private @Nullable List<Warhead> dropper;
 	/** A VTX fitted as a part; null = the one the frame came with. */
 	private @Nullable Vtx vtx;
-	/** If that's a fiber spool: how much is left on it, 0..1 of a new one. */
+	/** If that's a fiber spool: how much is left on it, 0..1 of a new one, and whether somebody has cut the fiber between it and the pilot. */
 	private float fiber = 1F;
+	private boolean fiberCut;
 
 	/**
 	 * Server side: the payload is armed. Set by the pilot, and kept when they leave. Not saved (a reloaded world has it
@@ -816,6 +818,11 @@ public class DroneEntity extends Entity {
 	}
 
 	private void setVtx(@Nullable Vtx v) {
+		if (vtx == Vtx.FIBER) {
+			// Another spool, or none: that fiber stays where it lies.
+			Fibers.letGo(this);
+			fiberCut = false;
+		}
 		vtx = v;
 		getEntityData().set(DATA_VTX_PART, v != null ? v.ordinal() : -1);
 		syncPayload(); // a spool has a weight
@@ -828,7 +835,22 @@ public class DroneEntity extends Entity {
 
 	/** Blocks it can still fly on its fiber (both sides). */
 	public float fiberLeft() {
-		return getEntityData().get(DATA_FIBER);
+		float v = getEntityData().get(DATA_FIBER);
+		return v < 0 ? -1 - v : v;
+	}
+
+	/** Somebody has cut its fiber: what's on the spool is of no use until it's connected again ({@link Fibers}; both sides). */
+	public boolean fiberCut() {
+		return onFiber() && getEntityData().get(DATA_FIBER) < 0;
+	}
+
+	/** (Server side.) */
+	public void setFiberCut(boolean cut) {
+		if (cut != fiberCut) {
+			fiberCut = cut;
+			float left = fiberLeft();
+			getEntityData().set(DATA_FIBER, cut ? -1 - left : left);
+		}
 	}
 
 	/** Fits a spool with this much on it, 0..1 (server side). */
@@ -841,14 +863,14 @@ public class DroneEntity extends Entity {
 		fiber = clamp01(left, 1F);
 		float blocks = fiber * ServerConfig.get().fiberLength;
 		// Not every centimetre, but always that it's over.
-		if (Math.abs(blocks - fiberLeft()) >= 0.5F || blocks == 0) {
-			getEntityData().set(DATA_FIBER, blocks);
+		if (Math.abs(blocks - fiberLeft()) >= 0.5F || blocks == 0 || fiberCut() != fiberCut) {
+			getEntityData().set(DATA_FIBER, fiberCut ? -1 - blocks : blocks);
 		}
 	}
 
 	/** It has flown this far with its pilot (blocks): that much fiber has come off the spool, and never goes back on (server side). */
 	public void unwind(double blocks) {
-		if (onFiber() && blocks > 0) {
+		if (onFiber() && !fiberCut && blocks > 0) {
 			setFiber((float) (fiber - blocks / ServerConfig.get().fiberLength));
 		}
 	}
@@ -856,6 +878,8 @@ public class DroneEntity extends Entity {
 	/** A new spool in the place of the old one (server side). */
 	public void refillFiber() {
 		if (onFiber()) {
+			Fibers.letGo(this);
+			fiberCut = false;
 			setFiber(1F);
 		}
 	}
@@ -1125,6 +1149,9 @@ public class DroneEntity extends Entity {
 	@Override
 	public void remove(Entity.RemovalReason reason) {
 		flashlight.clear(level());
+		if (reason.shouldDestroy() && onFiber() && !level().isClientSide()) {
+			Fibers.letGo(this); // that stays where it lies
+		}
 		super.remove(reason);
 		if (reason.shouldDestroy() && level() instanceof ServerLevel here) {
 			// Picked up, wrecked or blown up: no radio is linked to it any more.
@@ -1711,6 +1738,7 @@ public class DroneEntity extends Entity {
 		if (vtx != null) {
 			output.putString("vtx", vtx.id);
 			if (vtx == Vtx.FIBER) output.putFloat("fiber", fiber);
+			if (fiberCut) output.putBoolean("fiber_cut", true);
 		}
 	}
 
@@ -1729,6 +1757,7 @@ public class DroneEntity extends Entity {
 		}
 		syncProps();
 		setVtx(Vtx.byId(input.getStringOr("vtx", ""), null));
+		fiberCut = input.getBooleanOr("fiber_cut", false);
 		setFiber(input.getFloatOr("fiber", 1F));
 		warhead = input.read("warhead", ModComponents.WARHEAD_CODEC).orElse(null);
 		List<Warhead> load = input.read("dropper", ModComponents.WARHEAD_CODEC.listOf()).orElse(null);
@@ -1759,6 +1788,7 @@ public class DroneEntity extends Entity {
 		if (vtx != null) {
 			tag.putString("vtx", vtx.id);
 			if (vtx == Vtx.FIBER) tag.putFloat("fiber", fiber);
+			if (fiberCut) tag.putBoolean("fiber_cut", true);
 		}
 	}
 
@@ -1779,6 +1809,7 @@ public class DroneEntity extends Entity {
 		}
 		syncProps();
 		setVtx(Vtx.byId(tag.getString("vtx"), null));
+		fiberCut = tag.getBoolean("fiber_cut");
 		setFiber(tag.contains("fiber") ? tag.getFloat("fiber") : 1F);
 		warhead = tag.contains("warhead") ? ModComponents.WARHEAD_CODEC.parse(NbtOps.INSTANCE, tag.get("warhead")).result().orElse(null) : null;
 		List<Warhead> load = tag.contains("dropper")

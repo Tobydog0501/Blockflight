@@ -213,6 +213,12 @@ def prop_disc():
     paint.write_png(os.path.join(ROOT, "textures", "entity", "prop_disc.png"), n, n, rows)
 
 
+def fiber():
+    """The glass fiber behind a drone, from the side: solid in its middle, softer to both edges. White: the game gives it its colour."""
+    across = (30, 120, 220, 255, 255, 220, 120, 30)
+    paint.write_png(os.path.join(ROOT, "textures", "entity", "fiber.png"), 8, 8, [bytes((255, 255, 255, a)) * 8 for a in across])
+
+
 def net():
     """The Anti-Drone Net: strands with knots where they cross, 8 meshes to a block, on one flat face. The pattern goes on from block to block."""
     def picture(path, mesh, thick, edge):
@@ -242,6 +248,7 @@ def make(name):
     kind, _, rest = name.partition("_")
     if name == "prop_disc": return prop_disc() or name
     if name == "drone_net": return net() or name
+    if name == "fiber": return fiber() or name
     if name == "payloads": done = hanging()
     elif name in BLOCKS: done = block(name)
     elif kind == "drone": done = drone(rest)
@@ -251,7 +258,7 @@ def make(name):
 
 
 BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "antenna_mast"]
-MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map", "interceptor_missile", "direction_finder", "prop_disc", "drone_net"]
+MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map", "interceptor_missile", "direction_finder", "prop_disc", "fiber", "drone_net"]
 
 if __name__ == "__main__":
     with Pool() as pool:

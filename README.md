@@ -175,7 +175,14 @@ commands then go through a glass fiber that unwinds behind the drone:
 - **What's used stays used**, also when the spool or the drone is in your inventory. In creative, **R** gives a new one.
 - **300 g** count against the payload limit: a 5" still lifts 600 g (2 TNT) next to it, a 3" can't carry a spool.
 
-You can't see the fiber in the world, and nobody can cut it.
+**The fiber lies in the world.** Behind the drone it sinks to the ground, onto roofs and trees, and stays there: thin, but it glints in the light, and you can see it from about
+50 blocks away.
+
+- **Follow it** and you find the pilot: it ends at their feet.
+- **Any hit cuts it**, by hand, with shears, an arrow or a bullet, and so does a blast close by. The pilot gets `NO FIBER` and the failsafe, as when it's used up.
+- **After a cut** the drone hears nobody until its pilot is within 8 blocks of it and puts the goggles on again: then a new fiber goes from their feet to the drone. An uncut one
+  goes on with the next flight, from wherever the pilot is by then.
+- It disappears 10 minutes after the last flight (server rule *Fiber stays*; 0 = nobody can see or cut it), and when the world is closed.
 
 ### Antenna Mast
 
@@ -434,7 +441,7 @@ them all at the same time, each into a file of its own, equally long and in sync
 - If one of these has a typo, the game goes on with the defaults, keeps your file as `<name>.json.broken` and tells you in the chat what's wrong with it.
   Windows paths need two backslashes in them (`C:\\ffmpeg\\bin`).
 - `config/blockflight-server.json`: server rules, also editable in-game under *K → Server Rules* by the host and
-  operators. Among them: `fairPlay` and `windPercent` (see below), `fiberLength`, `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
+  operators. Among them: `fairPlay` and `windPercent` (see below), `fiberLength`, `fiberStaysMinutes`, `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
   `freecamCheck` (see below), `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
   `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),

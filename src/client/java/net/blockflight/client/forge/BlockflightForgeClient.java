@@ -9,6 +9,7 @@ import net.blockflight.client.radar.RadarHud;
 import net.blockflight.client.radar.RadarRenderer;
 import net.blockflight.client.radar.RadarScreenRenderer;
 import net.blockflight.client.render.DroneRenderer;
+import net.blockflight.client.render.FiberRenderer;
 import net.blockflight.client.render.MeshItems;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.client.render.WarheadRenderer;
@@ -76,6 +77,7 @@ public final class BlockflightForgeClient {
 			event.registerEntityRenderer(ModEntities.DRONE, DroneRenderer::new);
 			ModEntities.OLD_NAMES.forEach(type -> event.registerEntityRenderer(type, DroneRenderer::new));
 			event.registerEntityRenderer(ModEntities.DROPPED_WARHEAD, WarheadRenderer::new);
+			event.registerEntityRenderer(ModEntities.FIBER, FiberRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR, RadarRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);
 			event.registerBlockEntityRenderer(ModBlockEntities.ALARM, AlarmRenderer::new);

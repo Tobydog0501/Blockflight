@@ -12,6 +12,7 @@ import net.blockflight.client.input.JoystickManager;
 import net.blockflight.client.record.ExtraViews;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.entity.FiberEntity;
 import net.blockflight.entity.LevelCollider;
 import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads;
@@ -167,7 +168,7 @@ public final class FpvSession {
 	private boolean jammed;
 	/** Video from other drones on our channel bleeding into ours, 0..1. */
 	private double interference;
-	/** Our link is a fiber, and there's none left. */
+	/** Our link is a fiber, and there's none left, or somebody has cut it. */
 	private boolean fiberOut;
 	/** Server rules from 0.4.0 servers (null: none received, e.g. vanilla server). */
 	private ModPayloads.@Nullable ServerRules2S2C rules2;
@@ -699,7 +700,7 @@ public final class FpvSession {
 		Entity target = null;
 		Vec3 hitAt = null;
 		double best = Double.MAX_VALUE;
-		for (Entity e : mc.level.getEntities(drone, area, e -> e != mc.player && e.isPickable() && !e.isSpectator())) {
+		for (Entity e : mc.level.getEntities(drone, area, e -> e != mc.player && e.isPickable() && !e.isSpectator() && !(e instanceof FiberEntity))) {
 			AABB box = e.getBoundingBox().inflate(half.x, half.y, half.z);
 			Vec3 hit = box.contains(from) ? from : box.clip(from, to).orElse(null);
 			if (hit != null && hit.distanceToSqr(from) < best) {
@@ -960,8 +961,8 @@ public final class FpvSession {
 		Vec3 eye = pilotEye(1);
 		Vec3 dronePos = new Vec3(state.pos.x, state.pos.y, state.pos.z);
 		double jam = kind == Kind.ENTITY ? drone.jam() : 0;
-		boolean broken = onFiber() && drone.fiberLeft() <= 0;
-		if (broken && !fiberOut) overlay("message.blockflight.fiber_out");
+		boolean broken = onFiber() && (drone.fiberLeft() <= 0 || drone.fiberCut());
+		if (broken && !fiberOut) overlay(drone.fiberCut() ? "message.blockflight.fiber_cut" : "message.blockflight.fiber_out");
 		fiberOut = broken;
 		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY && !onFiber() ? cfg.videoChannel : -1);
 		Vec3 mast = kind == Kind.ENTITY ? LinkedMast.antenna(mc, eye) : null;

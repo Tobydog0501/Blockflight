@@ -4,6 +4,7 @@ import java.util.List;
 import net.blockflight.Blockflight;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.DroppedWarheadEntity;
+import net.blockflight.entity.FiberEntity;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -33,6 +34,25 @@ public final class ModEntities {
 			.build(DROPPED_WARHEAD_KEY)
 			//?} else {
 			/*.build(DROPPED_WARHEAD_KEY.location().toString())
+			*///?}
+	);
+
+	/** A piece of the fiber behind a drone. Where it is goes with its data, not with its position. */
+	public static final ResourceKey<EntityType<?>> FIBER_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Blockflight.id("fiber"));
+	public static final EntityType<FiberEntity> FIBER = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		FIBER_KEY,
+		EntityType.Builder.<FiberEntity>of(FiberEntity::new, MobCategory.MISC)
+			.sized(0.2F, 0.1F)
+			.clientTrackingRange(4)
+			.updateInterval(Integer.MAX_VALUE)
+			.fireImmune()
+			.noSave()
+			.noSummon()
+			//? if >=1.21.11 {
+			.build(FIBER_KEY)
+			//?} else {
+			/*.build(FIBER_KEY.location().toString())
 			*///?}
 	);
 

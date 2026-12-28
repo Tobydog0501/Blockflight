@@ -227,6 +227,9 @@ class ServerConfigTest {
 		assertEquals(400, cfg.fiberLength);
 		assertEquals(ServerConfig.MIN_FIBER, ServerConfig.parse("{\"fiberLength\": 0}").fiberLength);
 		assertEquals(ServerConfig.MAX_FIBER, ServerConfig.parse("{\"fiberLength\": 99999}").fiberLength);
+		assertEquals(10, cfg.fiberStaysMinutes);
+		assertEquals(0, ServerConfig.parse("{\"fiberStaysMinutes\": -1}").fiberStaysMinutes);
+		assertEquals(ServerConfig.MAX_FIBER_MINUTES, ServerConfig.parse("{\"fiberStaysMinutes\": 99999}").fiberStaysMinutes);
 	}
 
 	/** An operator with an older version changes a rule on the screen: it sends all the rules it knows. */
@@ -237,6 +240,7 @@ class ServerConfigTest {
 		now.windPercent = 40;
 		now.freecamCheck = ServerConfig.FreecamRule.KICK;
 		now.finderRange = 64;
+		now.fiberStaysMinutes = 3;
 		String sent = "{\"maxRangeBlocks\": 300}";
 		ServerConfig cfg = ServerConfig.parse(sent);
 		ServerConfig.keepUnknownRules(cfg, com.google.gson.JsonParser.parseString(sent).getAsJsonObject(), now);
@@ -245,6 +249,7 @@ class ServerConfigTest {
 		assertEquals(40, cfg.windPercent);
 		assertEquals(now.freecamCheck, cfg.freecamCheck);
 		assertEquals(64, cfg.finderRange);
+		assertEquals(3, cfg.fiberStaysMinutes);
 		sent = "{\"fairPlay\": true, \"windPercent\": 70, \"freecamCheck\": \"OFF\"}";
 		cfg = ServerConfig.parse(sent);
 		ServerConfig.keepUnknownRules(cfg, com.google.gson.JsonParser.parseString(sent).getAsJsonObject(), now);

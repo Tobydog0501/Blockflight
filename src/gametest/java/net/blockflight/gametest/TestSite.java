@@ -59,6 +59,15 @@ abstract class TestSite {
 		ctx.waitTicks(40);
 	}
 
+	/** One step of the test. With BLOCKFLIGHT_STEPS=name,name only those run. */
+	final void step(String name, Runnable what) {
+		String only = System.getenv("BLOCKFLIGHT_STEPS");
+		if (only != null && !only.isBlank() && !java.util.List.of(only.split(",")).contains(name)) return;
+		long start = System.nanoTime();
+		what.run();
+		say("step %s: fine, %.0f s", name, (System.nanoTime() - start) / 1e9);
+	}
+
 	/** Everything off the site again: blocks, drones, items. */
 	final void clean() {
 		onServer((level, player) -> {

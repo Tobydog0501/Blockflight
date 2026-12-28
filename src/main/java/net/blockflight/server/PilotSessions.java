@@ -136,6 +136,7 @@ public final class PilotSessions {
 		ThermobaricBlasts.tick(server);
 		RadarFeeds.tick(server);
 		DirectionFinder.tick(server);
+		Fibers.tick(server);
 		FreecamCheck.tick(server);
 	}
 
@@ -158,6 +159,7 @@ public final class PilotSessions {
 		SESSIONS.clear();
 		FALLING.clear();
 		ThermobaricBlasts.clear();
+		Fibers.clear();
 		FreecamCheck.clear();
 	}
 
@@ -359,6 +361,9 @@ public final class PilotSessions {
 		if (horizontalDistance(player, drone) > maxRange(level(player).getServer())) {
 			return "message.blockflight.out_of_range";
 		}
+		if (Fibers.outOfReach(player, drone)) {
+			return "message.blockflight.fiber_is_cut";
+		}
 		return null;
 	}
 
@@ -393,6 +398,7 @@ public final class PilotSessions {
 		if (canTellWear(player)) {
 			tellWear(player, drone);
 		}
+		Fibers.connect(player, drone);
 	}
 
 	/** Whether this player's game knows about a drone's wear (since 0.4.0). */
@@ -486,11 +492,20 @@ public final class PilotSessions {
 			return;
 		}
 		q.normalize();
+		boolean jumped = false;
 		if (drone.onFiber()) {
 			double flown = new Vec3(p.x(), p.y() - DroneEntity.CENTER_OFFSET, p.z()).distanceTo(drone.position());
-			if (flown < JUMP) drone.unwind(flown);
+			jumped = flown >= JUMP;
+			if (jumped) {
+				Fibers.letGo(drone);
+			} else {
+				drone.unwind(flown);
+			}
 		}
 		drone.applyState(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), q, Math.max(0, Math.min(1, p.motor())), p.armed());
+		if (drone.onFiber()) {
+			Fibers.flew(player, drone, jumped);
+		}
 	}
 
 	/** Whether this player's drones keep their battery charge and prop damage (survival, with the rule on). */

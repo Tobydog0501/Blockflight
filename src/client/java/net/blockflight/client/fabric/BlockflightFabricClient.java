@@ -9,6 +9,7 @@ import net.blockflight.client.radar.RadarHud;
 import net.blockflight.client.radar.RadarRenderer;
 import net.blockflight.client.radar.RadarScreenRenderer;
 import net.blockflight.client.render.DroneRenderer;
+import net.blockflight.client.render.FiberRenderer;
 import net.blockflight.client.render.MeshItems;
 import net.blockflight.client.render.OsdRenderer;
 import net.blockflight.client.render.WarheadRenderer;
@@ -65,6 +66,7 @@ public class BlockflightFabricClient implements ClientModInitializer {
 		EntityRendererRegistry.register(ModEntities.DRONE, DroneRenderer::new);
 		ModEntities.OLD_NAMES.forEach(type -> EntityRendererRegistry.register(type, DroneRenderer::new));
 		EntityRendererRegistry.register(ModEntities.DROPPED_WARHEAD, WarheadRenderer::new);
+		EntityRendererRegistry.register(ModEntities.FIBER, FiberRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.RADAR, RadarRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.RADAR_SCREEN, RadarScreenRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.ALARM, AlarmRenderer::new);

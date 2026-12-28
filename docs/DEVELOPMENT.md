@@ -62,7 +62,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, multiplayer, mobs, 0.8, 0.10, 0.11, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=0.10 BLOCKFLIGHT_PARTS=nets,fiber SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.10 (fixes, pilot, motors, nets, fiber, film)
-BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder)
+BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder, fiber)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -216,6 +216,8 @@ The game test covers:
     imported 900 deg/s, and the rates copied back for Betaflight. What the texts of the different Betaflight versions mean is a unit test (`CliDumpTest`);
   - `FinderTest`: bearings on a pilot's radio from two places, through stone and iron, on their mast, none on fiber or in Freecam; then the finder in the player's hand while a second
     player flies who exists only on the server (`OtherPilot`): meter, beeps, teams, its rule;
+  - `FiberLineTest`: the fiber on the ground and on a roof, that it ends at the pilot, cut by hand (through the player's own game), arrow, shears, blasts and an explosion, the lost
+    link, connecting it again, an armed drone that flies across it, how long it stays, and its rule. `BLOCKFLIGHT_STEPS=cutting,connecting` runs only those steps of a part;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;

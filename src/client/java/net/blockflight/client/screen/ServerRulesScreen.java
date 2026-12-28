@@ -126,6 +126,9 @@ public class ServerRulesScreen extends SettingsScreen {
 			r.windPercent == 0 ? "calm" : r.windPercent + "%", "%.0f%%", "The wind everyone has with fair play on. 100% = about 2.5 m/s at 10 m on an average day. 0 = calm.");
 		number(s, "Fiber length", () -> r.fiberLength, v -> r.fiberLength = (int) Math.round(v), ServerConfig.MIN_FIBER, ServerConfig.MAX_FIBER, 50,
 			r.fiberLength + " m", "%.0f m", "How far a drone can fly on a new Fiber Spool. It never rewinds: every metre flown counts.");
+		number(s, "Fiber stays", () -> r.fiberStaysMinutes, v -> r.fiberStaysMinutes = (int) Math.round(v), 0, ServerConfig.MAX_FIBER_MINUTES, 1,
+			r.fiberStaysMinutes == 0 ? "invisible" : r.fiberStaysMinutes + " min", "%.0f min",
+			"How long a drone's fiber lies around after its last flight. It can be seen, followed to its pilot, and cut. 0 = nobody can see or cut a fiber.");
 		toggle(s, "GPS Rescue", () -> r.allowGpsRescue, v -> r.allowGpsRescue = v);
 		toggle(s, "Watching others' video", () -> r.allowSpectating, v -> r.allowSpectating = v);
 		toggle(s, "Survival wear", () -> r.persistentWear, v -> r.persistentWear = v,

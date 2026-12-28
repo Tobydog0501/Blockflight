@@ -324,6 +324,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		java.util.Map<String, Runnable> parts = new java.util.LinkedHashMap<>();
 		parts.put("import", () -> ImportTest.run(ctx, world));
 		parts.put("finder", () -> FinderTest.run(ctx, world));
+		parts.put("fiber", () -> FiberLineTest.run(ctx, world));
 		chosen(ctx, "0.11", parts);
 	}
 
