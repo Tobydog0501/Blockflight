@@ -207,10 +207,15 @@ abstract class Pilot {
 		return DroneItem.warhead(drone) != null;
 	}
 
-	/** A 5" with a pack, by radio, and without a dropper. */
+	/** A 5" with a pack and four good props, by radio, and without a dropper. */
 	static boolean flyable(ItemStack stack) {
-		return stack.getItem() instanceof DroneItem d && d.frame() == Frame.FIVE && DroneItem.batteryCharge(stack) != null
+		return stack.getItem() instanceof DroneItem d && d.frame() == Frame.FIVE && DroneItem.batteryCharge(stack) != null && !broken(stack)
 			&& !ItemData.has(stack, ModComponents.DROPPER) && !"fiber".equals(ItemData.get(stack, ModComponents.VTX));
+	}
+
+	/** One of its props is so bad that it would fall. */
+	static boolean broken(ItemStack drone) {
+		return ItemData.getOrDefault(drone, ModComponents.PROP_HEALTH, List.of()).stream().anyMatch(p -> p < NpcFlight.PROP);
 	}
 
 	/** The way that a drone takes from where it stands. */
@@ -311,6 +316,11 @@ abstract class Pilot {
 			}
 		}
 		return null;
+	}
+
+	/** Whether there's a place beside it to start a drone from. */
+	boolean hasRoom() {
+		return pad() != null;
 	}
 
 	/** Whether nothing solid is between a drone and a place on somebody. One sees through glass, and through a net: that only stops drones, so it isn't the drone that's asked for. */

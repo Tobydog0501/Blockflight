@@ -23,7 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.world.item.ItemStack;
 
-/** The Portable Radar Map's scope, at the bottom right of the screen while the player holds one, and the {@link FinderHud meter} of a Direction Finder. */
+/** The Portable Radar Map's scope, at the bottom right of the screen while the player holds one, the {@link FinderHud meter} of a Direction Finder, and the {@link PointHud bar} while they point. */
 //? if fabric && >=1.21.11 {
 public final class RadarHud implements HudElement {
 //?} else {
@@ -69,6 +69,7 @@ public final class RadarHud implements HudElement {
 			return; // the goggles cover the pilot's eyes
 		}
 		FinderHud.draw(g, partialTick);
+		PointHud.draw(g, player, partialTick);
 		ItemStack map = RadarMapItem.held(player);
 		if (map.isEmpty()) {
 			return;

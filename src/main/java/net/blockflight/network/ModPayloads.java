@@ -570,6 +570,18 @@ public final class ModPayloads {
 		}
 	}
 
+	/** How many drones with a warhead the player's own drone pilots around have (0.11.0), or -1 without a pilot. Sent whenever that changes. */
+	public record PilotS2C(int armed) implements CustomPacketPayload {
+		public static final Type<PilotS2C> TYPE = new Type<>(Blockflight.id("pilot"));
+		public static final StreamCodec<FriendlyByteBuf, PilotS2C> CODEC =
+			StreamCodec.of((buf, p) -> buf.writeVarInt(p.armed + 1), buf -> new PilotS2C(buf.readVarInt() - 1));
+
+		@Override
+		public Type<PilotS2C> type() {
+			return TYPE;
+		}
+	}
+
 	public static final int MAX_RULES_JSON = 8192;
 
 	private static void writeProps(FriendlyByteBuf buf, float[] props) {
@@ -625,5 +637,6 @@ public final class ModPayloads {
 
 		Net.since("0.11.0");
 		Net.toClient(FinderS2C.TYPE, FinderS2C.CODEC);
+		Net.toClient(PilotS2C.TYPE, PilotS2C.CODEC);
 	}
 }

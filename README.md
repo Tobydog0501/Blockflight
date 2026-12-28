@@ -364,6 +364,20 @@ that have a LiPo: plain ones scout, ones with a warhead (any type) are kamikazes
 /summon pillager ~ ~ ~ {equipment:{head:{id:"blockflight:goggles"},mainhand:{id:"blockflight:radio"}},Inventory:[{id:"blockflight:drone",components:{"blockflight:battery_charge":1.0f}}]}
 ```
 
+## Your own drone pilot
+
+Right-click a grown villager with **FPV Goggles** and then with a **Radio**, and he's your drone pilot: he stays where he is and flies for you.
+
+- **His drones:** right-click him with a 5" that has a LiPo, up to 8 of them. Plain ones are for scouting, ones with a warhead (any type) are for sending. He charges them himself. He doesn't
+  take other sizes, droppers or fiber.
+- **Scouting:** his scout circles over him, 22 blocks out and 22 up, for 3 minutes, and rests for one. Hostile mobs that it sees glow, at night too: he has a better camera than the enemy. When it
+  finds an enemy drone crew, he tells you where. Right-click him with an empty hand to switch scouting off and on.
+- **Sending a drone:** look at a place and hold right-click with your own radio for a second. Up to 128 blocks from you and 96 from him, but at least 10 blocks away from you. One of his drones with a
+  warhead flies to that place (not after anybody who leaves it), and kills count as yours. He can only fly one at a time: if his scout is up, it comes home by itself.
+- **Taking things back:** sneak and right-click him with an empty hand, once for each drone, then for the radio, then for the goggles. After that he's a villager like any other, with his trades.
+- He needs open sky next to him, and only flies while a player is within 80 blocks. If he dies he drops everything, and a scout that's still up comes home and lands.
+- His drones are yours: green on your radar, and hostile mobs shoot at them. His scout's video is on channel R8. An enemy's *Direction Finder* hears his radio, so in PVP he's also a decoy.
+
 ## Anti-Drone Net
 
 Eight string around a stick make 8 nets. A net is a thin sheet, upright, or level if you look up or down while you place it. A click on a

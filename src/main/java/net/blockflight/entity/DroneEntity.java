@@ -741,9 +741,10 @@ public class DroneEntity extends Entity {
 		enemyArmed = enemy;
 	}
 
-	/** Its warhead goes off here, for whoever armed it (server side). */
+	/** Its warhead goes off here, for whoever armed it, along the way it was flying (server side). */
 	public void goOff(ServerLevel level, double x, double y, double z) {
-		detonate(level, culprit(level, null), x, y, z);
+		Vec3 way = getDeltaMovement();
+		detonate(level, culprit(level, null), x, y, z, way.lengthSqr() < 1e-6 ? noseAxis() : way.normalize());
 	}
 
 	/** The name people watching the video see. */
@@ -1133,8 +1134,11 @@ public class DroneEntity extends Entity {
 	 * server's cap), along the nose. Kills are credited to {@code culprit} (normally the pilot).
 	 */
 	public void detonate(ServerLevel level, @Nullable Entity culprit, double x, double y, double z) {
+		detonate(level, culprit, x, y, z, noseAxis());
+	}
+
+	private void detonate(ServerLevel level, @Nullable Entity culprit, double x, double y, double z, Vec3 axis) {
 		Warhead w = warhead;
-		Vec3 axis = noseAxis();
 		// Gone first, or the blast would "destroy" this drone and drop it as an item.
 		discard();
 		if (w != null) {

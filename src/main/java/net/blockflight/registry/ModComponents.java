@@ -182,6 +182,34 @@ public final class ModComponents {
 	/*public static final ItemComponent<GlobalPos> LINKED_ANTENNA = new ItemComponent<>("blockflight:linked_antenna", GlobalPos.CODEC);
 	*///?}
 
+	/** Whose drone pilot the villager is that holds this Radio ({@link net.blockflight.npc.VillagerPilots}). */
+	//? if >=1.20.5 {
+	public static final DataComponentType<UUID> RADIO_OWNER = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("radio_owner"),
+		DataComponentType.<UUID>builder().persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC).build()
+	);
+	//?} else {
+	/*public static final ItemComponent<UUID> RADIO_OWNER = new ItemComponent<>("blockflight:radio_owner", UUIDUtil.CODEC);
+	*///?}
+
+	/** On such a Radio: he doesn't scout by himself, he only sends drones to where his player points. */
+	//? if >=1.21.11 {
+	public static final DataComponentType<Unit> SCOUTING_OFF = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("scouting_off"),
+		DataComponentType.<Unit>builder().persistent(Unit.CODEC).networkSynchronized(Unit.STREAM_CODEC).build()
+	);
+	//?} elif >=1.20.5 {
+	/*public static final DataComponentType<Unit> SCOUTING_OFF = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("scouting_off"),
+		DataComponentType.<Unit>builder().persistent(Unit.CODEC).networkSynchronized(StreamCodec.unit(Unit.INSTANCE)).build()
+	);
+	*///?} else {
+	/*public static final ItemComponent<Unit> SCOUTING_OFF = new ItemComponent<>("blockflight:scouting_off", Codec.unit(Unit.INSTANCE));
+	*///?}
+
 	//? if >=1.20.5 {
 	/** A name that servers up to 0.9.6 still have ({@link ModEntities#OLD_NAMES}). Nothing reads it. */
 	public static final DataComponentType<Integer> OLD_PAYLOAD = Registry.register(

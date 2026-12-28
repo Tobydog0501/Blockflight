@@ -24,6 +24,7 @@ import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.client.sound.FinderSound;
 import net.blockflight.config.Json;
 import net.blockflight.item.CreativeWarheadItem;
+import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads;
 import net.blockflight.physics.FrameSpecs;
 import net.minecraft.ChatFormatting;
@@ -87,6 +88,7 @@ public final class BlockflightClient {
 		});
 		// A replay shows the radar as it was recorded.
 		ClientNet.receive(ModPayloads.RadarS2C.TYPE, RadarPictures::receive);
+		ClientNet.receive(ModPayloads.PilotS2C.TYPE, p -> RadioItem.pilotsDrones = p.armed());
 		ClientNet.receive(ModPayloads.FinderS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) FinderReading.receive(p);
 		});
@@ -123,6 +125,7 @@ public final class BlockflightClient {
 		VideoReceiver.get().stop();
 		RadarPictures.clear();
 		FinderReading.clear();
+		RadioItem.pilotsDrones = -1;
 		FpvSession.get().onDisconnect();
 		// The next server may not send any (no mod, or older than 0.6.1).
 		FrameSpecs.reset();

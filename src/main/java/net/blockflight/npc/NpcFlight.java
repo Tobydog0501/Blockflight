@@ -31,11 +31,13 @@ public final class NpcFlight {
 	private static final double LEAN = 0.35;
 	private static final double TURN = 9;
 	/** With a prop worse than this it can't be held any more. */
-	private static final float PROP = 0.5F;
+	static final float PROP = 0.5F;
 	/** How long (seconds) a pack lasts. */
 	private static final double PACK = 330;
 	/** An armed one doesn't go off this close (blocks) to where it set off: that's its own pilot. */
 	private static final double SAFE = 6;
+	/** Half as wide as a drone (blocks). */
+	private static final double WIDE = 0.15;
 
 	private final FlightPath path;
 	private final boolean toSpot;
@@ -107,11 +109,12 @@ public final class NpcFlight {
 			drone.setWear((float) Math.max(0.05, 1 - time() / PACK), drone.propHealth(), 0);
 		}
 
-		if (caught || blocked && !landing) {
-			crash(level, drone, at);
-		} else if (toSpot && drone.isPayloadArmed() && at.distance(from) > SAFE && touches(level, drone, at, step)) {
-			drone.goOff(level, at.x, at.y, at.z);
+		Vec3 somebody = toSpot && drone.isPayloadArmed() && at.distance(from) > SAFE ? touched(level, drone, at, went) : null;
+		if (somebody != null) {
+			drone.goOff(level, somebody.x, somebody.y, somebody.z);
 			state = State.LOST;
+		} else if (caught || blocked && !landing) {
+			crash(level, drone, at);
 		} else if (time() >= path.duration() || landing && blocked) {
 			if (toSpot) {
 				letGo(drone); // there was nothing to hit: it falls down there
@@ -149,13 +152,17 @@ public final class NpcFlight {
 		return false;
 	}
 
-	/** Whether somebody is in its way. */
-	private static boolean touches(ServerLevel level, DroneEntity drone, Vector3d at, Vector3d step) {
-		AABB box = new AABB(at.x - step.x, at.y - step.y, at.z - step.z, at.x, at.y, at.z).inflate(0.15);
-		for (Entity e : level.getEntities(drone, box, e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator())) {
-			if (e.getBoundingBox().intersects(box)) return true;
+	/** Where it has touched somebody on its last step, or null. */
+	private static @Nullable Vec3 touched(ServerLevel level, DroneEntity drone, Vector3d at, Vector3d step) {
+		Vec3 to = new Vec3(at.x, at.y, at.z);
+		Vec3 from = to.subtract(step.x, step.y, step.z);
+		Vec3 first = null;
+		for (Entity e : level.getEntities(drone, new AABB(from, to).inflate(WIDE), e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator())) {
+			AABB box = e.getBoundingBox().inflate(WIDE);
+			Vec3 hit = box.contains(from) ? from : box.clip(from, to).orElse(null);
+			if (hit != null && (first == null || hit.distanceToSqr(from) < first.distanceToSqr(from))) first = hit;
 		}
-		return false;
+		return first;
 	}
 
 	private void crash(ServerLevel level, DroneEntity drone, Vector3d at) {

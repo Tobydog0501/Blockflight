@@ -4,6 +4,7 @@ import java.util.function.Consumer;
 import net.blockflight.Blockflight;
 import net.blockflight.block.AntennaMastBlock;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.npc.VillagerPilots;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
@@ -12,10 +13,16 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Unit;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+//? if <1.21.11 {
+/*import net.minecraft.world.InteractionResultHolder;
+*///?}
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -29,8 +36,15 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 
-/** The pilot's transmitter. Right-click a drone to link it, and an Antenna Mast to have it as the goggles' second antenna. */
+/** The pilot's transmitter. Right-click a drone to link it, and an Antenna Mast to have it as the goggles' second antenna. A villager with goggles who gets one is a pilot. */
 public class RadioItem extends Item {
+	/** How long (ticks) a player holds it on a place until their pilot gets it, and how long it rests after that. */
+	public static final int POINTING = 20;
+	private static final int REST = 40;
+	private static final int LONG = 72000;
+	/** On a player's own game: how many drones with a warhead their pilots around have, or -1 without a pilot (PilotS2C). */
+	public static int pilotsDrones = -1;
+
 	public RadioItem(Properties properties) {
 		super(properties);
 	}
@@ -84,6 +98,52 @@ public class RadioItem extends Item {
 			}
 		}
 		return any;
+	}
+
+	/** A player whose drone pilot is around holds it on a place for a second: he gets the place, and sends a drone there ({@link VillagerPilots#point}). */
+	@Override
+	//? if >=1.21.11 {
+	public InteractionResult use(Level level, Player player, InteractionHand hand) {
+	//?} else {
+	/*public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+	*///?}
+		if (!(player instanceof ServerPlayer p ? VillagerPilots.hasPilot(p) : pilotsDrones >= 0)) {
+			return super.use(level, player, hand);
+		}
+		player.startUsingItem(hand);
+		//? if >=1.21.11 {
+		return InteractionResult.CONSUME;
+		//?} else {
+		/*return InteractionResultHolder.consume(player.getItemInHand(hand));
+		*///?}
+	}
+
+	@Override
+	//? if >=1.21 {
+	public int getUseDuration(ItemStack stack, LivingEntity entity) {
+	//?} else {
+	/*public int getUseDuration(ItemStack stack) {
+	*///?}
+		return LONG;
+	}
+
+	@Override
+	public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int remaining) {
+		int used = LONG - remaining;
+		if (!(entity instanceof ServerPlayer player)) {
+			return;
+		}
+		if (used >= POINTING) {
+			VillagerPilots.point(player);
+			player.stopUsingItem();
+			//? if >=1.21.2 {
+			player.getCooldowns().addCooldown(stack, REST);
+			//?} else {
+			/*player.getCooldowns().addCooldown(this, REST);
+			*///?}
+		} else if (used % 5 == 0) {
+			level.playSound(null, player.getX(), player.getEyeY(), player.getZ(), SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.PLAYERS, 0.4F, 1.2F + 0.04F * used);
+		}
 	}
 
 	/** Links the radio to the Antenna Mast that was clicked. */

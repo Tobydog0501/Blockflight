@@ -15,6 +15,7 @@ import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.npc.DronePilots;
+import net.blockflight.npc.VillagerPilots;
 import net.blockflight.payload.WarheadType;
 import net.blockflight.physics.Frame;
 import net.blockflight.physics.FrameSpecs;
@@ -130,6 +131,7 @@ public final class PilotSessions {
 	public static void onDisconnect(ServerPlayer player) {
 		end(player, null);
 		FreecamCheck.onDisconnect(player);
+		VillagerPilots.onDisconnect(player);
 	}
 
 	public static void onServerTick(MinecraftServer server) {

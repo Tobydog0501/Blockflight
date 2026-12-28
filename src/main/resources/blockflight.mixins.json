@@ -15,6 +15,7 @@
 		"ServerLevelMixin",
 		"ShulkerInvoker",
 		"ThrownPotionMixin",
+		"VillagerMixin",
 		"compat.TaczSoundMixin"
 	],
 	"injectors": {

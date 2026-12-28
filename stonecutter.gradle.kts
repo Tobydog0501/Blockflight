@@ -22,8 +22,8 @@ stonecutter.parameters {
 			replace("Identifier", "ResourceLocation")
 			// Classes 1.21.11 moved into subpackages.
 			replace("monster.skeleton.AbstractSkeleton", "monster.AbstractSkeleton")
-			replace("monster.illager.Pillager", "monster.Pillager")
-			replace("npc.villager.Villager", "npc.Villager")
+			replace("minecraft.world.entity.monster.illager.Pillager", "minecraft.world.entity.monster.Pillager")
+			replace("minecraft.world.entity.npc.villager.Villager", "minecraft.world.entity.npc.Villager")
 			replace("projectile.arrow.AbstractArrow", "projectile.AbstractArrow")
 			replace("projectile.arrow.ThrownTrident", "projectile.ThrownTrident")
 			replace("projectile.hurtingprojectile.LargeFireball", "projectile.LargeFireball")
