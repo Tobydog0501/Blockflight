@@ -319,6 +319,8 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions
   (which also forward sounds, particles and explosions near a drone to its pilot, through `mixin/PlayerListMixin`,
   `mixin/ServerLevelMixin` and, with TaCZ, `mixin/compat/TaczSoundMixin`).
+- `src/main/java/net/blockflight/mixin/ChunkMapMixin`: against a bug of Minecraft 1.21.1 that can keep it on "Saving world" forever. Only in that build:
+  `CommonMixinPlugin.getMixins` adds it there. When porting to another version, look whether `ChunkMap.scheduleUnload` still tries again without end.
 - `src/main/java/net/blockflight/{fabric,neoforge,platform}` and `src/client/java/net/blockflight/client/{fabric,neoforge,net}`:
   the mod-loader entry points and the small loader layer.
 - `src/client/java/net/blockflight/client`: radio input, session/arming, camera, OSD, screens, mixins, DVR

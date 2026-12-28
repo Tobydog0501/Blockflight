@@ -30,9 +30,14 @@ public final class CommonMixinPlugin implements IMixinConfigPlugin {
 	public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {
 	}
 
+	/** {@code ChunkMapMixin} is only for Minecraft 1.21.1, so it isn't in blockflight.mixins.json. */
 	@Override
 	public @Nullable List<String> getMixins() {
+		//? if >=1.21 && <1.21.2 {
+		/*return List.of("ChunkMapMixin");
+		*///?} else {
 		return null;
+		//?}
 	}
 
 	@Override
