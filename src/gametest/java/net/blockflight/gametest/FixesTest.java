@@ -63,16 +63,17 @@ final class FixesTest extends TestSite {
 	}
 
 	/**
-	 * Everything that a server with 0.9.6 has a name for. Mod loaders only let a game in that knows all the names a server has, so none of these may ever go or change, or
+	 * Everything that a server with 0.10.1 or 0.9.6 has a name for. Mod loaders only let a game in that knows all the names a server has, so none of these may ever go or change, or
 	 * nobody could update before their server does.
 	 */
 	private void names() {
-		known("block", BuiltInRegistries.BLOCK, "drone_alarm drone_interceptor drone_jammer drone_radar radar_screen");
+		known("block", BuiltInRegistries.BLOCK, "antenna_mast drone_alarm drone_interceptor drone_jammer drone_net drone_radar radar_screen");
 		known("block entity", BuiltInRegistries.BLOCK_ENTITY_TYPE, "drone_alarm drone_interceptor drone_radar radar_screen");
 		known("entity", BuiltInRegistries.ENTITY_TYPE, "creative_kamikaze_drone drone dropped_warhead kamikaze_drone");
-		known("component", BuiltInRegistries.DATA_COMPONENT_TYPE, "battery_charge dropper linked_drone linked_kamikaze linked_radar payload prop_health tnt vtx warhead");
-		known("item", BuiltInRegistries.ITEM, "ap_warhead creative_kamikaze_drone creative_warhead drone drone_10in drone_3in drone_7in drone_alarm drone_interceptor"
-			+ " drone_jammer drone_radar goggles handheld_jammer he_warhead interceptor_missile kamikaze_drone lipo_battery lipo_battery_10in lipo_battery_3in"
+		known("component", BuiltInRegistries.DATA_COMPONENT_TYPE, "battery_charge dropper fiber_left linked_antenna linked_drone linked_kamikaze linked_radar payload prop_health tnt vtx"
+			+ " warhead");
+		known("item", BuiltInRegistries.ITEM, "antenna_mast ap_warhead creative_kamikaze_drone creative_warhead drone drone_10in drone_3in drone_7in drone_alarm drone_interceptor"
+			+ " drone_jammer drone_net drone_radar fiber_spool goggles handheld_jammer he_warhead interceptor_missile kamikaze_drone lipo_battery lipo_battery_10in lipo_battery_3in"
 			+ " lipo_battery_7in payload_dropper radar_map radar_screen radio spare_props thermal_warhead vtx_1g3 vtx_1w");
 		// An old Kamikaze Drone from such a server is seen as a drone.
 		clean();
@@ -86,7 +87,7 @@ final class FixesTest extends TestSite {
 	}
 
 	private static void known(String what, Registry<?> registry, String names) {
-		for (String name : names.split(" ")) assertTrue(registry.containsKey(Blockflight.id(name)), "servers with 0.9.6 have the " + what + " " + name);
+		for (String name : names.split(" ")) assertTrue(registry.containsKey(Blockflight.id(name)), "servers with 0.10.1 or 0.9.6 have the " + what + " " + name);
 	}
 
 	private void giveRadio() {

@@ -72,6 +72,7 @@ final class CrewTest extends TestSite {
 		step("rules", this::rules);
 		step("coming", this::coming);
 		step("summoned", this::summoned);
+		step("moving-on", this::movingOn);
 		command("gamemode creative @a");
 	}
 
@@ -190,6 +191,19 @@ final class CrewTest extends TestSite {
 		stand(at(5, 1, -FAR + 7), 145, 14);
 		ctx.waitTicks(20);
 		ctx.takeScreenshot("97-crew");
+		// Face to face with one of the pilots.
+		double[] face = server((level, player) -> {
+			for (Pillager p : crew) {
+				if (!DronePilots.isPilot(p)) continue;
+				Vec3 look = Vec3.directionFromRotation(0, p.getYHeadRot());
+				Vec3 eye = p.getEyePosition().add(look.scale(2.4));
+				return new double[] {eye.x, eye.y - player.getEyeHeight() + 0.1, eye.z, p.getYHeadRot() + 180};
+			}
+			throw new AssertionError("no pilot");
+		});
+		stand(new Vec3(face[0], face[1], face[2]), (float) face[3], 12);
+		ctx.waitTicks(10);
+		ctx.takeScreenshot("97-crew-pilot");
 		// All of it by itself: the horn, and the guards who come on foot to where the player was seen. (Without the armed drones: they'd be there first.)
 		onServer((level, player) -> ServerConfig.get().enemyKamikazes = false);
 		command("gamemode survival @a");
@@ -451,6 +465,52 @@ final class CrewTest extends TestSite {
 		assertTrue(drone != null, "it's still up there");
 		onServer((level, player) -> DronePilots.onServerStopping());
 		assertTrue(where(drone) == null && mob(scout, p -> p.getInventory().getItem(0).is(ModItems.DRONE)), "the scout is back in its pilot's bag");
+		sweep();
+	}
+
+	/** After a quarter of an hour a crew packs up and goes. The test doesn't wait that long: it puts their clocks forward. */
+	private void movingOn() {
+		command("gamemode creative @a"); // (so that they have nothing to scout)
+		server((level, player) -> CrewSpawner.spawn(level, feet.offset(0, 0, -FAR), level.getRandom()));
+		UUID own = pilot(at(12, 0, -FAR), drone(false));
+		ctx.waitTicks(20);
+		List<UUID> crew = new ArrayList<>();
+		onServer((level, player) -> {
+			for (Pillager p : level.getEntitiesOfClass(Pillager.class, new AABB(feet.offset(0, 0, -FAR)).inflate(24))) if (!p.getUUID().equals(own)) crew.add(p.getUUID());
+			try {
+				var pilots = DronePilots.class.getDeclaredField("PILOTS");
+				pilots.setAccessible(true);
+				for (Object p : ((java.util.Map<?, ?>) pilots.get(null)).values()) {
+					var here = p.getClass().getDeclaredField("here");
+					here.setAccessible(true);
+					here.setInt(p, 18001);
+				}
+			} catch (ReflectiveOperationException e) {
+				throw new AssertionError(e);
+			}
+		});
+		assertTrue(crew.size() == 4, "a whole crew: " + crew.size());
+		ctx.waitTicks(10);
+		int leaders = 0;
+		for (UUID id : crew) {
+			assertTrue(!mob(id, DronePilots::isPilot) && mob(id, p -> p.getPatrolTarget() != null), "an ordinary patrol from now on");
+			if (!mob(id, Pillager::isPatrolLeader)) continue;
+			leaders++;
+			// (Only its leader knows where a patrol is going: it leads the others on from point to point.)
+			assertTrue(mob(id, p -> !p.getPatrolTarget().closerToCenterThan(p.position(), 300)), "they're on their way somewhere else");
+		}
+		assertTrue(leaders == 1, "one of them leads: " + leaders);
+		assertTrue(mob(own, DronePilots::isPilot), "a pilot that a map has put there stays");
+		List<Vec3> stood = new ArrayList<>();
+		for (UUID id : crew) stood.add(mob(id, Pillager::position));
+		ctx.waitTicks(300);
+		int gone = 0;
+		for (int i = 0; i < 4; i++) {
+			Vec3 now = mob(crew.get(i), Pillager::position);
+			if (now == null || now.distanceTo(stood.get(i)) > 8) gone++;
+		}
+		assertTrue(gone >= 3, "and they walk off: " + gone + " of 4");
+		command("gamemode survival @a");
 		sweep();
 	}
 

@@ -116,6 +116,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			world.getServer().runOnServer(FpvClientGameTest::noFairPlay);
 			ctx.waitTicks(40);
+			inWorld = world;
 			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / 0.10 / 0.11 / hitboxes / kamikaze (freecam, update, multiplayer: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
@@ -270,6 +271,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			zeroTen(ctx, world);
 			zeroEleven(ctx, world);
 		}
+		inWorld = null;
 
 		part(ctx, "multiplayer", () -> multiplayer(ctx));
 		part(ctx, "freecam check on a server", () -> FreecamCheckTest.onServer(ctx));
@@ -283,6 +285,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 	/** Runs one part of the test. If something in it is wrong, the others still run, so that one run shows everything; the whole test then fails at its end. */
 	private void part(ClientGameTestContext ctx, String name, Runnable test) {
 		long t0 = System.nanoTime();
+		Settings before = Settings.now(ctx);
 		try {
 			test.run();
 			System.out.printf(java.util.Locale.ROOT, "[blockflight-test] part %s: passed in %.0f s%n", name, (System.nanoTime() - t0) / 1e9);
@@ -290,10 +293,57 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			wrong.add(name + ": " + e.getMessage());
 			System.out.println("[blockflight-test] part " + name + ": WRONG: " + e);
 			e.printStackTrace();
-			// The next one starts as usual: no screen, no goggles, sticks at rest.
+			// The next one starts as usual: no screen, no goggles, sticks at rest, and nothing of what this one has set.
 			ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(sticks(0, 0, -1, 0)));
 			ctx.setScreen(() -> null);
 			if (ctx.computeOnClient(mc -> FpvSession.get().active())) exitGoggles(ctx);
+			before.putBack(ctx, inWorld);
+		}
+	}
+
+	/** The world that the parts of the test run in, while it's open. */
+	private @org.jspecify.annotations.Nullable TestSingleplayerContext inWorld;
+
+	/** The player's settings and the server's rules. Each part puts back what it has changed, but only at its end: one that fails would make others fail that have nothing to do with it. */
+	private record Settings(String client, String osd, String server) {
+		static Settings now(ClientGameTestContext ctx) {
+			return ctx.computeOnClient(mc -> {
+				ClientConfig.save();
+				OsdStore.save();
+				try {
+					java.nio.file.Path dir = net.blockflight.config.Json.dir();
+					return new Settings(java.nio.file.Files.readString(dir.resolve("client.json")), java.nio.file.Files.readString(dir.resolve("osd.json")),
+						net.blockflight.config.ServerConfig.get().toJson());
+				} catch (java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+			});
+		}
+
+		void putBack(ClientGameTestContext ctx, @org.jspecify.annotations.Nullable TestSingleplayerContext world) {
+			ctx.runOnClient(mc -> {
+				try {
+					java.nio.file.Path dir = net.blockflight.config.Json.dir();
+					java.nio.file.Files.writeString(dir.resolve("client.json"), client);
+					java.nio.file.Files.writeString(dir.resolve("osd.json"), osd);
+				} catch (java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+				ClientConfig.load(); // both
+			});
+			if (world == null) return;
+			world.getServer().runOnServer(srv -> {
+				net.blockflight.config.ServerConfig.replaceAndSave(server);
+				net.blockflight.server.PilotSessions.rulesChanged(srv);
+				java.util.List<net.minecraft.world.entity.Mob> mobs = new java.util.ArrayList<>();
+				srv.overworld().getAllEntities().forEach(e -> {
+					if (e instanceof net.minecraft.world.entity.Mob m) mobs.add(m);
+				});
+				mobs.forEach(net.minecraft.world.entity.Entity::discard);
+			});
+			world.getServer().runCommand("gamemode creative @a");
+			world.getServer().runCommand("time set day");
+			ctx.waitTicks(5);
 		}
 	}
 
@@ -444,7 +494,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				"case \"$*\" in",
 				"  *-version*) echo 'ffmpeg version 0.0-blockflight-test'; exit 0 ;;",
 				"  *-encoders*) exit 0 ;;",
-				"  *'-c:v copy'*) [ -f \"$(dirname \"$last\")/no_joining\" ] && exit 1; cp \"$5\" \"$last\"; cp \"$7\" \"$5.joined.wav\"; exit 0 ;;", // the sound goes in
+				"  *'-c:v copy'*) [ -f \"$(dirname \"$last\")/no_joining\" ] && exit 1; cp \"$7\" \"$5.joined.wav\"; mv \"$5\" \"$last\"; exit 0 ;;", // the sound goes in (these raw pictures are up to half a gigabyte: copying them has taken 22 seconds)
 				"esac",
 				"printf '%s\\n' \"$@\" > \"$last.args\"",
 				"[ -f \"$(dirname \"$last\")/slow_${last##*_}\" ] && sleep 4", // an encoder that falls behind, e.g. slow_chase.mp4
@@ -3046,8 +3096,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
 		net.blockflight.registry.ModItems.creativeTabItems(items::add);
 		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers, radar, its map, screen and alarm, interceptor and missile,
-		// fiber spool, antenna mast and net.
-		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4 + 2 + 3, "the Blockflight tab should list 50 items, got " + items.size());
+		// fiber spool, antenna mast and net, direction finder and enemy crew.
+		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4 + 2 + 3 + 2, "the Blockflight tab should list 52 items, got " + items.size());
 		assertTrue(net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(net.blockflight.registry.ModTabs.MAIN_KEY),
 			"the Blockflight tab is registered");
 	}

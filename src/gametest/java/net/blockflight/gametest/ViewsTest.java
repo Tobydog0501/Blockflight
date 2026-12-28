@@ -184,28 +184,34 @@ final class ViewsTest {
 		});
 		build();
 
-		for (String part : System.getenv().getOrDefault("BLOCKFLIGHT_VIEWS", "settings,three,screen,pilot,ground,glass,zoom,bright,explosion,slow,encoder,failure").split(",")) {
-			switch (part) {
-				case "settings" -> settings();
-				case "three" -> allThree();
-				case "screen" -> theOneThatIsOnTheScreenIsFree();
-				case "pilot" -> thePilotFromTheDrone();
-				case "ground" -> whatOnlyThePilotSees();
-				case "glass" -> glass();
-				case "zoom" -> zoom();
-				case "bright" -> brightAndDark();
-				case "explosion" -> explosion();
-				case "slow" -> tooSlow();
-				case "encoder" -> oneEncoderFallsBehind();
-				case "failure" -> oneFails();
-				case "pack" -> withAShaderPack();
-				default -> throw new AssertionError("no such part: " + part);
+		try {
+			for (String part : System.getenv().getOrDefault("BLOCKFLIGHT_VIEWS", "settings,three,screen,pilot,ground,glass,zoom,bright,explosion,slow,encoder,failure").split(",")) {
+				switch (part) {
+					case "settings" -> settings();
+					case "three" -> allThree();
+					case "screen" -> theOneThatIsOnTheScreenIsFree();
+					case "pilot" -> thePilotFromTheDrone();
+					case "ground" -> whatOnlyThePilotSees();
+					case "glass" -> glass();
+					case "zoom" -> zoom();
+					case "bright" -> brightAndDark();
+					case "explosion" -> explosion();
+					case "slow" -> tooSlow();
+					case "encoder" -> oneEncoderFallsBehind();
+					case "failure" -> oneFails();
+					case "pack" -> withAShaderPack();
+					default -> throw new AssertionError("no such part: " + part);
+				}
+				if (ctx.computeOnClient(mc -> FpvSession.get().active())) leave();
 			}
-			if (ctx.computeOnClient(mc -> FpvSession.get().active())) leave();
+		} finally {
+			// Whatever happens: the other parts of the test need these as they were.
+			slowDown = 0;
+			failInTheWorld = false;
+			ctx.runOnClient(mc -> mc.options.cloudStatus().set(clouds));
 		}
 
 		ctx.runOnClient(mc -> {
-			mc.options.cloudStatus().set(clouds);
 			OsdStore.get().enabled = osd;
 			ClientConfig.Recording r = ClientConfig.get().recording;
 			r.format = ClientConfig.Recording.Format.AUTO;
