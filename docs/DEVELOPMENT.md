@@ -60,8 +60,9 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 ./gradlew :1.20.1-forge:runServer        # Forge dev server (run/forge-server/; the client runs in run/forge/)
 # Automated in-game smoke test:
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
-BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, multiplayer, mobs, 0.8, 0.10, hitboxes or kamikaze)
+BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, multiplayer, mobs, 0.8, 0.10, 0.11, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=0.10 BLOCKFLIGHT_PARTS=nets,fiber SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.10 (fixes, pilot, motors, nets, fiber, film)
+BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -69,6 +70,9 @@ SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest -Preplaymod
 ```
 
 The whole test goes on after a part of it fails, and lists at its end what was wrong.
+
+Add `--no-configuration-cache` whenever you set one of these variables. Otherwise Gradle can reuse what it remembers of an earlier run, and start the game with the variables from back then:
+the whole test instead of your part of it.
 
 **Short of memory?** For each NeoForge and Forge version, ModDevGradle decompiles Minecraft in a process that may take 4 GB.
 With `CI=true` in front of `./gradlew` it patches Minecraft's jar instead, as on GitHub (then your IDE has no Minecraft
@@ -207,6 +211,9 @@ The game test covers:
   - `FiberTest`: fitting the spool, its weight, a jammer and iron walls that don't matter, how it's used up, GPS Rescue after that, and that what's left stays with the item;
   - `FilmSoundTest`: three views filmed at once with the drone far from its pilot, the motors first and then a siren: how loud each is in each video, from which side, and
     when an anvil is heard; the sound of an MP4 put into it, or left beside it;
+- 0.11.0, also each in a class of its own (screenshots `100-*` on):
+  - `ImportTest`: a real quad's settings from the clipboard through the import screen (also at 320 x 240), its switches, a new profile each time, the OSD in flight, 900 deg/s with an
+    imported 900 deg/s, and the rates copied back for Betaflight. What the texts of the different Betaflight versions mean is a unit test (`CliDumpTest`);
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -242,6 +249,8 @@ Notes for porting:
   `SdlJoystickBackend` or `GlfwJoystickBackend`. The SDL backend starts SDL's joystick subsystem itself, because
   Minecraft only initializes video.
 - Key constants are `InputConstants.KEY_*` (SDL scancodes on 26.x, GLFW key codes on 1.21.x).
+- **Betaflight's settings** (`betaflight/CliDump`) know nothing of Minecraft. When a new Betaflight comes out, compare its `cli/settings.c` (names), `fc/controlrate_profile.c` and
+  `flight/pid.c` (defaults, which a `diff` leaves out), `osd/osd.h` (how an element's place is stored) and `fc/rc.c` (the curves) with what's in there.
 - **Extra pictures of a recording** (`record/ExtraViews`): right before the game draws the screen, `GameRendererMixin.blockflight$drawWorld` draws the world
   once more into the same render target, in the order in which that Minecraft version does it itself, and `FrameGrabber` copies it out. When porting, look at
   what the game does once per frame: all of that has to happen for each extra picture too (on 26.x also `submit()`, since a ring buffer that comes round within

@@ -2,6 +2,7 @@ package net.blockflight.client.screen;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.blockflight.betaflight.CliDump;
 import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.render.Gfx;
 import net.blockflight.physics.AxisRates;
@@ -9,6 +10,7 @@ import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.RateType;
 import net.blockflight.physics.Rates;
 import net.blockflight.physics.ThrottleCurve;
+import net.minecraft.client.Minecraft;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
@@ -18,15 +20,19 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** Rates (Betaflight / Actual / KISS) and throttle curve, with live graphs. */
+/** Rates (all of Betaflight's kinds) and throttle curve, with live graphs. */
 public class RatesScreen extends SettingsScreen {
 	private static final int[] COLORS = {0xFFFF5555, 0xFF55FF55, 0xFF5599FF};
 
+	/** The rates have just been copied for Betaflight. */
+	private boolean copied;
+
 	public RatesScreen(@Nullable Screen parent) {
-		super(Component.literal("Rates & Throttle - " + ProfileStore.active().name), parent, RatesScreen::settings, ProfileStore::saveActive, 170);
+		super(Component.literal("Rates & Throttle - " + ProfileStore.active().name), parent, null, ProfileStore::saveActive, 170);
+		setFactory(this::settings);
 	}
 
-	private static List<Setting> settings() {
+	private List<Setting> settings() {
 		DroneProfile p = ProfileStore.active();
 		List<Setting> s = new ArrayList<>();
 		s.add(new Setting.Choice<>("Rate type", List.of(RateType.values()), () -> p.rateType, p::setRateType, t -> t.displayName, true));
@@ -34,19 +40,29 @@ public class RatesScreen extends SettingsScreen {
 		axis(s, "Pitch", p.pitchRates, p.rateType);
 		axis(s, "Yaw", p.yawRates, p.rateType);
 		s.add(new Setting.Header("Throttle"));
+		s.add(new Setting.Choice<>("Curve", List.of(false, true), () -> p.throttleHover >= 0, hover -> p.throttleHover = hover ? 0.5 : -1,
+			hover -> hover ? "with a hover point" : "classic", true, "Betaflight has the one with a hover point since 2025.12: at \"mid\" the throttle is whatever you set it to there."));
 		s.add(new Setting.Number("Throttle mid", () -> p.throttleMid, v -> p.throttleMid = v, 0.1, 0.9, 0.01, "%.2f"));
+		if (p.throttleHover >= 0) {
+			s.add(new Setting.Number("Throttle at mid (hover)", () -> p.throttleHover, v -> p.throttleHover = v, 0, 1, 0.01, "%.2f"));
+		}
 		s.add(new Setting.Number("Throttle expo", () -> p.throttleExpo, v -> p.throttleExpo = v, 0, 1, 0.01, "%.2f"));
 		s.add(new Setting.Number("Throttle limit", () -> p.throttleLimit, v -> p.throttleLimit = v, 0.2, 1, 0.01, "%.2f"));
 		s.add(new Setting.Number("Idle (air mode)", () -> p.idleThrottle, v -> p.idleThrottle = v, 0, 0.2, 0.005, "%.3f"));
+		s.add(new Setting.Header("Your real quad"));
+		s.add(new Setting.Button(copied ? "Copied. Paste it into Betaflight's CLI" : "Copy these for Betaflight", () -> {
+			Minecraft.getInstance().keyboardHandler.setClipboard(CliDump.rates(p));
+			copied = true;
+			rebuildWidgets();
+		}));
 		return s;
 	}
 
 	private static void axis(List<Setting> s, String name, AxisRates r, RateType t) {
 		double[] range = t.ranges();
-		String fa = t == RateType.ACTUAL ? "%.0f" : "%.2f";
 		s.add(new Setting.Header(name));
-		s.add(new Setting.Number(t.labelA, () -> r.a, v -> r.a = v, range[0], range[1], t == RateType.ACTUAL ? 10 : 0.01, fa));
-		s.add(new Setting.Number(t.labelB, () -> r.b, v -> r.b = v, range[2], range[3], t == RateType.ACTUAL ? 10 : 0.01, fa));
+		s.add(new Setting.Number(t.labelA, () -> r.a, v -> r.a = v, range[0], range[1], t.degreesA ? 10 : 0.01, t.degreesA ? "%.0f" : "%.2f"));
+		s.add(new Setting.Number(t.labelB, () -> r.b, v -> r.b = v, range[2], range[3], t.degreesB ? 10 : 0.01, t.degreesB ? "%.0f" : "%.2f"));
 		s.add(new Setting.Number(t.labelC, () -> r.c, v -> r.c = v, range[4], range[5], 0.01, "%.2f"));
 	}
 

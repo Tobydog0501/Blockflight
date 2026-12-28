@@ -116,7 +116,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("fill ~3 ~ ~-2 ~6 ~4 ~2 minecraft:stone");
 			world.getServer().runOnServer(FpvClientGameTest::noFairPlay);
 			ctx.waitTicks(40);
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / 0.10 / hitboxes / kamikaze (freecam, update, multiplayer: above): just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / 0.10 / 0.11 / hitboxes / kamikaze (freecam, update, multiplayer: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				Looks.run(ctx, world);
@@ -152,6 +152,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 			if ("0.10".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				zeroTen(ctx, world);
+				allRight();
+				return;
+			}
+			if ("0.11".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				zeroEleven(ctx, world);
 				allRight();
 				return;
 			}
@@ -263,6 +268,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			part(ctx, "collider", () -> collider(world));
 			part(ctx, "views", () -> ViewsTest.run(ctx, world));
 			zeroTen(ctx, world);
+			zeroEleven(ctx, world);
 		}
 
 		part(ctx, "multiplayer", () -> multiplayer(ctx));
@@ -303,7 +309,6 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	/** What's new in 0.10.0. BLOCKFLIGHT_PARTS=fixes,nets picks some of it. */
 	private void zeroTen(ClientGameTestContext ctx, TestSingleplayerContext world) {
-		String chosen = System.getenv("BLOCKFLIGHT_PARTS");
 		java.util.Map<String, Runnable> parts = new java.util.LinkedHashMap<>();
 		parts.put("fixes", () -> FixesTest.run(ctx, world));
 		parts.put("pilot", () -> PilotTest.run(ctx, world));
@@ -311,8 +316,20 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		parts.put("nets", () -> NetTest.run(ctx, world));
 		parts.put("fiber", () -> FiberTest.run(ctx, world));
 		parts.put("film", () -> FilmSoundTest.run(ctx, world));
+		chosen(ctx, "0.10", parts);
+	}
+
+	/** What's new in 0.11.0. BLOCKFLIGHT_PARTS=import picks some of it. */
+	private void zeroEleven(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		java.util.Map<String, Runnable> parts = new java.util.LinkedHashMap<>();
+		parts.put("import", () -> ImportTest.run(ctx, world));
+		chosen(ctx, "0.11", parts);
+	}
+
+	private void chosen(ClientGameTestContext ctx, String version, java.util.Map<String, Runnable> parts) {
+		String chosen = System.getenv("BLOCKFLIGHT_PARTS");
 		parts.forEach((name, test) -> {
-			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) part(ctx, "0.10 " + name, test);
+			if (chosen == null || java.util.List.of(chosen.split(",")).contains(name)) part(ctx, version + " " + name, test);
 		});
 	}
 

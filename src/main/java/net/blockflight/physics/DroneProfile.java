@@ -88,6 +88,8 @@ public final class DroneProfile {
 
 	// --- Throttle ---
 	public double throttleMid = 0.5;
+	/** What the curve gives at {@link #throttleMid}, 0..1, with the curve of Betaflight 2025.12 and newer. Below 0: the older curve, which has no such point. */
+	public double throttleHover = -1;
 	public double throttleExpo = 0.0;
 	public double throttleLimit = 1.0;
 	/** Motor idle when armed (air mode), 0..1. */
@@ -133,6 +135,7 @@ public final class DroneProfile {
 		massGrams = Math.max(1, massGrams);
 		hitboxSize = Rates.clamp(hitboxSize, 0.05, 1.0);
 		throttleMid = Rates.clamp(throttleMid, 0.05, 0.95);
+		throttleHover = throttleHover >= 0 ? Math.min(1, throttleHover) : -1;
 		batteryCells = Math.max(1, Math.min(8, batteryCells));
 		batteryCapacityMah = finite(batteryCapacityMah, 1300, 50, 30000);
 		batteryMaxCurrentA = finite(batteryMaxCurrentA, 120, 1, 500);
@@ -222,6 +225,7 @@ public final class DroneProfile {
 		p.pitchRates = pitchRates.copy();
 		p.yawRates = yawRates.copy();
 		p.throttleMid = throttleMid;
+		p.throttleHover = throttleHover;
 		p.throttleExpo = throttleExpo;
 		p.throttleLimit = throttleLimit;
 		p.idleThrottle = idleThrottle;

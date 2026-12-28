@@ -45,4 +45,42 @@ class RatesTest {
 	void rateLimit() {
 		assertEquals(Rates.SETPOINT_RATE_LIMIT, Rates.rate(RateType.BETAFLIGHT, new AxisRates(2.55, 0.99, 0), 1.0), 1e-9);
 	}
+
+	/** As in Betaflight's rc.c, with its whole numbers: rcRates, rates, rcExpo. */
+	private static double raceflight(int rcRate, int rate, int expo, double x) {
+		double c = (1 + 0.01 * expo * (x * x - 1)) * x;
+		return 10.0 * rcRate * c * (1 + Math.abs(x) * rate * 0.01);
+	}
+
+	private static double quick(int rcRate, int rate, int expo, double x) {
+		double rc = rcRate * 2;
+		double max = Math.max(rate * 10, rc);
+		double config = (max / rc - 1) / (max / rc);
+		double abs = Math.abs(x);
+		double curve = abs * abs * abs * expo / 100.0 + abs * (1 - expo / 100.0);
+		return x * rc / Math.max(0.01, Math.min(1, 1 - curve * config));
+	}
+
+	@Test
+	void raceflightAndQuickAreBetaflights() {
+		for (double x = -1; x <= 1.0001; x += 0.05) {
+			assertEquals(raceflight(37, 80, 50, x), Rates.rate(RateType.RACEFLIGHT, new AxisRates(370, 0.80, 0.50), x), 1e-6);
+			assertEquals(quick(100, 67, 0, x), Rates.rate(RateType.QUICK, new AxisRates(1.0, 670, 0), x), 1e-6);
+			assertEquals(quick(120, 90, 35, x), Rates.rate(RateType.QUICK, new AxisRates(1.2, 900, 0.35), x), 1e-6);
+		}
+		// Slower at the end than in the middle isn't possible: then it's the RC rate all the way.
+		assertEquals(400, Rates.rate(RateType.QUICK, new AxisRates(2.0, 300, 0), 1), 1e-6);
+		assertEquals(370 * 1.8, Rates.maxRate(RateType.RACEFLIGHT, new AxisRates(370, 0.80, 0.50)), 1e-6);
+	}
+
+	@Test
+	void everyKindHasSensibleDefaults() {
+		for (RateType t : RateType.values()) {
+			double most = Rates.maxRate(t, t.defaults());
+			assertEquals(true, most > 600 && most < 700, t + ": " + most);
+			double[] range = t.ranges();
+			AxisRates d = t.defaults();
+			assertEquals(true, d.a >= range[0] && d.a <= range[1] && d.b >= range[2] && d.b <= range[3] && d.c >= range[4] && d.c <= range[5], t.name());
+		}
+	}
 }

@@ -16,6 +16,8 @@ public final class Rates {
 			case BETAFLIGHT -> betaflight(r, x, abs);
 			case ACTUAL -> actual(r, x, abs);
 			case KISS -> kiss(r, x, abs);
+			case RACEFLIGHT -> raceflight(r, x, abs);
+			case QUICK -> quick(r, x, abs);
 		};
 		return clamp(out, -SETPOINT_RATE_LIMIT, SETPOINT_RATE_LIMIT);
 	}
@@ -55,6 +57,18 @@ public final class Rates {
 		double useRates = 1.0 / clamp(1.0 - abs * r.b, 0.01, 1.0);
 		double cmd = (x * x * x * curve + x * (1 - curve)) * (r.a / 10.0);
 		return 2000.0 * useRates * cmd;
+	}
+
+	private static double raceflight(AxisRates r, double x, double abs) {
+		return r.a * x * (1 + r.c * (x * x - 1)) * (1 + abs * r.b);
+	}
+
+	/** Betaflight's quick rates with their usual expo ({@code quickrates_rc_expo = OFF}). */
+	private static double quick(AxisRates r, double x, double abs) {
+		double center = Math.max(1e-6, 200 * r.a);
+		double most = Math.max(r.b, center);
+		double curve = abs * abs * abs * r.c + abs * (1 - r.c);
+		return x * center / clamp(1 - curve * (1 - center / most), 0.01, 1);
 	}
 
 	static double clamp(double v, double lo, double hi) {

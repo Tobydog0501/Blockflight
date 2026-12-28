@@ -100,11 +100,17 @@ public final class ProfileStore {
 	/** Copies a profile under a free name and selects it. */
 	public static DroneProfile duplicate(DroneProfile src) {
 		DroneProfile copy = src.copy();
-		copy.name = uniqueName(src.name + " copy");
-		PROFILES.add(copy);
-		save(copy);
-		select(copy.name);
+		copy.name = src.name + " copy";
+		add(copy);
 		return copy;
+	}
+
+	/** Adds a new profile, under another name if there's one with its name already, and selects it. */
+	public static void add(DroneProfile p) {
+		p.name = uniqueName(p.name);
+		PROFILES.add(p);
+		save(p);
+		select(p.name);
 	}
 
 	public static void rename(DroneProfile p, String newName) {

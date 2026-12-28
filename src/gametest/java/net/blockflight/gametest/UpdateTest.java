@@ -4,7 +4,6 @@ import static net.blockflight.gametest.FpvClientGameTest.assertTrue;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.net.URI;
-import java.util.List;
 import net.blockflight.client.UpdateNotice;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.config.Json;
@@ -14,7 +13,6 @@ import net.blockflight.client.screen.UpdateScreen;
 import net.blockflight.platform.Platform;
 import net.blockflight.update.Release;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -62,21 +60,9 @@ final class UpdateTest {
 		assertTrue(screen == TitleScreen.class, why + ", but the screen is " + screen.getSimpleName());
 	}
 
-	private static AbstractWidget button(Screen screen, String text) {
-		return screen.children().stream().filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast).filter(w -> w.getMessage().getString().contains(text))
-			.findFirst().orElseThrow(() -> new AssertionError("no button \"" + text + "\""));
-	}
-
 	/** A real click with the mouse on the middle of a button, whether it works yet or not. */
 	private void click(String text) {
-		double[] at = ctx.computeOnClient(mc -> {
-			AbstractWidget w = button(Gfx.screen(), Component.translatable(text).getString());
-			double scale = mc.getWindow().getGuiScale();
-			return new double[] {(w.getX() + w.getWidth() / 2.0) * scale, (w.getY() + w.getHeight() / 2.0) * scale};
-		});
-		ctx.getInput().setCursorPos(at[0], at[1]);
-		ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
-		ctx.waitTick();
+		Screens.click(ctx, ctx.computeOnClient(mc -> Component.translatable(text).getString()));
 	}
 
 	private static ClientConfig saved() {
@@ -166,24 +152,11 @@ final class UpdateTest {
 	/** Everything has to be readable down to 320 x 240, the smallest that Minecraft's screens are made for. */
 	private void fitsOnSmallScreens() {
 		ctx.runOnClient(mc -> {
+			int[][] sizes = {{320, 240}, {427, 240}, {1920, 1080}};
+			Screens.fit(mc, sizes);
 			Screen screen = Gfx.screen();
-			int width = screen.width, height = screen.height;
-			for (int[] size : new int[][] {{320, 240}, {427, 240}, {1920, 1080}}) {
-				screen.init(size[0], size[1]);
-				List<AbstractWidget> buttons = screen.children().stream().filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast).toList();
-				assertTrue(buttons.size() == 3, "three buttons: " + buttons.size());
-				for (AbstractWidget b : buttons) {
-					String text = b.getMessage().getString();
-					assertTrue(b.getX() >= 0 && b.getY() >= 0 && b.getX() + b.getWidth() <= size[0] && b.getY() + b.getHeight() <= size[1], text + " is off the screen");
-					assertTrue(mc.font.width(text) <= b.getWidth() - 4, text + " is too long for its button");
-					for (AbstractWidget o : buttons) {
-						assertTrue(o == b || b.getX() + b.getWidth() <= o.getX() || o.getX() + o.getWidth() <= b.getX() || b.getY() + b.getHeight() <= o.getY()
-							|| o.getY() + o.getHeight() <= b.getY(), text + " covers " + o.getMessage().getString());
-					}
-				}
-				assertTrue(2 * mc.font.width(screen.getTitle()) <= size[0], "the headline is too long");
-			}
-			screen.init(width, height);
+			assertTrue(Screens.buttons(screen).size() == 3, "three buttons: " + Screens.buttons(screen).size());
+			for (int[] size : sizes) assertTrue(2 * mc.font.width(screen.getTitle()) <= size[0], "the headline is too long");
 			String running = Platform.modVersion();
 			assertTrue(running.matches("[0-9.]+\\+(26\\.3|1\\.21\\.11)"), "the running version with its build: " + running);
 		});

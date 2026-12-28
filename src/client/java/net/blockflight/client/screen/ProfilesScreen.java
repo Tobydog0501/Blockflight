@@ -16,7 +16,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** Choose, copy, rename and delete drone profiles. */
+/** Choose, copy, rename and delete drone profiles, or make one from the settings of a real quad. */
 public class ProfilesScreen extends FpvBaseScreen {
 	private EditBox nameBox;
 	private int scroll;
@@ -45,26 +45,28 @@ public class ProfilesScreen extends FpvBaseScreen {
 
 		int rx = x + 160;
 		int ry = 32;
-		nameBox = addRenderableWidget(new EditBox(font, rx, ry + 100, 160, 20, Component.literal("Name")));
+		nameBox = addRenderableWidget(new EditBox(font, rx, ry + 72, 160, 20, Component.literal("Name")));
 		nameBox.setMaxLength(40);
 		nameBox.setValue(ProfileStore.active().name);
 		addRenderableWidget(Button.builder(Component.literal("Rename"), b -> {
 			ProfileStore.rename(ProfileStore.active(), nameBox.getValue());
 			rebuildWidgets();
-		}).bounds(rx, ry + 124, 78, 20).build());
+		}).bounds(rx, ry + 96, 78, 20).build());
 		addRenderableWidget(Button.builder(Component.literal("Duplicate"), b -> {
 			ProfileStore.duplicate(ProfileStore.active());
 			rebuildWidgets();
-		}).bounds(rx + 82, ry + 124, 78, 20).build());
+		}).bounds(rx + 82, ry + 96, 78, 20).build());
 		Button del = addRenderableWidget(Button.builder(Component.literal("Delete"), b -> {
 			ProfileStore.delete(ProfileStore.active(), true);
 			rebuildWidgets();
-		}).bounds(rx, ry + 148, 78, 20).build());
+		}).bounds(rx, ry + 120, 56, 20).build());
 		del.active = ProfileStore.all().size() > 1;
 		addRenderableWidget(Button.builder(Component.literal("Restore presets"), b -> {
 			ProfileStore.restorePresets();
 			rebuildWidgets();
-		}).bounds(rx + 82, ry + 148, 78, 20).build());
+		}).bounds(rx + 60, ry + 120, 100, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Import from Betaflight..."), b -> Gfx.setScreen(new BetaflightImportScreen(this)))
+			.bounds(rx, ry + 144, 160, 20).build());
 		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(width / 2 - 100, height - 28, 200, 20).build());
 	}
 

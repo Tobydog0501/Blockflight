@@ -3,8 +3,9 @@
 Fly acro-mode FPV quadcopters in Minecraft with a real RC transmitter, such as a RadioMaster Pocket on EdgeTX in
 USB-joystick mode. A keyboard debug mode is included for testing.
 
-- **Real FPV flying:** Uncrashed-style physics, Betaflight/Actual/KISS rates, full 3D camera with uptilt, chase and
+- **Real FPV flying:** Uncrashed-style physics, all of Betaflight's kinds of rates, full 3D camera with uptilt, chase and
   line-of-sight views, angle/horizon/turtle modes, GPS Rescue, wind and weather.
+- **Your real quad:** paste its settings from Betaflight and fly here with the same rates, throttle curve and OSD layout.
 - **Your radio:** a calibration wizard (detects channels and stick mode) and Betaflight-style switch bindings. Every
   action also has a key; on/off actions can be *Hold* or *Toggle*.
 - **Drones built from parts:** 3", 5", 7" and 10" frames with researched hardware, a LiPo per frame size, replaceable
@@ -59,6 +60,23 @@ still join a server that has 0.9.x, only without what's new.
 3. **Switch Bindings** → *Bind* next to **Arm / disarm** → flip your arm switch on. Bind other actions the same way.
 
 On Linux the radio is read through SDL3 from `/dev/input/event*`; a normal desktop login already has access.
+
+## Your real quad's settings (Betaflight)
+
+1. Connect the quad to the Betaflight App, open the **CLI**, type `diff all` and copy all of the text that comes (`dump` works too).
+2. In the game: **K** → **Drone Profiles** → **Import from Betaflight...** → *Paste what you've copied*. You see what was found and choose what to take.
+3. **Import.**
+
+- **Rates & throttle** make a new drone profile with the quad's name: its rates (Betaflight, Actual, KISS, Raceflight or Quick), throttle curve and limit, angle limit and motor
+  idle, from whichever of its rate profiles you pick. Camera, field of view and the rest come from the profile you had. No profile is ever overwritten.
+- **OSD layout** puts the elements where they are on the quad, shows and hides them the same way, and takes its units. Analog and digital (HD) layouts both work. What only Blockflight has (range,
+  payload, props...) moves out of the way if it has to. Your layout from before is kept in `config/blockflight/osd-before-import.json`.
+- **Video channel:** if the quad is on the race band (R1–R8), so are you.
+- What can't be taken over is listed on the screen, e.g. a throttle limit of the type *CLIP*. PIDs and filters never are: Blockflight's flight controller has none to set.
+- Works with Betaflight 4.0 and newer. INAV and others keep their settings differently.
+
+**The other way round:** *K → Rates & Throttle → Copy these for Betaflight*, at the bottom of the list, copies the profile's rates and throttle curve as lines for the CLI. Paste them there, check them, and
+type `save`. They change the rate profile that is selected on the quad, and nothing else.
 
 ## Quick start
 

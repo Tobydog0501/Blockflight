@@ -7,6 +7,8 @@ package net.blockflight.physics;
  *   <li>BETAFLIGHT: a = RC rate, b = super rate, c = expo</li>
  *   <li>ACTUAL: a = center sensitivity (deg/s), b = max rate (deg/s), c = expo</li>
  *   <li>KISS: a = RC rate, b = rate, c = RC curve</li>
+ *   <li>RACEFLIGHT: a = rate (deg/s), b = acro+ (1 = twice the rate at full stick), c = expo</li>
+ *   <li>QUICK: a = RC rate, b = max rate (deg/s), c = expo</li>
  * </ul>
  */
 public final class AxisRates {
