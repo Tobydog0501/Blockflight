@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "L": "minecraft:lightning_rod",
+    "C": "minecraft:copper_ingot",
+    "N": "minecraft:compass",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "LLL",
+    "CNC",
+    " R "
+  ],
+  "result": {
+    "id": "blockflight:direction_finder"
+  }
+}

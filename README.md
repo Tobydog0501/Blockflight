@@ -183,6 +183,8 @@ Lightning rod / copper, redstone, copper / iron. Right-click it with your radio,
 within 32 blocks of the mast. They take the picture from whichever antenna gets it better: sit in a bunker with a mast on its roof, or
 behind a hill with one on top. The OSD says `LQ 87 ANT` while it's the mast's. How far you can fly still counts from your body.
 
+Your radio sends from the mast too. So a *Direction Finder* leads to the mast, not to you.
+
 ### Blocks and the video signal
 
 What's between you and the drone takes signal, by what it's made of. Per block, for the stock 400 mW VTX:
@@ -316,6 +318,20 @@ points) its radar tracks, as long as redstone has it switched on.
   its lower half. A radar can belong to a team without a player: give it any `owner` and, as `owner_name`, a name you've put in the team, e.g.
   `/team join red RedBase` and `/data merge block <pos> {owner:[I;0,0,0,1],owner_name:"RedBase"}`.
 
+## Direction Finder
+
+Three lightning rods / copper, compass, copper / redstone. It leads you to whoever flies the drone: hold it and turn. The meter under the crosshair and the
+beeps, which only you hear, rise the better it points at the pilot's radio and the closer you are.
+
+- **Finding the pilot:** there's no arrow, as on a real one. Turn until it's loudest, walk that way, turn again. Or take the direction from two places: the
+  pilot sits where the two lines cross. The white mark stays at the loudest of the last two seconds.
+- **The scale** is in decibels: 6 dB more is half as far away. Pointing 30° beside the radio costs 3 dB, 60° costs 10, and from the side there's hardly anything
+  to hear. With the pilot right behind you it's 15 dB quieter than straight ahead, and it flutters by about 1 dB all the time.
+- **Range:** 200 blocks in the open and straight ahead (server rule *Direction finder range*, 0 = off). Blocks in the way weaken the radio as they weaken a jammer: ten
+  blocks of stone take a third of its range, and metal stops it.
+- **Hiding from it:** link your radio to an *Antenna Mast* and it leads to the mast, up to 32 blocks from you. Or fly on fiber: that has no radio at all.
+- It leaves out your own radio and those of your scoreboard team, and nobody can find a Freecam.
+
 ## Anti-Drone Net
 
 Eight string around a stick make 8 nets. A net is a thin sheet, upright, or level if you look up or down while you place it. A click on a
@@ -422,7 +438,7 @@ them all at the same time, each into a file of its own, equally long and in sync
   `freecamCheck` (see below), `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
   `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),
-  `interceptorDelaySeconds`, `interceptorSpeedKmh`, `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
+  `interceptorDelaySeconds`, `interceptorSpeedKmh`, `finderRange` (0 = direction finders off), `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
   `5in`, `7in`, `10in`; a value left out keeps its default).
 
 ### Fair play

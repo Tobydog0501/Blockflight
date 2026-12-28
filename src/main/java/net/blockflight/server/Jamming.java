@@ -136,6 +136,12 @@ public final class Jamming {
 		};
 	}
 
+	/** How much of a radio's reach (0..1) is left behind what's on the straight line from here to there. */
+	static double reach(LoadedBlocks blocks, Vec3 from, Vec3 to) {
+		SIGNAL.setWaterLossPercent(ServerConfig.get().waterSignalLossPercent);
+		return reach(field(blocks, null), from, to);
+	}
+
 	private static double reach(SignalPaths.Field field, Vec3 from, Vec3 to) {
 		return reach(field, from.x, from.y, from.z, to.x, to.y, to.z);
 	}

@@ -92,6 +92,9 @@ for item in ("he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead"):
 mesh_item("interceptor_missile", "interceptor_missile", display(((12, 40, 0), (-2.2, 3.6, -1.0), 0.95), ((62, 0, 0), (0, 3.5, -3.0), 0.72), 0.6, fixed=((0, 90, 45), (0, 0, 0), 1.0)))
 mesh_item("payload_dropper", "payloads", display(((-14, 62, 0), (-1.6, 4.4, 0), 0.62), ((0, 0, 0), (0, 2.5, 1), 0.40), 0.45, fixed=((0, 90, 0), (0, 0, 0), 0.8)), part="dropper")
 
+# The Direction Finder: held out in front, its antenna where one looks.
+mesh_item("direction_finder", "direction_finder", display(((9, 9, 0), (-3.4, 4.4, -3.4), 0.86), ((72, 0, 0), (0, 1.5, -3.4), 0.8), 0.6, fixed=((0, 90, 0), (0, 0, 0), 1.0)))
+
 # The Handheld Jammer: carried with its barrels down, and aimed while it's jamming, when both arms point forward. In the first person that pose makes up for
 # the way Minecraft turns a bow as it's drawn.
 aiming = {"type": "minecraft:condition", "property": "minecraft:using_item", "on_true": mesh("handheld_jammer_aimed", "handheld_jammer"), "on_false": mesh("handheld_jammer", "handheld_jammer")}
@@ -209,6 +212,7 @@ shaped("drone_alarm", [" G ", "INI", "IRI"], {"G": "minecraft:red_stained_glass"
 shaped("drone_interceptor", ["DID", "IRI", "IBI"], {"D": "minecraft:dispenser", "I": IRON, "R": REDSTONE, "B": "minecraft:iron_block"}, "blockflight:drone_interceptor")
 shaped("interceptor_missile", [" I ", "ITI", "RGR"], {"I": IRON, "T": "minecraft:tnt", "R": REDSTONE, "G": "minecraft:gunpowder"}, "blockflight:interceptor_missile")
 
+shaped("direction_finder", ["LLL", "CNC", " R "], {"L": ROD, "C": COPPER, "N": "minecraft:compass", "R": REDSTONE}, "blockflight:direction_finder")
 shaped("antenna_mast", [" L ", "CRC", " I "], {"L": ROD, "C": COPPER, "R": REDSTONE, "I": IRON}, "blockflight:antenna_mast")
 shaped("drone_net", ["SSS", "SKS", "SSS"], {"S": "minecraft:string", "K": "minecraft:stick"}, "blockflight:drone_net", 8)
 
@@ -227,7 +231,7 @@ for size in ("_3in", "", "_7in", "_10in"):
     unlock("lipo_battery" + size, SLIME, "blockflight:drone" + size)
     unlock("lipo_battery" + size + "_recharge", "blockflight:lipo_battery" + size)
 unlock(["spare_props", "vtx_1w", "vtx_1g3"], *DRONES)
-unlock("antenna_mast", ROD, "blockflight:radio")
+unlock(["antenna_mast", "direction_finder"], ROD, "blockflight:radio")
 unlock("drone_net", "minecraft:string")
 unlock("fiber_spool", *DRONES[1:])
 unlock("payload_dropper", "minecraft:dropper", *DRONES[1:])

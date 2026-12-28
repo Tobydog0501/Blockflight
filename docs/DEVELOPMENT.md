@@ -62,7 +62,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, multiplayer, mobs, 0.8, 0.10, 0.11, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=0.10 BLOCKFLIGHT_PARTS=nets,fiber SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.10 (fixes, pilot, motors, nets, fiber, film)
-BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import)
+BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -214,6 +214,8 @@ The game test covers:
 - 0.11.0, also each in a class of its own (screenshots `100-*` on):
   - `ImportTest`: a real quad's settings from the clipboard through the import screen (also at 320 x 240), its switches, a new profile each time, the OSD in flight, 900 deg/s with an
     imported 900 deg/s, and the rates copied back for Betaflight. What the texts of the different Betaflight versions mean is a unit test (`CliDumpTest`);
+  - `FinderTest`: bearings on a pilot's radio from two places, through stone and iron, on their mast, none on fiber or in Freecam; then the finder in the player's hand while a second
+    player flies who exists only on the server (`OtherPilot`): meter, beeps, teams, its rule;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;

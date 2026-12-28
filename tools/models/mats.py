@@ -317,6 +317,32 @@ def scope(c, m):
     for dx, dy, color in ((0.42, -0.55, LED_RED), (-0.5, -0.2, LED_RED), (-0.15, 0.55, LED_GREEN)): c.rect(round(a + dx * r), round(b + dy * r), 2, 2, color, light=1.0)
 
 
+def spectrum(c, m):
+    """The finder's screen: the noise of the band with one radio sticking out of it, on a grid."""
+    paper, ink, grid = (0.035, 0.070, 0.050), (0.42, 0.95, 0.56), (0.075, 0.155, 0.110)
+    w, h = c.w, c.h
+    c.each(lambda x, y: grid if x % 6 == 3 or y % 5 == 3 else paper).material(0.85, GLASS, light=0.5)
+    for x in range(1, w - 1):
+        top = 0.16 + 0.14 * rnd(x, 3, 61) + 0.62 * math.exp(-((x - w * 0.60) / (w * 0.065)) ** 2)
+        y = round((h - 2) * (1 - top))
+        c.rect(x, y, 1, 1, mix(ink, (1, 1, 1), 0.35), light=1.0).rect(x, y + 1, 1, h - 2 - y, ink, a=0.34, light=0.7)
+
+
+def dial(c, m):
+    """A compass from above: a white disc with a mark at every 45 degrees, its needle red to the north."""
+    a = (c.w - 1) / 2
+    def px(x, y):
+        dx, dy = x - a, y - a
+        r, turn = math.hypot(dx, dy) / (c.w / 2), math.degrees(math.atan2(dx, -dy)) % 45
+        if r > 0.90: return (0.16, 0.16, 0.17)
+        if r > 0.66 and min(turn, 45 - turn) < 6: return (0.20, 0.20, 0.22)
+        # The needle, a little off the ship's head.
+        along, across = dx * 0.34 - dy * 0.94, dx * 0.94 + dy * 0.34
+        if abs(across) < c.w * 0.09 * (1 - abs(along) / (c.w * 0.40)): return LED_RED if along > 0 else (0.25, 0.26, 0.30)
+        return shade(WHITE, 0.97)
+    c.each(px).material(0.85, GLASS)
+
+
 # ---------------------------------------------------------------- blocks
 def elements(c, m):
     """The face of a flat antenna: rows of small patches in a frame."""

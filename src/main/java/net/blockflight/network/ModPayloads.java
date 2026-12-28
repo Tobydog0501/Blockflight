@@ -536,6 +536,40 @@ public final class ModPayloads {
 		}
 	}
 
+	/**
+	 * What a Direction Finder in the player's hand hears (0.11.0), ten times a second: how loud the loudest radio is, in quarters of a dB from 1 on; 0: none. A
+	 * server whose rules have finders off says {@link #OFF}.
+	 */
+	public record FinderS2C(int reading) implements CustomPacketPayload {
+		private static final int OFF = 255;
+		public static final Type<FinderS2C> TYPE = new Type<>(Blockflight.id("finder"));
+		public static final StreamCodec<FriendlyByteBuf, FinderS2C> CODEC =
+			StreamCodec.of((buf, p) -> buf.writeByte(p.reading), buf -> new FinderS2C(buf.readUnsignedByte()));
+
+		public static FinderS2C off() {
+			return new FinderS2C(OFF);
+		}
+
+		public static FinderS2C of(double db) {
+			return new FinderS2C(db <= 0 ? 0 : (int) Math.min(OFF - 1, 1 + Math.round(db * 4)));
+		}
+
+		/** Finders are off on this server. */
+		public boolean isOff() {
+			return reading == OFF;
+		}
+
+		/** How loud it is (dB), or -1 if there's nothing to hear. */
+		public double db() {
+			return reading == 0 || isOff() ? -1 : (reading - 1) / 4.0;
+		}
+
+		@Override
+		public Type<FinderS2C> type() {
+			return TYPE;
+		}
+	}
+
 	public static final int MAX_RULES_JSON = 8192;
 
 	private static void writeProps(FriendlyByteBuf buf, float[] props) {
@@ -588,5 +622,8 @@ public final class ModPayloads {
 		Net.since("0.10.0");
 		Net.toClient(ConditionsS2C.TYPE, ConditionsS2C.CODEC);
 		Net.toServer(RefillC2S.TYPE, RefillC2S.CODEC);
+
+		Net.since("0.11.0");
+		Net.toClient(FinderS2C.TYPE, FinderS2C.CODEC);
 	}
 }

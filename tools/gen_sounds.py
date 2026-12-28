@@ -7,6 +7,7 @@ Computes the mod's own sounds and writes them to src/main/resources/assets/block
                             wail comes from switching the motor on and off: the rotors speed up, and run down again.
   interceptor_launch.ogg    a Drone Interceptor's shot, heard at its tubes: a crack, then the roar of a rocket that gets duller and quieter as it goes.
   interceptor_incoming.ogg  the last second of a shot, heard at the drone: a whoosh that swells until the drone blows up. If it doesn't, the rest is how it goes by.
+  finder.ogg                the Direction Finder: a second of soft beeps in a loop. The louder the radio it hears, the faster and higher the game plays them.
   motor_<frame>_low_<place>.ogg   a drone's four motors with their props, a loop at low revs and one at high ones. Minecraft plays a sound at most twice as fast or
   motor_<frame>_high_<place>.ogg  half as fast, and real motors change more than that between idling and full throttle: client/sound/MotorSound fades from one to
                                   the other. The place is "outside", or "onboard" for the drone's own microphone (what its pilot hears in the goggles).
@@ -239,6 +240,35 @@ def filtered_once(x, b):
     return out
 
 
+# ---------------------------------------------------------------- the direction finder
+BEEP = 520                # Hz, half as many to twice as many in the game (client/sound/FinderSound)
+BEEPS, SOUNDING = 6, 0.55 # beeps a second, and how much of the time there's one
+REED = {1: 0, 2: -15, 3: -13, 4: -27, 5: -24, 7: -34}      # its tones, dB: the more of the odd ones the more it's like a reed
+HISS = -31                # the receiver's noise under it, dB
+
+
+def finder():
+    """A whole number of beeps of a whole number of waves, so that the end runs on into the beginning."""
+    air = filtered(noise(1.0, 33), band("high", 900), band("low", 4200))
+    out = []
+    for i in range(RATE):
+        t = i / RATE
+        since = t * BEEPS % 1.0 / BEEPS
+        left = SOUNDING / BEEPS - since
+        gate = 0.0 if left <= 0 else math.sin(min(1, since / 0.010) * math.pi / 2) ** 2 * math.sin(min(1, left / 0.028) * math.pi / 2) ** 2
+        out.append(gate * sum(10 ** (level / 20) * math.sin(2 * math.pi * BEEP * h * t) for h, level in REED.items()))
+    k = 0.42 / max(map(abs, out))
+    return [k * v + h for v, h in zip(out, at_rms(air, 10 ** (HISS / 20) * 0.42))]
+
+
+def check_finder(x, name):
+    steps, seam = [abs(b - a) for a, b in zip(x, x[1:])], abs(x[0] - x[-1])
+    print("%s: %.2f s, peak %.2f, %.1f dB on average; seam %.3f (steps up to %.3f)" % (name, len(x) / RATE, max(map(abs, x)), db(rms(x)), seam, max(steps)))
+    assert len(x) == RATE and max(map(abs, x)) < 0.6, "it's soft"
+    assert seam <= sorted(steps)[int(0.9 * len(steps))], "a click where the loop begins again"
+    assert -17 < db(rms(x)) < -12
+
+
 # ---------------------------------------------------------------- the motors
 # How fast they turn at full throttle (turns per second), after the reference builds in the README: the motor's KV times what the pack gives under load.
 FULL = {"3in": 675, "5in": 475, "7in": 343, "10in": 223}
@@ -463,7 +493,7 @@ def vorbis(tool, *options, data):
     return subprocess.run(command, input=data, stdout=subprocess.PIPE, check=True).stdout
 
 
-SOUNDS = {"siren": (siren, check), "interceptor_launch": (launch, check_launch), "interceptor_incoming": (incoming, check_incoming)}
+SOUNDS = {"siren": (siren, check), "interceptor_launch": (launch, check_launch), "interceptor_incoming": (incoming, check_incoming), "finder": (finder, check_finder)}
 for f in FULL:
     for l in ("low", "high"):
         for p in ("outside", "onboard"): SOUNDS["motor_%s_%s_%s" % (f, l, p)] = (functools.partial(motors, f, l, p), check_motor)

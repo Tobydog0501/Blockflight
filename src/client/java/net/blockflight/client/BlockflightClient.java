@@ -6,6 +6,7 @@ import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.net.ClientNet;
+import net.blockflight.client.radar.FinderReading;
 import net.blockflight.client.radar.RadarPictures;
 import net.blockflight.client.record.Recorder;
 import net.blockflight.client.render.Gfx;
@@ -20,6 +21,7 @@ import net.blockflight.client.session.ReplayControls;
 import net.blockflight.client.session.SignalBlocks;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.DroneSounds;
+import net.blockflight.client.sound.FinderSound;
 import net.blockflight.config.Json;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.network.ModPayloads;
@@ -85,6 +87,9 @@ public final class BlockflightClient {
 		});
 		// A replay shows the radar as it was recorded.
 		ClientNet.receive(ModPayloads.RadarS2C.TYPE, RadarPictures::receive);
+		ClientNet.receive(ModPayloads.FinderS2C.TYPE, p -> {
+			if (!ReplayModCompat.inReplay()) FinderReading.receive(p);
+		});
 
 		Recorder.init();
 		UpdateNotice.ask();
@@ -117,6 +122,7 @@ public final class BlockflightClient {
 	public static void onDisconnect() {
 		VideoReceiver.get().stop();
 		RadarPictures.clear();
+		FinderReading.clear();
 		FpvSession.get().onDisconnect();
 		// The next server may not send any (no mod, or older than 0.6.1).
 		FrameSpecs.reset();
@@ -134,6 +140,8 @@ public final class BlockflightClient {
 		VideoReceiver.get().tick();
 		Recorder.get().tick(client);
 		DroneSounds.tick();
+		FinderReading.tick(ReplayModCompat.inReplay() ? null : client.player);
+		FinderSound.update();
 		if (ReplayModCompat.inReplay()) {
 			ReplayControls.tick();
 		} else {

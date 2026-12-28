@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.blockflight.Blockflight;
+import net.blockflight.block.AntennaMastBlock;
 import net.blockflight.block.entity.RadarBlockEntity;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
@@ -87,6 +88,9 @@ public final class PilotSessions {
 	/** A drone that's this far (blocks) from where it was a tick ago hasn't flown there: its pilot reset it. */
 	private static final double JUMP = 8;
 
+	/** A pilot holds the radio this far (blocks) below their eyes. */
+	private static final double RADIO_DOWN = 0.4;
+
 	/** Drones let go of in the air, until they come to rest: a radar still sees them fall. */
 	private static final Set<UUID> FALLING = new HashSet<>();
 	/** A drone with its motors off that moves slower than this (blocks per tick, 1 m/s) isn't in the air. */
@@ -131,6 +135,7 @@ public final class PilotSessions {
 		tick(server);
 		ThermobaricBlasts.tick(server);
 		RadarFeeds.tick(server);
+		DirectionFinder.tick(server);
 		FreecamCheck.tick(server);
 	}
 
@@ -195,6 +200,18 @@ public final class PilotSessions {
 		if (level.getEntity(id) instanceof DroneEntity d && !d.isRemoved()
 			&& (d.isArmed() || d.getDeltaMovement().lengthSqr() > MOVING * MOVING)) {
 			drones.add(d);
+		}
+	}
+
+	/** The radios of the players who are flying in this level: at the mast that theirs is linked to if they're near it, else in their hands. */
+	static void addTransmitters(ServerLevel level, List<Transmitters.Transmitter> to) {
+		for (Map.Entry<UUID, Session> e : SESSIONS.entrySet()) {
+			ServerPlayer pilot = level.getServer().getPlayerList().getPlayer(e.getKey());
+			if (pilot == null || level(pilot) != level || !(level.getEntity(e.getValue().droneUuid) instanceof DroneEntity drone) || drone.onFiber()) {
+				continue;
+			}
+			Vec3 mast = AntennaMastBlock.linked(level, RadioItem.activeRadio(pilot), pilot.getEyePosition());
+			to.add(new Transmitters.Transmitter(mast != null ? mast : pilot.getEyePosition().subtract(0, RADIO_DOWN, 0), pilot.getUUID(), pilot.getId()));
 		}
 	}
 

@@ -263,3 +263,42 @@ def radar_map():
     put(drum([(0, 0.7, 0.5, m("metal", M.BRASS)), (0.7, 1.1, 0.55, m("ribs", M.DARK)), (1.1, 6.2, 0.62), (6.2, 6.7, 0.42)], rub, bottom=False).turn("x", -90).move(5.2, 0, -9.5))
     put(bar([(0, -0.9, -6.5), (0, -2.3, -4.0), (0, -2.3, 4.0), (0, -0.9, 6.5)], 4.2, 0.35, m("fabric", M.DARK), ends=False))
     return g
+
+
+def direction_finder():
+    """
+    What finds a pilot's radio: an antenna with three elements (a Yagi) on a pistol grip, a receiver with its screen towards whoever holds it, a compass on top.
+    It hears best to -z.
+    """
+    g = Gear(5.0, (-0.95, 0.62, 0.42))
+    m = g.m
+    dark, black, grey, copper, tip = m("plastic", M.DARK), m("plastic", M.BLACK), m("metal", M.GREY), m("metal", (0.66, 0.38, 0.24)), m("rubber", M.RED)
+    put = lambda *s: g.put("item", *s)
+    # The boom with its elements: the one behind is the longest, the one in front the shortest. The cable goes to the middle one.
+    put(box(-0.55, -0.55, -31.0, 0.55, 0.55, -4.0, grey, back=None), cube(1.3, 1.3, 0.6, black).move(0, 0, -31.0))
+    for z, half in ((-9.0, 8.8), (-17.5, 8.1), (-29.0, 7.3)):
+        put(box(-1.15, -0.95, z - 0.75, 1.15, 1.2, z + 0.75, black), P.bolt(m, 0, 1.2, z, 0.7))
+        for s in (-1, 1):
+            rod = lambda a, b, r, mat: drum([(a, b, r)], mat).turn("z", -90 * s).move(0, 0.1, z)
+            put(rod(1.15, half, 0.32, copper), rod(half, half + 0.7, 0.46, tip))
+    put(box(-1.0, -2.0, -18.6, 1.0, -0.95, -16.4, dark, top=None))
+    put(bar([(0, -1.6, -16.4), (0, -1.9, -14.0), (0, -1.3, -11.5), (0.3, -1.6, -7.5), (0.5, -1.5, -4.6)], 0.45, 0.45, m("rubber", M.BLACK), ends=False))
+    # The receiver, cut off at a slant at the back, where its screen is.
+    side = [(-5.0, 2.7), (2.2, 2.7), (5.0, -0.4), (5.0, -2.3), (-5.0, -2.3)]
+    put(plate([(-z, -y) for z, y in side], -2.7, 2.7, dark).turn("x", 90).turn("y", 90))
+    put(box(-2.85, -1.9, -4.2, 2.85, 0.6, 1.6, m("ribs", M.BLACK), top=None, bottom=None, front=None, back=None))
+    put(box(-2.2, -1.6, -5.4, 2.2, 1.7, -5.0, black, back=None))
+    slope = math.degrees(math.atan2(3.1, 2.8))
+    screen = join(plate(cut(4.7, 3.7, 0.4), 0, 0.14, black, bottom=False))
+    glass = quad((-2.0, 0.16, -1.5), (-2.0, 0.16, 1.5), (2.0, 0.16, 1.5), (2.0, 0.16, -1.5), m("spectrum", glow=True, fine=1.4))
+    lean = lambda s: s.turn("x", slope).move(0, 1.15, 3.6)
+    put(lean(screen))
+    g.put("glow", lean(glass))
+    # The compass, a knob for the volume, a lamp.
+    put(drum([(2.7, 3.05, 1.75), (3.05, 3.2, 1.5, m("metal", M.BRASS))], black, top=m("dial"), bottom=False).move(0, 0, -1.9))
+    put(drum([(0, 0.75, 0.62, m("ribs", M.GREY))], m("plastic", M.GREY), bottom=False).turn("z", -90).move(2.7, 1.5, 0.4))
+    g.put("glow", cube(0.45, 0.12, 0.45, m("glow", M.LED_GREEN, glow=True), bottom=None).move(-1.9, 2.76, 1.4))
+    # The grip, with a button for the finger.
+    grip = box(-1.25, -8.4, -1.6, 1.25, 0, 1.6, m("ribs", M.BLACK, every=3)).add(box(-1.4, -9.1, -1.8, 1.4, -8.4, 1.8, black))
+    put(grip.turn("x", -14).move(0, -2.2, 1.6), cube(1.0, 1.0, 0.5, m("rubber", M.RED), back=None).turn("x", -14).move(0, -4.0, 0.22))
+    return g

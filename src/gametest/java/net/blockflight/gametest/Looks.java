@@ -33,15 +33,17 @@ final class Looks {
 	private static final int Y = 150;
 	private static final int Z = 900;
 
-	private static final String[] ITEMS = {
+	private static final String[] ALL_ITEMS = {
 		"drone_3in[blockflight:battery_charge=1.0f]", "drone[blockflight:battery_charge=1.0f]", "drone_7in[blockflight:battery_charge=1.0f]",
 		"drone_10in[blockflight:battery_charge=1.0f,blockflight:warhead={type:\"ap\",tnt:6}]",
 		"lipo_battery_3in", "lipo_battery", "lipo_battery_7in", "lipo_battery_10in",
 		"spare_props", "payload_dropper", "vtx_1w", "vtx_1g3",
 		"he_warhead[blockflight:tnt=1]", "he_warhead[blockflight:tnt=8]", "thermal_warhead[blockflight:tnt=3]", "ap_warhead[blockflight:tnt=3]",
 		"creative_warhead", "goggles", "radio", "handheld_jammer",
-		"radar_map", "drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "interceptor_missile",
+		"radar_map", "drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "interceptor_missile", "direction_finder",
 	};
+	/** All of them, or those that BLOCKFLIGHT_LOOKS_ITEMS names. */
+	private static final String[] ITEMS = System.getenv("BLOCKFLIGHT_LOOKS_ITEMS") != null ? System.getenv("BLOCKFLIGHT_LOOKS_ITEMS").split(",") : ALL_ITEMS;
 
 	private final ClientGameTestContext ctx;
 	private final TestSingleplayerContext world;
@@ -332,7 +334,8 @@ final class Looks {
 		ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
 		// The ones worth a closer look, in the hand.
-		for (String item : new String[] {"radio", "drone[blockflight:battery_charge=1.0f]", "lipo_battery", "goggles", "handheld_jammer", "radar_map", "interceptor_missile", "drone_interceptor"}) {
+		for (String item : new String[] {"radio", "drone[blockflight:battery_charge=1.0f]", "lipo_battery", "goggles", "handheld_jammer", "radar_map", "interceptor_missile", "drone_interceptor", "direction_finder"}) {
+			if (ITEMS != ALL_ITEMS && !List.of(ITEMS).contains(item)) continue;
 			command("item replace entity @a weapon.mainhand with blockflight:%s", item);
 			ctx.waitTicks(12);
 			picture("looks-13-hand-" + item.replaceAll("\\[.*", ""), 1280, 720);

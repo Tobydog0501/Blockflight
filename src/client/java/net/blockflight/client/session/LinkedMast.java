@@ -4,7 +4,6 @@ import net.blockflight.block.AntennaMastBlock;
 import net.blockflight.client.compat.ReplayModCompat;
 import net.blockflight.item.RadioItem;
 import net.blockflight.registry.ItemData;
-import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.GlobalPos;
@@ -18,24 +17,20 @@ public final class LinkedMast {
 	private LinkedMast() {
 	}
 
-	/** The one linked, wherever it is and whether it still stands or not. */
-	private static @Nullable GlobalPos linked(Minecraft mc) {
-		if (mc.player == null || mc.level == null || ReplayModCompat.inReplay()) return null;
-		ItemStack radio = RadioItem.activeRadio(mc.player);
-		return radio != null ? ItemData.get(radio, ModComponents.LINKED_ANTENNA) : null;
+	private static @Nullable ItemStack radio(Minecraft mc) {
+		return mc.player == null || mc.level == null || ReplayModCompat.inReplay() ? null : RadioItem.activeRadio(mc.player);
 	}
 
 	/** Its antennas, or null: none linked, too far from the pilot, or gone. */
 	static @Nullable Vec3 antenna(Minecraft mc, Vec3 pilotEye) {
-		GlobalPos mast = linked(mc);
-		if (mast == null || !mast.dimension().equals(mc.level.dimension())) return null;
-		Vec3 at = AntennaMastBlock.antenna(mast.pos());
-		return at.distanceTo(pilotEye) <= AntennaMastBlock.REACH && mc.level.getBlockState(mast.pos()).is(ModBlocks.ANTENNA_MAST) ? at : null;
+		ItemStack radio = radio(mc);
+		return radio != null ? AntennaMastBlock.linked(mc.level, radio, pilotEye) : null;
 	}
 
 	/** What the menu says about it, or null if none is linked. */
 	public static @Nullable Component describe(Minecraft mc) {
-		GlobalPos mast = linked(mc);
+		ItemStack radio = radio(mc);
+		GlobalPos mast = radio != null ? ItemData.get(radio, ModComponents.LINKED_ANTENNA) : null;
 		if (mast == null) return null;
 		if (!mast.dimension().equals(mc.level.dimension())) return Component.translatable("gui.blockflight.mast.elsewhere");
 		Vec3 eye = FpvSession.get().pilotEye(1F);

@@ -169,5 +169,13 @@
         "attenuation_distance": 48
       }
     ]
+  },
+  "finder": {
+    "subtitle": "subtitles.blockflight.finder",
+    "sounds": [
+      {
+        "name": "blockflight:finder"
+      }
+    ]
   }
 }

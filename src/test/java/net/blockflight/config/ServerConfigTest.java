@@ -79,6 +79,13 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void theFindersRangeDefaultsAndIsClamped() {
+		assertEquals(200, ServerConfig.parse("{\"radarRange\": 100}").finderRange);
+		assertEquals(0, ServerConfig.parse("{\"finderRange\": -3}").finderRange);
+		assertEquals(ServerConfig.MAX_FINDER_RANGE, ServerConfig.parse("{\"finderRange\": 99999}").finderRange);
+	}
+
+	@Test
 	void interceptorRulesDefaultAndAreClamped() {
 		ServerConfig cfg = ServerConfig.parse("{\"configVersion\": 6}");
 		assertEquals(160, cfg.interceptorRange);
@@ -229,6 +236,7 @@ class ServerConfigTest {
 		now.fairPlay = false;
 		now.windPercent = 40;
 		now.freecamCheck = ServerConfig.FreecamRule.KICK;
+		now.finderRange = 64;
 		String sent = "{\"maxRangeBlocks\": 300}";
 		ServerConfig cfg = ServerConfig.parse(sent);
 		ServerConfig.keepUnknownRules(cfg, com.google.gson.JsonParser.parseString(sent).getAsJsonObject(), now);
@@ -236,6 +244,7 @@ class ServerConfigTest {
 		assertFalse(cfg.fairPlay);
 		assertEquals(40, cfg.windPercent);
 		assertEquals(now.freecamCheck, cfg.freecamCheck);
+		assertEquals(64, cfg.finderRange);
 		sent = "{\"fairPlay\": true, \"windPercent\": 70, \"freecamCheck\": \"OFF\"}";
 		cfg = ServerConfig.parse(sent);
 		ServerConfig.keepUnknownRules(cfg, com.google.gson.JsonParser.parseString(sent).getAsJsonObject(), now);

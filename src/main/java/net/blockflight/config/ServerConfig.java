@@ -39,6 +39,8 @@ public final class ServerConfig {
 	public static final int MAX_RADAR_RANGE = 512;
 	public static final int MAX_RADAR_HEIGHT = 64;
 	public static final float MAX_RADAR_DELAY = 30;
+	/** Largest range of a Direction Finder (blocks). */
+	public static final int MAX_FINDER_RANGE = 512;
 	/** Largest range of a Drone Interceptor (blocks), and the longest it can wait before it shoots (seconds). */
 	public static final int MAX_INTERCEPTOR_RANGE = 512;
 	public static final float MAX_INTERCEPTOR_DELAY = 30;
@@ -131,6 +133,10 @@ public final class ServerConfig {
 	/** How fast (km/h) a missile is: the farther away the drone, the longer from the shot until it blows up ({@link #interceptorTicks}). */
 	public int interceptorSpeedKmh = DEFAULT_INTERCEPTOR_SPEED;
 	/**
+	 * How far (blocks) a Direction Finder hears a pilot's radio with nothing in the way. What's in between weakens it as it weakens a jammer. 0 = finders are off.
+	 */
+	public int finderRange = 200;
+	/**
 	 * Hostile ranged mobs (skeletons, pillagers, witches, blazes, ghasts...) shoot at piloted drones they can see, before
 	 * their own target.
 	 */
@@ -220,6 +226,7 @@ public final class ServerConfig {
 		if (!sent.has("fairPlay")) cfg.fairPlay = now.fairPlay; // since 0.10.0
 		if (!sent.has("windPercent")) cfg.windPercent = now.windPercent;
 		if (!sent.has("fiberLength")) cfg.fiberLength = now.fiberLength;
+		if (!sent.has("finderRange")) cfg.finderRange = now.finderRange; // since 0.11.0
 	}
 
 	/** How long a Drone Interceptor's shot takes at a drone this far away (blocks), in ticks. */
@@ -268,6 +275,7 @@ public final class ServerConfig {
 		cfg.radarRange = Math.max(0, Math.min(MAX_RADAR_RANGE, cfg.radarRange));
 		cfg.radarMinHeight = Math.max(0, Math.min(MAX_RADAR_HEIGHT, cfg.radarMinHeight));
 		cfg.radarDelaySeconds = Float.isFinite(cfg.radarDelaySeconds) ? Math.max(0, Math.min(MAX_RADAR_DELAY, cfg.radarDelaySeconds)) : 1;
+		cfg.finderRange = Math.max(0, Math.min(MAX_FINDER_RANGE, cfg.finderRange));
 		cfg.interceptorRange = Math.max(0, Math.min(MAX_INTERCEPTOR_RANGE, cfg.interceptorRange));
 		cfg.interceptorDelaySeconds = Float.isFinite(cfg.interceptorDelaySeconds)
 			? Math.max(0, Math.min(MAX_INTERCEPTOR_DELAY, cfg.interceptorDelaySeconds)) : DEFAULT_INTERCEPTOR_DELAY;
