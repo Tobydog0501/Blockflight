@@ -325,6 +325,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		parts.put("import", () -> ImportTest.run(ctx, world));
 		parts.put("finder", () -> FinderTest.run(ctx, world));
 		parts.put("fiber", () -> FiberLineTest.run(ctx, world));
+		parts.put("crews", () -> CrewTest.run(ctx, world));
 		chosen(ctx, "0.11", parts);
 	}
 

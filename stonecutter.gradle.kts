@@ -14,10 +14,16 @@ stonecutter.parameters {
 
 	// Pure renames between Minecraft versions, applied to src/ (written for the newest version) for older ones.
 	replacements {
+		string(current.parsed < "26.1") {
+			// The list of all entity types moved out of the class of one. (Replacements work both ways: only whole names are safe.)
+			replace("net.minecraft.world.entity.EntityTypes.PILLAGER", "net.minecraft.world.entity.EntityType.PILLAGER")
+		}
 		string(current.parsed < "1.21.11") {
 			replace("Identifier", "ResourceLocation")
 			// Classes 1.21.11 moved into subpackages.
 			replace("monster.skeleton.AbstractSkeleton", "monster.AbstractSkeleton")
+			replace("monster.illager.Pillager", "monster.Pillager")
+			replace("npc.villager.Villager", "npc.Villager")
 			replace("projectile.arrow.AbstractArrow", "projectile.AbstractArrow")
 			replace("projectile.arrow.ThrownTrident", "projectile.ThrownTrident")
 			replace("projectile.hurtingprojectile.LargeFireball", "projectile.LargeFireball")

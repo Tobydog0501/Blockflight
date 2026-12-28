@@ -153,6 +153,13 @@ public final class ServerConfig {
 	 */
 	public int mobAccuracyPercent = 100;
 	/**
+	 * How likely (0..100 %) it is every ten minutes of a day that a pillager crew with drones sets up near one of the players. Never before the third day, on
+	 * Peaceful, or where Minecraft's own patrols are switched off. 0 = none come by themselves.
+	 */
+	public int enemyCrewPercent = 25;
+	/** Their armed drones fly to where their scout has seen a player. Off: they only scout, and send their guards. */
+	public boolean enemyKamikazes = true;
+	/**
 	 * How much of a 400 mW VTX's video signal one block of water between the pilot and the drone takes, 0..100 %
 	 * (better VTXs lose less). 50 = realistic: 5.8 GHz dies in about 30 cm of water, so two blocks end the picture.
 	 */
@@ -234,6 +241,8 @@ public final class ServerConfig {
 		if (!sent.has("fiberLength")) cfg.fiberLength = now.fiberLength;
 		if (!sent.has("finderRange")) cfg.finderRange = now.finderRange; // since 0.11.0
 		if (!sent.has("fiberStaysMinutes")) cfg.fiberStaysMinutes = now.fiberStaysMinutes;
+		if (!sent.has("enemyCrewPercent")) cfg.enemyCrewPercent = now.enemyCrewPercent;
+		if (!sent.has("enemyKamikazes")) cfg.enemyKamikazes = now.enemyKamikazes;
 	}
 
 	/** How long a Drone Interceptor's shot takes at a drone this far away (blocks), in ticks. */
@@ -279,6 +288,7 @@ public final class ServerConfig {
 		cfg.jammerRadius = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.jammerRadius));
 		cfg.handheldJammerRange = Math.max(0, Math.min(MAX_JAMMER_RANGE, cfg.handheldJammerRange));
 		cfg.mobAccuracyPercent = Math.max(Accuracy.MIN_PERCENT, Math.min(Accuracy.MAX_PERCENT, cfg.mobAccuracyPercent));
+		cfg.enemyCrewPercent = Math.max(0, Math.min(100, cfg.enemyCrewPercent));
 		cfg.waterSignalLossPercent = Math.max(0, Math.min(100, cfg.waterSignalLossPercent));
 		cfg.radarRange = Math.max(0, Math.min(MAX_RADAR_RANGE, cfg.radarRange));
 		cfg.radarMinHeight = Math.max(0, Math.min(MAX_RADAR_HEIGHT, cfg.radarMinHeight));

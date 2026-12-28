@@ -95,6 +95,8 @@ mesh_item("payload_dropper", "payloads", display(((-14, 62, 0), (-1.6, 4.4, 0), 
 # The Direction Finder: held out in front, its antenna where one looks.
 mesh_item("direction_finder", "direction_finder", display(((9, 9, 0), (-3.4, 4.4, -3.4), 0.86), ((72, 0, 0), (0, 1.5, -3.4), 0.8), 0.6, fixed=((0, 90, 0), (0, 0, 0), 1.0)))
 
+mesh_item("drone_crew", "drone_crew", display(((8, 34, 0), (-1.6, 3.0, -1.0), 0.62), ((75, 0, 0), (0, 2.5, -1.5), 0.40), 0.5, fixed=((0, 0, 0), (0, 0, 0), 0.9)))
+
 # The Handheld Jammer: carried with its barrels down, and aimed while it's jamming, when both arms point forward. In the first person that pose makes up for
 # the way Minecraft turns a bow as it's drawn.
 aiming = {"type": "minecraft:condition", "property": "minecraft:using_item", "on_true": mesh("handheld_jammer_aimed", "handheld_jammer"), "on_false": mesh("handheld_jammer", "handheld_jammer")}

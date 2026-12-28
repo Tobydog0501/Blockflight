@@ -7,6 +7,7 @@ import net.blockflight.Blockflight;
 import net.blockflight.item.BatteryItem;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.item.DirectionFinderItem;
+import net.blockflight.item.DroneCrewItem;
 import net.blockflight.item.FiberSpoolItem;
 import net.blockflight.item.HandheldJammerItem;
 import net.blockflight.item.HintBlockItem;
@@ -132,6 +133,9 @@ public final class ModItems {
 	/** Beeps faster and higher the better it points at a pilot's radio. */
 	public static final Item DIRECTION_FINDER = register("direction_finder", DirectionFinderItem::new, new Item.Properties().stacksTo(1));
 
+	/** Creative-only (no recipe): puts an enemy drone crew down. */
+	public static final Item DRONE_CREW = register("drone_crew", DroneCrewItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+
 	public static final Item DRONE_NET = register("drone_net", p -> new DroneNetItem(ModBlocks.DRONE_NET, p, "tooltip.blockflight.drone_net"),
 		//? if >=1.21.11 {
 		new Item.Properties().useBlockDescriptionPrefix());
@@ -222,7 +226,7 @@ public final class ModItems {
 	public static Item[] withModels() {
 		return new Item[] {DRONE_3IN, DRONE, DRONE_7IN, DRONE_10IN, GOGGLES, RADIO, LIPO_BATTERY_3IN, LIPO_BATTERY,
 			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, VTX_1W, VTX_1G3, FIBER_SPOOL,
-			HANDHELD_JAMMER, DIRECTION_FINDER, RADAR_MAP, INTERCEPTOR_MISSILE, OLD_NAMES.get(0), OLD_NAMES.get(1)};
+			HANDHELD_JAMMER, DIRECTION_FINDER, DRONE_CREW, RADAR_MAP, INTERCEPTOR_MISSILE, OLD_NAMES.get(0), OLD_NAMES.get(1)};
 	}
 
 	/** The mod's items, in its own creative tab ({@link ModTabs}). */
@@ -258,5 +262,6 @@ public final class ModItems {
 		output.accept(new ItemStack(DRONE_INTERCEPTOR));
 		output.accept(new ItemStack(INTERCEPTOR_MISSILE));
 		output.accept(new ItemStack(DRONE_NET));
+		output.accept(new ItemStack(DRONE_CREW));
 	}
 }

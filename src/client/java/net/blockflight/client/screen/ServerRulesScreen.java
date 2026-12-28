@@ -145,6 +145,13 @@ public class ServerRulesScreen extends SettingsScreen {
 			r.waterSignalLossPercent == 0 ? "off" : r.waterSignalLossPercent + "% / block", "%.0f%% / block",
 			"Video signal a 400 mW VTX loses per block of water between you and the drone (better VTXs lose less). "
 				+ "50% = realistic: two blocks of water and the picture is gone. 0 = water doesn't block.");
+		s.add(new Setting.Header("Enemy drone crews"));
+		number(s, "Crews come", () -> r.enemyCrewPercent, v -> r.enemyCrewPercent = (int) Math.round(v), 0, 100, 5,
+			r.enemyCrewPercent == 0 ? "never" : r.enemyCrewPercent + "%", "%.0f%%",
+			"How likely it is, every 10 minutes of a day, that pillagers with drones set up near a player. Not before the third day, and never where Minecraft's "
+				+ "pillager patrols are switched off. 0 = never.");
+		toggle(s, "Kamikaze drones", () -> r.enemyKamikazes, v -> r.enemyKamikazes = v,
+			"A crew sends armed drones to where its scout has seen a player: 1 on Easy, 2 on Normal, 3 on Hard. Off: they only scout, and their guards come on foot.");
 		s.add(new Setting.Header("Warheads"));
 		number(s, "Strongest blast", () -> r.kamikazeMaxExplosionPower, v -> r.kamikazeMaxExplosionPower = (float) v, 0,
 			ServerConfig.MAX_EXPLOSION_POWER, 1, String.format("%.0f", r.kamikazeMaxExplosionPower), "%.0f",

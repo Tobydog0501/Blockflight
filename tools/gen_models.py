@@ -251,14 +251,14 @@ def make(name):
     if name == "fiber": return fiber() or name
     if name == "payloads": done = hanging()
     elif name in BLOCKS: done = block(name)
-    elif kind == "drone": done = drone(rest)
+    elif kind == "drone" and rest in drones.DENSITY: done = drone(rest)
     elif kind == "lipo": done = item(name, gear.lipo(rest))
     else: done = item(name, getattr(gear, name)())
     return "%s: sheet %d x %d" % (done[0], done[1].w, done[1].h)
 
 
 BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "antenna_mast"]
-MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map", "interceptor_missile", "direction_finder", "prop_disc", "fiber", "drone_net"]
+MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map", "interceptor_missile", "direction_finder", "drone_crew", "prop_disc", "fiber", "drone_net"]
 
 if __name__ == "__main__":
     with Pool() as pool:

@@ -339,6 +339,31 @@ beeps, which only you hear, rise the better it points at the pilot's radio and t
 - **Hiding from it:** link your radio to an *Antenna Mast* and it leads to the mast, up to 32 blocks from you. Or fly on fiber: that has no radio at all.
 - It leaves out your own radio and those of your scoreboard team, and nobody can find a Freecam.
 
+## Enemy drone crews
+
+From the third day on, pillagers with drones can set up near you by day, 48 to 80 blocks away: a **scout pilot**, a **kamikaze pilot** and two guards with crossbows.
+
+- **The scout** circles over the place where you were when it took off, 22 blocks up, for a bit more than two minutes, and comes back after a break. It sees you from up to 40 blocks away. A
+  roof, a wall or leaves hide you, glass and nets don't. In the dark it only sees you where the light level is 7 or more.
+- **When it has seen you for 5 seconds in all, a horn sounds.** The guards set out for the place where you are, and the kamikaze pilot sends a 5" there with the lightest warhead (HE, 1 TNT).
+  He has one on Easy, two on Normal and three on Hard, sends one at a time, at least 20 seconds apart, and only while the scout sees you.
+- **It flies to the place where you were when it took off, and never follows you.** You hear it come: run 8 blocks and it misses. Without armour a direct hit kills.
+- **Everything you have works on them:** they're red on a radar, interceptors shoot them down, near a jammer they fall, a kamikaze goes off at a net, and arrows, guns and your own drone get
+  them too. Put on your goggles, on the scout's video channel (one of R1 to R7), and you see what it sees.
+- **The pilots** don't defend themselves. Find them with the *Direction Finder*. Without its pilot the scout flies home and lands there, and is yours. They drop the drones they still have, and their
+  goggles and radio half of the time.
+- After about a quarter of an hour the crew moves on.
+
+Server rules: *Crews come* is how likely one is every 10 minutes of a day (25 %, 0 = never). They also never come on Peaceful, or where Minecraft's own patrols are switched off (`/gamerule spawn_patrols
+false`, before 1.21.11 `doPatrolSpawning`). Without *Kamikaze drones* they only scout and send their guards. Where the game rule for mob griefing is off, their blasts break no blocks.
+
+**In creative** the *Enemy Drone Crew* puts one down where you click. **For maps:** any pillager with FPV Goggles on its head and a Radio in its main hand is a pilot. It flies the 5" drones in its inventory
+that have a LiPo: plain ones scout, ones with a warhead (any type) are kamikazes. A scout and a kamikaze pilot work together up to 32 blocks from each other, and yours never move on. On 1.21.11 and newer:
+
+```
+/summon pillager ~ ~ ~ {equipment:{head:{id:"blockflight:goggles"},mainhand:{id:"blockflight:radio"}},Inventory:[{id:"blockflight:drone",components:{"blockflight:battery_charge":1.0f}}]}
+```
+
 ## Anti-Drone Net
 
 Eight string around a stick make 8 nets. A net is a thin sheet, upright, or level if you look up or down while you place it. A click on a
@@ -445,7 +470,7 @@ them all at the same time, each into a file of its own, equally long and in sync
   `freecamCheck` (see below), `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
   `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),
-  `interceptorDelaySeconds`, `interceptorSpeedKmh`, `finderRange` (0 = direction finders off), `mobsShootDrones`, `mobAccuracyPercent`, and `frames` (each frame's hardware, by `3in`,
+  `interceptorDelaySeconds`, `interceptorSpeedKmh`, `finderRange` (0 = direction finders off), `mobsShootDrones`, `mobAccuracyPercent`, `enemyCrewPercent`, `enemyKamikazes`, and `frames` (each frame's hardware, by `3in`,
   `5in`, `7in`, `10in`; a value left out keeps its default).
 
 ### Fair play

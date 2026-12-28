@@ -12,6 +12,7 @@ import net.blockflight.item.DroneItem;
 import net.blockflight.item.FiberSpoolItem;
 import net.blockflight.item.WarheadItem;
 import net.blockflight.network.ModPayloads.DroneLightC2S;
+import net.blockflight.npc.NpcFlight;
 import net.blockflight.payload.Loadout;
 import net.blockflight.payload.Warhead;
 import net.blockflight.payload.WarheadType;
@@ -195,6 +196,10 @@ public class DroneEntity extends Entity {
 	private boolean payloadArmed;
 	/** Who armed the payload, credited with the blast after they left the goggles. */
 	private @Nullable UUID armedBy;
+	/** That was an enemy: whether its blast breaks blocks is up to Minecraft's rule for mobs. */
+	private boolean enemyArmed;
+	/** The flight it's on if a mob flies it. Not saved. */
+	private @Nullable NpcFlight npcFlight;
 
 	// Server-side unpowered simulation.
 	private final DroneState sim = new DroneState();
@@ -518,6 +523,11 @@ public class DroneEntity extends Entity {
 			simInitialized = false;
 			return;
 		}
+		if (npcFlight != null) {
+			simInitialized = false;
+			npcFlight.tick(level, this);
+			return;
+		}
 		DroneProfile hardware = frame().hardware();
 		if (fallProfile == null || hardware != fallHardware) {
 			if (fallHardware != null && hardware != fallHardware) {
@@ -690,7 +700,50 @@ public class DroneEntity extends Entity {
 			// A new flight starts safe (same as on the client). Leaving keeps an armed payload armed.
 			payloadArmed = false;
 			armedBy = null;
+			enemyArmed = false;
 		}
+	}
+
+	/** Whether somebody flies it, a player or a mob (server side). */
+	public boolean isFlown() {
+		return pilot != null || npcFlight != null;
+	}
+
+	/** Whether a mob flies it (server side). */
+	public boolean flownByMob() {
+		return npcFlight != null;
+	}
+
+	/** A mob flies it on this way from now on, and sends its video on this channel. {@code scout}: it keeps an eye on the ground. */
+	public void flyBy(NpcFlight flight, String pilotName, int channel, boolean scout) {
+		npcFlight = flight;
+		simInitialized = false;
+		getEntityData().set(DATA_PILOTED, true);
+		setPilotName(pilotName);
+		setVideo(channel, scout ? -10F : 30F, 110F);
+	}
+
+	/** The mob's flight is over: it has landed, or falls. */
+	public void endNpcFlight() {
+		npcFlight = null;
+		simInitialized = false;
+		getEntityData().set(DATA_PILOTED, false);
+		getEntityData().set(DATA_ARMED, false);
+		getEntityData().set(DATA_VTX, -1);
+		getEntityData().set(DATA_JAM, 0F);
+		setPilotName("");
+	}
+
+	/** Its payload is live, for this player or mob, who gets the kills (server side). */
+	public void armFor(UUID who, boolean enemy) {
+		payloadArmed = hasPayload();
+		armedBy = who;
+		enemyArmed = enemy;
+	}
+
+	/** Its warhead goes off here, for whoever armed it (server side). */
+	public void goOff(ServerLevel level, double x, double y, double z) {
+		detonate(level, culprit(level, null), x, y, z);
 	}
 
 	/** The name people watching the video see. */
@@ -1070,8 +1123,9 @@ public class DroneEntity extends Entity {
 			return hitBy;
 		}
 		UUID id = getPilot() != null ? getPilot() : armedBy;
-		Player player = id != null ? level.getServer().getPlayerList().getPlayer(id) : null;
-		return player != null ? player : hitBy;
+		Entity who = id != null ? level.getServer().getPlayerList().getPlayer(id) : null;
+		if (who == null && enemyArmed) who = level.getEntity(id);
+		return who != null ? who : hitBy;
 	}
 
 	/**
@@ -1084,7 +1138,7 @@ public class DroneEntity extends Entity {
 		// Gone first, or the blast would "destroy" this drone and drop it as an item.
 		discard();
 		if (w != null) {
-			WarheadEffects.detonate(level, w, this, culprit, new Vec3(x, y, z), axis);
+			WarheadEffects.detonate(level, w, this, culprit, new Vec3(x, y, z), axis, !enemyArmed || WarheadEffects.mobsMayBreak(level));
 		}
 	}
 
@@ -1438,7 +1492,7 @@ public class DroneEntity extends Entity {
 	}
 
 	/** This drone as an item stack, with all its parts. */
-	protected ItemStack droneStack() {
+	public ItemStack droneStack() {
 		ItemStack stack = new ItemStack(ModItems.drone(frame()));
 		if (hasBattery()) {
 			ItemData.set(stack, ModComponents.BATTERY_CHARGE, batteryCharge);

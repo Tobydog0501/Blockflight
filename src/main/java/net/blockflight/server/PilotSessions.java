@@ -14,6 +14,7 @@ import net.blockflight.block.entity.RadarBlockEntity;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.item.CreativeWarheadItem;
+import net.blockflight.npc.DronePilots;
 import net.blockflight.payload.WarheadType;
 import net.blockflight.physics.Frame;
 import net.blockflight.physics.FrameSpecs;
@@ -137,6 +138,7 @@ public final class PilotSessions {
 		RadarFeeds.tick(server);
 		DirectionFinder.tick(server);
 		Fibers.tick(server);
+		DronePilots.tick(server);
 		FreecamCheck.tick(server);
 	}
 
@@ -153,6 +155,7 @@ public final class PilotSessions {
 	/** Lets go of every drone before the world is saved, so no flashlight is left behind in it. */
 	public static void onServerStopping(MinecraftServer server) {
 		SESSIONS.values().forEach(s -> releaseDrone(server, s));
+		DronePilots.onServerStopping();
 	}
 
 	public static void onServerStopped(MinecraftServer server) {
@@ -160,15 +163,16 @@ public final class PilotSessions {
 		FALLING.clear();
 		ThermobaricBlasts.clear();
 		Fibers.clear();
+		DronePilots.clear();
 		FreecamCheck.clear();
 	}
 
-	/** Whether anyone on the server is flying a drone right now (cheap; mobs check it before looking for drones). */
+	/** Whether anyone on the server is flying a drone right now, or a player's pilot is (cheap; mobs check it before looking for drones). */
 	public static boolean anyoneFlying() {
-		return !SESSIONS.isEmpty();
+		return !SESSIONS.isEmpty() || DronePilots.friendlyFlying();
 	}
 
-	/** The drones someone is flying in this level. */
+	/** The drones that players and their pilots are flying in this level. */
 	public static List<DroneEntity> flownDrones(ServerLevel level) {
 		List<DroneEntity> drones = new ArrayList<>(SESSIONS.size());
 		for (Session session : SESSIONS.values()) {
@@ -176,6 +180,7 @@ public final class PilotSessions {
 				drones.add(d);
 			}
 		}
+		DronePilots.addFlown(level, true, drones);
 		return drones;
 	}
 
@@ -185,10 +190,8 @@ public final class PilotSessions {
 	 * exists on its pilot's client.
 	 */
 	public static List<DroneEntity> airborneDrones(ServerLevel level) {
-		if (SESSIONS.isEmpty() && FALLING.isEmpty()) {
-			return List.of();
-		}
 		List<DroneEntity> drones = new ArrayList<>();
+		DronePilots.addFlown(level, false, drones);
 		for (Session session : SESSIONS.values()) {
 			addAirborne(level, session.droneUuid, drones);
 		}
@@ -196,6 +199,11 @@ public final class PilotSessions {
 			addAirborne(level, id, drones);
 		}
 		return drones;
+	}
+
+	/** A drone in the air that nobody flies any more. */
+	public static void falls(DroneEntity drone) {
+		FALLING.add(drone.getUUID());
 	}
 
 	private static void addAirborne(ServerLevel level, UUID id, List<DroneEntity> drones) {
@@ -222,7 +230,7 @@ public final class PilotSessions {
 		FALLING.removeIf(id -> {
 			for (ServerLevel level : server.getAllLevels()) {
 				if (level.getEntity(id) instanceof DroneEntity d) {
-					return d.isRemoved() || d.getPilot() != null || d.isResting();
+					return d.isRemoved() || d.isFlown() || d.isResting();
 				}
 			}
 			return true;
@@ -344,7 +352,7 @@ public final class PilotSessions {
 
 	private static @Nullable String checkCanFly(ServerPlayer player, DroneEntity drone) {
 		ServerConfig cfg = ServerConfig.get();
-		if (drone.getPilot() != null && !drone.getPilot().equals(player.getUUID())) {
+		if (drone.isFlown() && !player.getUUID().equals(drone.getPilot())) {
 			return "message.blockflight.drone_busy";
 		}
 		if (!cfg.allowFlyingOthersDrones && !drone.canBeFlownBy(player)) {
@@ -380,7 +388,7 @@ public final class PilotSessions {
 		double bestDist = Double.MAX_VALUE;
 		for (DroneEntity d : DroneEntity.ownedBy(level, player.getUUID())) {
 			double dist = horizontalDistance(player, d);
-			if (dist <= range && dist < bestDist) {
+			if (dist <= range && dist < bestDist && !d.flownByMob()) {
 				best = d;
 				bestDist = dist;
 			}
@@ -422,7 +430,7 @@ public final class PilotSessions {
 		DroneEntity drone = null;
 		for (DroneEntity d : DroneEntity.ownedBy(level, player.getUUID())) {
 			// Only a plain 5" with a pack: quick deploy never recalls a drone carrying a payload.
-			if (d.frame() == Frame.FIVE && d.hasBattery() && !d.hasPayload() && d.getPilot() == null) {
+			if (d.frame() == Frame.FIVE && d.hasBattery() && !d.hasPayload() && !d.isFlown()) {
 				drone = d;
 				break;
 			}

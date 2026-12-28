@@ -79,6 +79,17 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void crewsComeUnlessSomebodyTurnsThemOff() {
+		ServerConfig cfg = ServerConfig.parse("{\"mobsShootDrones\": true}");
+		assertEquals(25, cfg.enemyCrewPercent);
+		assertTrue(cfg.enemyKamikazes);
+		cfg = ServerConfig.parse("{\"enemyCrewPercent\": -5, \"enemyKamikazes\": false}");
+		assertEquals(0, cfg.enemyCrewPercent);
+		assertFalse(cfg.enemyKamikazes);
+		assertEquals(100, ServerConfig.parse("{\"enemyCrewPercent\": 500}").enemyCrewPercent);
+	}
+
+	@Test
 	void theFindersRangeDefaultsAndIsClamped() {
 		assertEquals(200, ServerConfig.parse("{\"radarRange\": 100}").finderRange);
 		assertEquals(0, ServerConfig.parse("{\"finderRange\": -3}").finderRange);
@@ -241,6 +252,8 @@ class ServerConfigTest {
 		now.freecamCheck = ServerConfig.FreecamRule.KICK;
 		now.finderRange = 64;
 		now.fiberStaysMinutes = 3;
+		now.enemyCrewPercent = 0;
+		now.enemyKamikazes = false;
 		String sent = "{\"maxRangeBlocks\": 300}";
 		ServerConfig cfg = ServerConfig.parse(sent);
 		ServerConfig.keepUnknownRules(cfg, com.google.gson.JsonParser.parseString(sent).getAsJsonObject(), now);
@@ -250,6 +263,8 @@ class ServerConfigTest {
 		assertEquals(now.freecamCheck, cfg.freecamCheck);
 		assertEquals(64, cfg.finderRange);
 		assertEquals(3, cfg.fiberStaysMinutes);
+		assertEquals(0, cfg.enemyCrewPercent);
+		assertFalse(cfg.enemyKamikazes);
 		sent = "{\"fairPlay\": true, \"windPercent\": 70, \"freecamCheck\": \"OFF\"}";
 		cfg = ServerConfig.parse(sent);
 		ServerConfig.keepUnknownRules(cfg, com.google.gson.JsonParser.parseString(sent).getAsJsonObject(), now);

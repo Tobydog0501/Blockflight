@@ -38,7 +38,7 @@ public final class Jamming {
 	 * The jammer blocks around one flying drone. Finding them means asking for thousands of chunk sections, so that's done
 	 * twice a second, or sooner if the drone has moved far; whether they're on and how close is checked every tick.
 	 */
-	static final class Nearby {
+	public static final class Nearby {
 		private static final int LOOKUP_TICKS = 10;
 		/** Looked up again after this many blocks, and that much further out than the jammers reach. */
 		private static final int MARGIN = 16;
@@ -70,8 +70,8 @@ public final class Jamming {
 		}
 	}
 
-	/** Updates a piloted drone's jamming. Called every server tick for every pilot session, with that session's jammers. */
-	static void update(ServerLevel level, DroneEntity drone, Nearby nearby) {
+	/** Updates a flown drone's jamming. Called every server tick for every one, with its own jammers. */
+	public static void update(ServerLevel level, DroneEntity drone, Nearby nearby) {
 		if (drone.onFiber()) {
 			drone.setJam(0);
 			return;

@@ -53,6 +53,8 @@
   "gui.blockflight.finder.db": "%s dB",
   "gui.blockflight.finder.nothing": "no radio",
   "gui.blockflight.finder.off": "off on this server",
+  "item.blockflight.drone_crew": "Enemy Drone Crew",
+  "tooltip.blockflight.drone_crew": "Puts down four pillagers with drones: a scout, a kamikaze pilot and two guards",
   "message.blockflight.mast_linked": "Your goggles and your radio now use this mast, while you're within %s blocks of it.",
   "gui.blockflight.mast.near": "Antenna mast: in reach (%s of %s blocks away).",
   "gui.blockflight.mast.far": "Antenna mast: too far away (%s blocks, it reaches %s).",

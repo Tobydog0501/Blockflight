@@ -302,3 +302,21 @@ def direction_finder():
     grip = box(-1.25, -8.4, -1.6, 1.25, 0, 1.6, m("ribs", M.BLACK, every=3)).add(box(-1.4, -9.1, -1.8, 1.4, -8.4, 1.8, black))
     put(grip.turn("x", -14).move(0, -2.2, 1.6), cube(1.0, 1.0, 0.5, m("rubber", M.RED), back=None).turn("x", -14).move(0, -4.0, 0.22))
     return g
+
+
+def drone_crew():
+    """A crate of a drone crew: rough boards with an iron band round it, a stencilled drone, rope handles, and an antenna sticking out under its lid."""
+    g = Gear(2.6, (-0.62, 0.62, 0.9))
+    m = g.m
+    wood, dark = (0.40, 0.30, 0.19), (0.27, 0.20, 0.13)
+    boards, mark, iron, rope = m("planks", wood), m("stencil", wood), m("steel", M.GUNMETAL), m("fabric", (0.50, 0.42, 0.28))
+    put = lambda *s: g.put("item", *s)
+    put(box(-12.0, 0, -8.5, 12.0, 13.0, 8.5, boards, front=mark, back=mark, bottom=m("planks", dark)))
+    put(box(-12.6, 13.0, -9.1, 12.6, 15.2, 9.1, m("planks", (0.44, 0.33, 0.21), wide=11)))
+    for x in (-8.6, 8.6): put(box(x - 0.9, -0.25, -8.9, x + 0.9, 13.0, 8.9, iron, top=None), box(x - 0.9, 13.0, -9.5, x + 0.9, 15.6, 9.5, iron))
+    for s in (-1, 1):
+        put(bar([(s * 12.0, 9.6, -3.4), (s * 13.6, 8.2, -2.6), (s * 13.9, 7.4, 0), (s * 13.6, 8.2, 2.6), (s * 12.0, 9.6, 3.4)], 0.9, 0.9, rope, ends=False))
+    put(box(-1.1, 11.4, 8.5, 1.1, 14.2, 9.7, m("metal", M.BRASS)))
+    put(P.antenna(m, "1g3").scale(1.15).turn("z", 24).move(-4.0, 13.4, -4.4))
+    g.put("glow", cube(0.8, 0.5, 0.8, m("glow", M.LED_RED, glow=True), bottom=None).move(4.6, 15.4, 4.0))
+    return g

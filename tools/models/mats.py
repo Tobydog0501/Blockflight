@@ -328,6 +328,26 @@ def spectrum(c, m):
         c.rect(x, y, 1, 1, mix(ink, (1, 1, 1), 0.35), light=1.0).rect(x, y + 1, 1, h - 2 - y, ink, a=0.34, light=0.7)
 
 
+def planks(c, m):
+    """Rough boards one above the other, with their grain and a nail at each end."""
+    n = m.more.get("wide", 9)
+    def px(x, y):
+        k = 0.90 + 0.16 * rnd(0, y // n, 71) + 0.10 * (rnd(x // 5, y, 72) - 0.5) - (0.42 if y % n == n - 1 else 0)
+        if y % n == n // 2 and x in (2, c.w - 3): return shade(m.color, 0.45)
+        return shade(m.color, k)
+    c.each(px).raise_(lambda x, y: -1.0 * (y % n == n - 1)).material(0.12, DULL)
+
+
+def stencil(c, m):
+    """The same boards with a drone painted on them through a stencil: four rings on a cross."""
+    planks(c, m)
+    a, b, r, ink = (c.w - 1) / 2, (c.h - 1) / 2, min(c.w, c.h) * 0.27, (0.13, 0.12, 0.11)
+    for s in (-1, 1): c.line(a - r, b - s * r, a + r, b + s * r, ink, a=0.88, width=2.2)
+    for sx in (-1, 1):
+        for sy in (-1, 1): c.dot(a + sx * r + 0.5, b + sy * r + 0.5, r * 0.62, ink, a=0.88, inner=r * 0.36)
+    c.rect(round(a - r * 0.30), round(b - r * 0.42), round(r * 0.62) + 1, round(r * 0.86) + 1, ink, a=0.88)
+
+
 def dial(c, m):
     """A compass from above: a white disc with a mark at every 45 degrees, its needle red to the north."""
     a = (c.w - 1) / 2

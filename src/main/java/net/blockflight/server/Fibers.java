@@ -24,10 +24,7 @@ import net.minecraft.world.entity.Entity;
 //? if >=1.21.11 {
 import net.minecraft.world.entity.EntitySpawnReason;
 //?}
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -72,14 +69,14 @@ public final class Fibers {
 			this.drone = drone;
 			this.start = start;
 			end = start;
-			endRest = rest(level, start);
+			endRest = Grounds.under(level, start);
 			endLaid = level.getGameTime();
 		}
 
 		/** Adds a point. {@code lying}: it's on the ground already. */
 		private void point(Vec3 at, boolean lying) {
 			long time = level.getGameTime();
-			double rest = rest(level, at);
+			double rest = Grounds.under(level, at);
 			if (open == null || open.isRemoved() || open.piece().full()) {
 				if (open != null) open.leadTo(null);
 				open = create(level);
@@ -150,26 +147,6 @@ public final class Fibers {
 		*///?}
 	}
 
-	/** How high something that falls from here comes to lie. */
-	private static double rest(ServerLevel level, Vec3 from) {
-		double y = from.y + 0.01;
-		// Step by step, and a short one first: Minecraft begins to look a thousandth of the way further on, which must not be in the ground already.
-		for (double step = 5; y > level.getMinY(); step = 50) {
-			Vec3 top = new Vec3(from.x, y, from.z);
-			//? if >=1.21 {
-			BlockHitResult hit = level.clip(new ClipContext(top, top.subtract(0, step, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
-				net.minecraft.world.phys.shapes.CollisionContext.empty()));
-			//?} else {
-			/*// (It wants an entity, whose feet it asks about: a player's or a drone's make no difference here.)
-			Entity anybody = level.players().isEmpty() ? create(level) : level.players().get(0);
-			BlockHitResult hit = level.clip(new ClipContext(top, top.subtract(0, step, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, anybody));
-			*///?}
-			if (hit.getType() != HitResult.Type.MISS) return Math.min(from.y, hit.getLocation().y);
-			y -= step - 0.1;
-		}
-		return level.getMinY() - 64;
-	}
-
 	private static Vec3 spool(DroneEntity drone) {
 		return drone.position().add(0, DroneEntity.CENTER_OFFSET, 0);
 	}
@@ -216,7 +193,7 @@ public final class Fibers {
 		} else if (line.start.distanceTo(feet) >= FiberPiece.SPACING) {
 			Line more = new Line(level, drone.getUUID(), line.start);
 			more.run(feet, true);
-			more.finish(new Vec3(feet.x, rest(level, feet), feet.z));
+			more.finish(new Vec3(feet.x, Grounds.under(level, feet), feet.z));
 			line.pieces.addAll(more.pieces);
 			line.start = feet;
 		}

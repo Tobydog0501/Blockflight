@@ -62,7 +62,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, multiplayer, mobs, 0.8, 0.10, 0.11, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=0.10 BLOCKFLIGHT_PARTS=nets,fiber SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.10 (fixes, pilot, motors, nets, fiber, film)
-BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder, fiber)
+BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder, fiber, crews)
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -218,6 +218,8 @@ The game test covers:
     player flies who exists only on the server (`OtherPilot`): meter, beeps, teams, its rule;
   - `FiberLineTest`: the fiber on the ground and on a roof, that it ends at the pilot, cut by hand (through the player's own game), arrow, shears, blasts and an explosion, the lost
     link, connecting it again, an armed drone that flies across it, how long it stays, and its rule. `BLOCKFLIGHT_STEPS=cutting,connecting` runs only those steps of a part;
+  - `CrewTest`: a whole crew, a scout's circle (radar, finder, its video), an armed drone that comes down where the player was, hiding under a roof and in the dark, what stops
+    one (a shot scout, a net, a jammer), a killed pilot's scout that lands and can be flown, the rules, a crew that comes by itself, and a summoned pilot;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -329,6 +331,9 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/config`: the server's rules, and `Json`, which reads and writes all settings files and puts one it can't read aside.
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe; whose turn it is to be filmed, the zoom, and what a camera
   sees (pure Java, unit tested).
+- `src/main/java/net/blockflight/npc`: mobs that fly drones. `DronePilots` knows them (goggles on the head, a radio in the hand; the drones are items in their inventory, which
+  Minecraft saves), `CrewSpawner` makes the enemy crews. A drone's way is a `FlightPath`, worked out by `Routes` before it takes off (pure Java, unit tested): to a place, never to a
+  player, and nothing changes it on the way. `NpcFlight` moves the drone along it, and lets go of it when it's blocked, jammed or hit: then the usual physics take over.
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions
   (which also forward sounds, particles and explosions near a drone to its pilot, through `mixin/PlayerListMixin`,
   `mixin/ServerLevelMixin` and, with TaCZ, `mixin/compat/TaczSoundMixin`).

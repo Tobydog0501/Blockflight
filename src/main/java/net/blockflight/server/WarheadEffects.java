@@ -74,7 +74,12 @@ public final class WarheadEffects {
 	 * removed or about to be); {@code axis} is the unit direction it was travelling or pointing.
 	 */
 	public static void detonate(ServerLevel level, Warhead warhead, Entity source, @Nullable Entity culprit, Vec3 at, Vec3 axis) {
-		ServerConfig cfg = ServerConfig.get();
+		detonate(level, warhead, source, culprit, at, axis, true);
+	}
+
+	/** As above. {@code mayBreak}: false leaves the blocks alone whatever the server's rule says. */
+	public static void detonate(ServerLevel level, Warhead warhead, Entity source, @Nullable Entity culprit, Vec3 at, Vec3 axis, boolean mayBreak) {
+		boolean breaks = mayBreak && ServerConfig.get().kamikazeBreaksBlocks;
 		float power = cappedPower(warhead);
 		if (power <= 0) {
 			return;
@@ -83,10 +88,19 @@ public final class WarheadEffects {
 		DamageSource damage = level.damageSources().explosion(source, culprit);
 		Fibers.blast(level, center, TORN_FIBER * Math.cbrt(power));
 		switch (warhead.type()) {
-			case HE -> highExplosive(level, source, culprit, damage, center, power, cfg.kamikazeBreaksBlocks);
-			case THERMAL -> thermobaric(level, source, damage, center, power, cfg.kamikazeBreaksBlocks);
-			case AP -> armorPiercing(level, source, culprit, damage, center, axis, power, cfg.kamikazeBreaksBlocks);
+			case HE -> highExplosive(level, source, culprit, damage, center, power, breaks);
+			case THERMAL -> thermobaric(level, source, damage, center, power, breaks);
+			case AP -> armorPiercing(level, source, culprit, damage, center, axis, power, breaks);
 		}
+	}
+
+	/** Whether mobs may change blocks in this world (Minecraft's rule). */
+	public static boolean mobsMayBreak(ServerLevel level) {
+		//? if >=1.21.11 {
+		return level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING);
+		//?} else {
+		/*return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
+		*///?}
 	}
 
 	/** How strong a warhead goes off here: its power, up to the server's cap. */

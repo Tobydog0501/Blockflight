@@ -40,7 +40,7 @@ final class Looks {
 		"spare_props", "payload_dropper", "vtx_1w", "vtx_1g3",
 		"he_warhead[blockflight:tnt=1]", "he_warhead[blockflight:tnt=8]", "thermal_warhead[blockflight:tnt=3]", "ap_warhead[blockflight:tnt=3]",
 		"creative_warhead", "goggles", "radio", "handheld_jammer",
-		"radar_map", "drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "interceptor_missile", "direction_finder",
+		"radar_map", "drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "interceptor_missile", "direction_finder", "drone_crew",
 	};
 	/** All of them, or those that BLOCKFLIGHT_LOOKS_ITEMS names. */
 	private static final String[] ITEMS = System.getenv("BLOCKFLIGHT_LOOKS_ITEMS") != null ? System.getenv("BLOCKFLIGHT_LOOKS_ITEMS").split(",") : ALL_ITEMS;
@@ -334,7 +334,7 @@ final class Looks {
 		ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
 		// The ones worth a closer look, in the hand.
-		for (String item : new String[] {"radio", "drone[blockflight:battery_charge=1.0f]", "lipo_battery", "goggles", "handheld_jammer", "radar_map", "interceptor_missile", "drone_interceptor", "direction_finder"}) {
+		for (String item : new String[] {"radio", "drone[blockflight:battery_charge=1.0f]", "lipo_battery", "goggles", "handheld_jammer", "radar_map", "interceptor_missile", "drone_interceptor", "direction_finder", "drone_crew"}) {
 			if (ITEMS != ALL_ITEMS && !List.of(ITEMS).contains(item)) continue;
 			command("item replace entity @a weapon.mainhand with blockflight:%s", item);
 			ctx.waitTicks(12);
