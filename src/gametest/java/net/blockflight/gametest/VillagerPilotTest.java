@@ -221,7 +221,11 @@ final class VillagerPilotTest extends TestSite {
 		assertTrue(click(v, new ItemStack(ModItems.GOGGLES), false) && on(v, x -> x.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.GOGGLES)), "he puts them on");
 		assertTrue(!on(v, DronePilots::isPilot) && !click(v, ItemStack.EMPTY, false), "with only those he still trades");
 		onServer((level, player) -> player.getInventory().clearContent());
+		// (A villager who looks at a player shows his trades. When he stops, Minecraft empties his hand.)
+		stand(at(0, 0, -1), 180, 0);
+		waitUntil("he shows his trades", 400, () -> on(v, x -> x.getBrain().getRunningBehaviors().stream().anyMatch(b -> b instanceof net.minecraft.world.entity.ai.behavior.ShowTradesToPlayer)));
 		click(v, new ItemStack(ModItems.RADIO), false);
+		ctx.waitTicks(3);
 		assertTrue(on(v, DronePilots::isPilot) && has(ModItems.RADIO) == 0, "with a radio he's a pilot");
 		assertTrue(server((level, player) -> player.getUUID().equals(VillagerPilots.owner((Villager) level.getEntity(v)))), "the player's");
 		Vec3 post = where(v);
@@ -484,8 +488,9 @@ final class VillagerPilotTest extends TestSite {
 		ctx.waitTicks(200);
 		assertTrue(where(v) == null, "his chunk isn't loaded any more");
 		stand(at(0, 0, 0), 180, 0);
-		waitUntil("he's back", 200, () -> where(v) != null);
-		ctx.waitTicks(5);
+		// After a long way Minecraft may take the chunk away again for a tick or two, and everybody in it: an ordinary villager comes and goes just the same.
+		int[] there = {0};
+		waitUntil("he's back for good", 200, () -> (there[0] = where(v) != null ? there[0] + 1 : 0) >= 20);
 		int now = bag(v) + (flownBy(v) != null ? 1 : 0);
 		assertTrue(on(v, DronePilots::isPilot) && now == 2, "with all he had: " + now);
 		assertTrue(server((level, player) -> player.getUUID().equals(VillagerPilots.owner((Villager) level.getEntity(v)))), "and still the player's");

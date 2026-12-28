@@ -128,11 +128,12 @@ public final class VillagerPilots {
 
 	private static void becomes(Villager villager, Player player, ItemStack radio) {
 		if (!(villager.level() instanceof ServerLevel level)) return;
-		equip(villager, player, radio, EquipmentSlot.MAINHAND);
-		setOwner(villager, player.getUUID());
+		// First he ends what he's doing: when he stops showing his trades, Minecraft empties his hand.
 		villager.stopSleeping();
 		villager.getNavigation().stop();
 		villager.getBrain().stopAll(level, villager);
+		equip(villager, player, radio, EquipmentSlot.MAINHAND);
+		setOwner(villager, player.getUUID());
 		sound(villager, SoundEvents.VILLAGER_YES, 1F);
 		say(player, "ready");
 	}
@@ -278,7 +279,11 @@ public final class VillagerPilots {
 	/** What the player looks at: a block, or somebody's feet. */
 	private static @Nullable Vec3 place(ServerPlayer player) {
 		Vec3 eye = player.getEyePosition();
-		Vec3 end = eye.add(player.getLookAngle().scale(POINT));
+		Vec3 look = player.getLookAngle();
+		// Not into chunks that aren't loaded: looking there would load them.
+		double far = 0;
+		while (far < POINT && player.level().hasChunk((int) Math.floor(eye.x + look.x * far) >> 4, (int) Math.floor(eye.z + look.z * far) >> 4)) far += 4;
+		Vec3 end = eye.add(look.scale(far >= POINT ? POINT : Math.max(0, far - 4)));
 		HitResult block = player.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
 		if (block.getType() != HitResult.Type.MISS) end = block.getLocation();
 		EntityHitResult who = ProjectileUtil.getEntityHitResult(player, eye, end, new AABB(eye, end).inflate(1), e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator(),
