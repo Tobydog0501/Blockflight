@@ -22,8 +22,12 @@ USB-joystick mode. A keyboard debug mode is included for testing.
   shoot at it. The frame and each prop are hit separately (see *Being shot at*). Jammer block and handheld jammer.
 - **Drone radar:** a radar block with a portable map, a screen block and an alarm, so you know when one is coming, and an
   interceptor that shoots it down.
-- **Nets and fiber:** an Anti-Drone Net that catches drones and lets everything else through, a Fiber Spool for drones that can't be jammed,
-  and an Antenna Mast that sees over the hill you hide behind.
+- **Nets and fiber:** an Anti-Drone Net that catches drones and lets everything else through, a Fiber Spool for drones that can't be jammed (but the
+  fiber lies there for everybody to follow and to cut), and an Antenna Mast that sees over the hill you hide behind.
+- **Hunt the pilot:** a Direction Finder beeps you to whoever is flying the drone. Unless it leads to their Antenna Mast.
+- **Enemy drone crews:** in survival, pillagers scout you from the air and send a kamikaze to where they've seen you. Hide, shoot, jam, or find their
+  pilots.
+- **Your own drone pilot:** give a villager goggles and a radio, and he scouts for you and sends drones where you point.
 - **Fair play:** by default everyone's drones fly under the same signal, static and wind, whatever they've set for themselves.
 - **Freecam mode:** a client-only rig with the same physics that works on vanilla servers, and in
   [Replay Mod](https://www.replaymod.com/) replays (Fabric).
@@ -49,8 +53,8 @@ game again. *Don't tell me again until the next version* silences that one versi
 switches all of it off. To find out, the game asks GitHub once at each start. It sends nothing about you or your game (GitHub sees your IP
 address, as with any web page), and with the notice off it doesn't ask. Versions before 0.9.6 can't tell you.
 
-**On a server** with 0.10.0 or newer everybody needs 0.10.0 or newer, because that has new blocks. The other way round it works: with 0.10.x you can
-still join a server that has 0.9.x, only without what's new.
+**On a server** with 0.11.0 everybody needs 0.11.0, because that has new items (it was the same with 0.10.0). The other way round it works: with 0.11.0 you can still
+join a server that has 0.9.x or 0.10.x, only without what's new. So update your own game first, and then the server.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
 
@@ -357,7 +361,7 @@ From the third day on, pillagers with drones can set up near you by day, 48 to 8
 Server rules: *Crews come* is how likely one is every 10 minutes of a day (25 %, 0 = never). They also never come on Peaceful, or where Minecraft's own patrols are switched off (`/gamerule spawn_patrols
 false`, before 1.21.11 `doPatrolSpawning`). Without *Kamikaze drones* they only scout and send their guards. Where the game rule for mob griefing is off, their blasts break no blocks.
 
-**In creative** the *Enemy Drone Crew* puts one down where you click. **For maps:** any pillager with FPV Goggles on its head and a Radio in its main hand is a pilot. It flies the 5" drones in its inventory
+**In creative** the *Enemy Drone Crew* puts one down where you click. They leave players in creative alone, so switch to survival to meet them. **For maps:** any pillager with FPV Goggles on its head and a Radio in its main hand is a pilot. It flies the 5" drones in its inventory
 that have a LiPo: plain ones scout, ones with a warhead (any type) are kamikazes. A scout and a kamikaze pilot work together up to 32 blocks from each other, and yours never move on. On 1.21.11 and newer:
 
 ```
