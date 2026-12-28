@@ -48,8 +48,8 @@ game again. *Don't tell me again until the next version* silences that one versi
 switches all of it off. To find out, the game asks GitHub once at each start. It sends nothing about you or your game (GitHub sees your IP
 address, as with any web page), and with the notice off it doesn't ask. Versions before 0.9.6 can't tell you.
 
-**On a server** with 0.10.0 everybody needs 0.10.0, because it has new blocks. The other way round it works: with 0.10.0 you can still join a server
-that has 0.9.x, only without what's new.
+**On a server** with 0.10.0 or newer everybody needs 0.10.0 or newer, because that has new blocks. The other way round it works: with 0.10.x you can
+still join a server that has 0.9.x, only without what's new.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
 
