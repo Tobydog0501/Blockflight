@@ -160,11 +160,14 @@ public final class WarheadEffects {
 		// Worked out against the blocks as they are, whether or not it may break them: the jet still goes through.
 		ApJet.Shot shot = ApJet.fire(WarheadBlocks.Space.forAp(level), c.x, c.y, c.z, axis.x, axis.y, axis.z, power);
 		Map<Entity, Float> hits = new LinkedHashMap<>();
-		// The jet: everything on its line.
+		// The jet: everything on its line. It's looked for from a little behind the charge, as a line that starts inside a box doesn't hit it, and who's hit by the drone
+		// itself is that close. But only what's in front of the charge counts.
+		Vec3 behind = c.subtract(axis.scale(2 * ApJet.HIT_RADIUS));
 		Vec3 jetEnd = c.add(axis.scale(shot.end));
 		float jetDamage = (float) ApJet.damage(power);
 		for (Entity e : level.getEntitiesOfClass(Entity.class, new AABB(c, jetEnd).inflate(ApJet.HIT_RADIUS + 1), e -> isTarget(e, source))) {
-			if (e.getBoundingBox().inflate(ApJet.HIT_RADIUS).clip(c, jetEnd).isPresent() || e.getBoundingBox().contains(c)) {
+			boolean ahead = e.getBoundingBox().getCenter().subtract(c).dot(axis) > 0;
+			if (ahead && e.getBoundingBox().inflate(ApJet.HIT_RADIUS).clip(behind, jetEnd).isPresent() || e.getBoundingBox().contains(c)) {
 				hits.put(e, jetDamage);
 			}
 		}
