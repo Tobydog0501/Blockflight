@@ -6,12 +6,13 @@ package net.blockflight.client.sound;
 import com.mojang.blaze3d.audio.SoundBuffer;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Collections;
+import java.util.Collection;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import net.blockflight.audio.Pcm;
 import net.blockflight.audio.Voice;
+import net.blockflight.audio.Voices;
 import net.blockflight.client.mixin.SoundEngineAccessor;
 import net.blockflight.client.mixin.SoundManagerAccessor;
 import net.minecraft.client.Minecraft;
@@ -26,12 +27,11 @@ import org.jspecify.annotations.Nullable;
 
 /** All sounds that Minecraft plays, as its OpenAL sources are told (ChannelMixin), so that a recording can mix them for each of its views. */
 public final class SoundTap {
-	private static final Set<Voice> PLAYING = ConcurrentHashMap.newKeySet();
+	private static final Voices PLAYING = new Voices();
 	private static final RandomSource RANDOM = RandomSource.create();
 
-	/** The sounds whose files have been read again for the recordings that run, and how many those are. */
+	/** The sounds whose files have been read again for the recordings that run. */
 	private static final Set<Pcm> READ = ConcurrentHashMap.newKeySet();
-	private static int recordings;
 
 	/** A sound that we know the samples of (SoundBufferMixin). */
 	public interface Decoded {
@@ -41,19 +41,17 @@ public final class SoundTap {
 	private SoundTap() {
 	}
 
-	/** Everything that plays now. It changes while one looks at it. */
-	public static Set<Voice> playing() {
-		return Collections.unmodifiableSet(PLAYING);
+	/** Everything that plays now, and while something is recorded, what has just ended. It changes while one looks at it. */
+	public static Collection<Voice> playing() {
+		return PLAYING.all();
 	}
 
 	public static void play(Voice voice) {
-		voice.play(System.nanoTime());
-		PLAYING.add(voice);
+		PLAYING.play(voice, System.nanoTime());
 	}
 
 	public static void end(Voice voice) {
-		voice.stop(System.nanoTime());
-		PLAYING.remove(voice);
+		PLAYING.end(voice, System.nanoTime());
 	}
 
 	public static @Nullable Pcm pcm(SoundBuffer buffer) {
@@ -84,11 +82,11 @@ public final class SoundTap {
 
 	/** A recording starts. Call {@link #release} when it doesn't need any samples any more. */
 	public static synchronized void hold() {
-		recordings++;
+		PLAYING.hold();
 	}
 
 	public static synchronized void release() {
-		if (--recordings > 0) return;
+		if (!PLAYING.release()) return;
 		READ.forEach(Pcm::letGo);
 		READ.clear();
 	}

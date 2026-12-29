@@ -135,6 +135,38 @@ class SoundMixerTest {
 		assertEquals(0, rms(out, 0, 19210, 48000), 1e-6, "a tenth of a second later it's over");
 	}
 
+	/** The mixer reads a long sound while a short one begins and ends. */
+	@Test
+	void aShortSoundIsntLostWhenTheMixerIsLate() {
+		Voices game = new Voices();
+		game.hold();
+		SoundMixer mixer = new SoundMixer(1);
+		List<SoundMixer.Hearing> here = List.of(new SoundMixer.Hearing(HERE, List.of()));
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		mixer.mix(4800, 0, 100 * MS, game.all(), Set.of(), 1, here, (v, pcm, n) -> out.write(pcm, 0, n));
+		Voice step = new Voice();
+		step.attach(sine(1000, 0.036, 48000, 0.5));
+		game.play(step, 120 * MS);
+		game.end(step, 170 * MS);
+		mixer.mix(9600, 100 * MS, 300 * MS, game.all(), Set.of(), 1, here, (v, pcm, n) -> out.write(pcm, 0, n));
+		ByteBuffer b = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN);
+		float[] heard = new float[b.remaining() / 2];
+		for (int i = 0; i < heard.length; i++) heard[i] = b.getShort() / 32767F;
+		assertTrue(rms(heard, 0, 5800, 7400) > 0.1, "it's in the recording, at 120 ms");
+		assertEquals(0, rms(heard, 0, 0, 5700), 1e-6, "and not before");
+		assertEquals(0, rms(heard, 0, 7600, 14400), 1e-6, "nor after");
+
+		Voice later = new Voice();
+		game.play(later, 6000 * MS);
+		assertEquals(List.of(later), List.copyOf(game.all()), "one that ended long ago is forgotten");
+		game.end(later, 6100 * MS);
+		assertEquals(1, game.all().size());
+		assertTrue(game.release() && game.all().isEmpty(), "and all that have ended, once nothing is recorded");
+		game.play(step, 6200 * MS);
+		game.end(step, 6300 * MS);
+		assertTrue(game.all().isEmpty(), "without a recording none is kept");
+	}
+
 	@Test
 	void stoppedSoundsFadeAndPausedOnesWait() {
 		Voice v = voice(sine(1000, 5, 48000, 0.5), 0, 0, -1, 0);
