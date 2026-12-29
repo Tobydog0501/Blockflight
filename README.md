@@ -53,7 +53,7 @@ game again. *Don't tell me again until the next version* silences that one versi
 switches all of it off. To find out, the game asks GitHub once at each start. It sends nothing about you or your game (GitHub sees your IP
 address, as with any web page), and with the notice off it doesn't ask. Versions before 0.9.6 can't tell you.
 
-**On a server** with 0.11.0 everybody needs 0.11.0, because that has new items (it was the same with 0.10.0). The other way round it works: with 0.11.0 you can still
+**On a server** with 0.11 everybody needs 0.11 (0.11.0 and 0.11.1 go together), because that has new items. The other way round it works: with 0.11 you can still
 join a server that has 0.9.x or 0.10.x, only without what's new. So update your own game first, and then the server.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
@@ -183,7 +183,8 @@ commands then go through a glass fiber that unwinds behind the drone:
 50 blocks away.
 
 - **Follow it** and you find the pilot: it ends at their feet.
-- **Any hit cuts it**, by hand, with shears, an arrow or a bullet, and so does a blast close by. The pilot gets `NO FIBER` and the failsafe, as when it's used up.
+- **Shears cut it**, with either mouse button. Hands, other tools, arrows and bullets don't. A blast tears it only close by: a creeper or TNT within about 3 blocks, a big warhead
+  from further away. The pilot gets `NO FIBER` and the failsafe, as when it's used up.
 - **After a cut** the drone hears nobody until its pilot is within 8 blocks of it and puts the goggles on again: then a new fiber goes from their feet to the drone. An uncut one
   goes on with the next flight, from wherever the pilot is by then.
 - It disappears 10 minutes after the last flight (server rule *Fiber stays*; 0 = nobody can see or cut it), and when the world is closed.

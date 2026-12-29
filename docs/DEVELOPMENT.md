@@ -109,7 +109,7 @@ before you commit. Builds don't depend on the active version, because each versi
   1. Set `mod.version` in `stonecutter.properties.toml` and build.
   2. Start the finished jars from `build/libs/<version>/` in a normal installation, above all 1.20.1 (Forge) and 1.21.11 (Fabric). In those, Minecraft's
      names are translated when the jar is made, so a hook can work in the dev client and crash the game for players, or silently do nothing.
-  3. Push, and tag the commit: `git tag v0.11.0 && git push origin v0.11.0`.
+  3. Push, and tag the commit: `git tag v0.11.1 && git push origin v0.11.1`.
   4. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 - **Players are told by the game** (0.9.6 and newer): `update/Release` asks GitHub for the newest release at each start and goes by its tag and the names of its
@@ -216,8 +216,9 @@ The game test covers:
     imported 900 deg/s, and the rates copied back for Betaflight. What the texts of the different Betaflight versions mean is a unit test (`CliDumpTest`);
   - `FinderTest`: bearings on a pilot's radio from two places, through stone and iron, on their mast, none on fiber or in Freecam; then the finder in the player's hand while a second
     player flies who exists only on the server (`OtherPilot`): meter, beeps, teams, its rule;
-  - `FiberLineTest`: the fiber on the ground and on a roof, that it ends at the pilot, cut by hand (through the player's own game), arrow, shears, blasts and an explosion, the lost
-    link, connecting it again, an armed drone that flies across it, how long it stays, and its rule. `BLOCKFLIGHT_STEPS=cutting,connecting` runs only those steps of a part;
+  - `FiberLineTest`: the fiber on the ground and on a roof, that it ends at the pilot, that only shears cut it (through the player's own game) while arrows fly through, which
+    blasts tear it, that F3+B and a pressure plate don't notice its big box, the lost link, connecting it again, an armed drone that flies across it, how long it stays, and its
+    rule. `BLOCKFLIGHT_STEPS=cutting,connecting` runs only those steps of a part;
   - `CrewTest`: a whole crew, a scout's circle (radar, finder, its video), an armed drone that comes down where the player was, hiding under a roof and in the dark, what stops
     one (a shot scout, a net, a jammer), a killed pilot's scout that lands and can be flown, the rules, a crew that comes by itself, and a summoned pilot;
   - `VillagerPilotTest`: what a villager takes and gives back, scouting (what glows and what doesn't, the report about a crew, on and off), drones of each warhead sent to where the
@@ -275,6 +276,9 @@ Notes for porting:
 - **Nets** have a shape for whoever asks without saying who they are, for drones and for falling warheads, and none for anybody else (`block/DroneNetBlock`). The drones'
   physics ask the first way (`entity/LevelCollider`), and so must whatever else is to see a net. Blasts leave them out (`WarheadEffects.obstacle`). Arrows ask both
   ways, so `AbstractArrowMixin` answers the second time. When porting, look whether anything else that flies does.
+- **Fibers** (`entity/FiberEntity`) are entities whose bounding box goes around up to six blocks of air, and nobody may notice that: vanilla projectiles are told no
+  (`canBeHitByProjectile`), so is everything on the server that looks for something to hit (`isPickable`; TaCZ's bullets), and so are pressure plates (`isIgnoringBlockTriggers`).
+  F3+B skips them (`HitboxRendererMixin`). Only the crosshair of a player with shears finds one. When porting, look whether anything new goes by an entity's box.
 - Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
   - `CameraMixin` overrides the camera quaternion;
   - the HUD goes through Fabric's `HudElementRegistry` (NeoForge: its GUI layer events);
