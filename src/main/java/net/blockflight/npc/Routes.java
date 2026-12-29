@@ -21,6 +21,8 @@ public final class Routes {
 	private static final double UP = 10;
 	private static final double CLIMB = 6;
 	private static final double LAND = 2.5;
+	/** How far it goes down on its circle from one corner to the next, until it's at its height. */
+	private static final double SINK = 2;
 	/** How steep the last leg to a spot goes down (degrees), and how far past the spot it would go on: it has to hit something. */
 	private static final double DOWN = 38;
 	private static final double PAST = 2.5;
@@ -74,10 +76,13 @@ public final class Routes {
 		double ez = z + radius * Math.sin(begin);
 		double over = Math.max(home.y() + UP, highest(ground, home.x(), home.z(), ex, ez) + OVER_WAY);
 		way.add(new Stop(home.x(), over, home.z(), CLIMB));
-		way.add(new Stop(ex, height, ez, speed));
+		// It stays over everything on the way, also over what stands right beside its circle, and only goes down on the circle: that's clear of the ground at any height.
+		double high = Math.max(over, height);
+		way.add(new Stop(ex, high, ez, speed));
 		for (int i = 1; i <= corners; i++) {
 			double a = begin + (clockwise ? 1 : -1) * 2 * Math.PI * i / CORNERS;
-			way.add(new Stop(x + radius * Math.cos(a), height, z + radius * Math.sin(a), speed));
+			high = Math.max(height, high - SINK);
+			way.add(new Stop(x + radius * Math.cos(a), high, z + radius * Math.sin(a), speed));
 		}
 		Stop last = way.get(way.size() - 1);
 		home(way, new Vector3d(last.x(), last.y(), last.z()), home, speed, ground);

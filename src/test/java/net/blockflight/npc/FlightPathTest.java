@@ -72,6 +72,17 @@ class FlightPathTest {
 		sound(scout(tower), tower, 9, "over a tower");
 	}
 
+	/** Something tall right beside the circle, on the way there: it stays above that, and goes down to its height on the circle itself. */
+	@Test
+	void itGoesDownOnlyOnItsCircle() {
+		Routes.Ground tower = (x, z) -> x > 31 && x < 36 && z > -4 && z < 10 ? 110 : 64;
+		FlightPath p = scout(tower);
+		sound(p, tower, 9, "past a tower");
+		double lowest = 1e9;
+		for (double t = 60; t < 75; t += 0.5) lowest = Math.min(lowest, p.at(t).pos().y());
+		assertEquals(86, lowest, 0.5, "and then it's as low as ever");
+	}
+
 	@Test
 	void toASpotItGoesDownInAStraightLine() {
 		Vector3d spot = new Vector3d(60, 64.5, 5);
