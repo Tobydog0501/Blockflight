@@ -60,9 +60,6 @@ public final class WarheadEffects {
 	 */
 	private static final float MAX_VANILLA_POWER = 16;
 
-	/** How far (blocks) a blast of power 1 tears the fibers that lie around. That grows with the cube root of the power, as the blast's reach does. */
-	private static final double TORN_FIBER = 2.2;
-
 	/** How far (blocks) in front of it a shaped charge tears nets. */
 	private static final double TORN = 1.5;
 
@@ -86,7 +83,7 @@ public final class WarheadEffects {
 		}
 		Vec3 center = at.subtract(axis.scale(BACK_OFF));
 		DamageSource damage = level.damageSources().explosion(source, culprit);
-		Fibers.blast(level, center, TORN_FIBER * Math.cbrt(power));
+		Fibers.blast(level, center, power);
 		switch (warhead.type()) {
 			case HE -> highExplosive(level, source, culprit, damage, center, power, breaks);
 			case THERMAL -> thermobaric(level, source, damage, center, power, breaks);

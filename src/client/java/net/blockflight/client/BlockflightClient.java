@@ -23,6 +23,7 @@ import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.DroneSounds;
 import net.blockflight.client.sound.FinderSound;
 import net.blockflight.config.Json;
+import net.blockflight.entity.FiberEntity;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.item.RadioItem;
 import net.blockflight.network.ModPayloads;
@@ -53,6 +54,11 @@ public final class BlockflightClient {
 		};
 
 		AlarmBlockEntity.siren = DroneSounds::ring;
+
+		FiberEntity.localPlayerCuts = () -> {
+			Minecraft mc = Minecraft.getInstance();
+			return mc.player != null && FiberEntity.shears(mc.player) != null;
+		};
 
 		// A Replay Mod replay plays back the recorded player's packets too: a recorded flight must not start (or end
 		// the viewer's own freecam flight), so session packets are only for live games.

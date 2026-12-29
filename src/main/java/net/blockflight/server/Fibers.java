@@ -43,6 +43,8 @@ public final class Fibers {
 	private static final int MAX_PIECES = 1200;
 	/** How much of a fiber (blocks) a cut takes away, so that one sees where it was. */
 	private static final double GAP = 0.3;
+	/** How far (blocks) a blast of power 1 tears fibers. That grows with the cube root of the power, as a warhead's reach does. */
+	private static final double TORN = 2.2;
 	/** It's looked after this often. */
 	private static final int CHECK_TICKS = 20;
 	/** Above what the pilot stands on. */
@@ -237,7 +239,7 @@ public final class Fibers {
 
 	// ------------------------------------------------------------------ cutting
 
-	/** Somebody cuts a piece, along a line from here to there (or at the place closest to a point: give it twice). */
+	/** Somebody cuts a piece, where it's closest to a line from here to there. */
 	public static void cut(ServerLevel level, FiberEntity piece, Vec3 from, Vec3 to) {
 		double[] at = piece.points(0);
 		FiberPiece.Near near = FiberPiece.near(at, from.x, from.y, from.z, to.x, to.y, to.z);
@@ -275,18 +277,25 @@ public final class Fibers {
 		}
 	}
 
-	/** A blast here tears every fiber within {@code reach} blocks. */
-	static void blast(ServerLevel level, Vec3 c, double reach) {
+	/** A blast here tears every fiber close by. {@code power}: as Minecraft counts it, so TNT has 4. */
+	public static void blast(ServerLevel level, Vec3 c, double power) {
+		double reach = TORN * Math.cbrt(power);
 		for (Line line : new ArrayList<>(LINES)) {
 			if (line.level != level) continue;
-			for (FiberEntity piece : new ArrayList<>(line.pieces)) {
-				if (piece.isRemoved()) continue;
-				FiberPiece.Near near = FiberPiece.near(piece.points(0), c.x, c.y, c.z, c.x, c.y, c.z);
-				if (near != null && near.distance() < reach) {
-					// As much of it is gone as was within reach.
-					cut(level, piece, near.at(), 2 * Math.sqrt(reach * reach - near.distance() * near.distance()));
-				}
-			}
+			for (FiberEntity piece : new ArrayList<>(line.pieces)) tear(level, piece, c, c, reach);
+		}
+	}
+
+	/** Another mod's blast, somewhere between here and there. How strong it is, nobody says, so it only tears a piece right beside it. */
+	public static void blast(ServerLevel level, FiberEntity piece, Vec3 from, Vec3 to) {
+		tear(level, piece, from, to, TORN);
+	}
+
+	private static void tear(ServerLevel level, FiberEntity piece, Vec3 from, Vec3 to, double reach) {
+		FiberPiece.Near near = piece.isRemoved() ? null : FiberPiece.near(piece.points(0), from.x, from.y, from.z, to.x, to.y, to.z);
+		if (near != null && near.distance() < reach) {
+			// As much of it is gone as was within reach.
+			cut(level, piece, near.at(), 2 * Math.sqrt(reach * reach - near.distance() * near.distance()));
 		}
 	}
 

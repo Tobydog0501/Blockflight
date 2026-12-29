@@ -789,11 +789,16 @@ final class ViewsTest {
 	}
 
 	private static int pixelsThatDiffer(Path a, Path b) {
+		return pixelsThatDiffer(a, b, 1, 1);
+	}
+
+	/** Only in that much of the pictures, from the left and from the top (0..1): without the hand, the hotbar and what pops up on the right, say. */
+	static int pixelsThatDiffer(Path a, Path b, double left, double top) {
 		BufferedImage x = read(a);
 		BufferedImage y = read(b);
 		int n = 0;
-		for (int j = 0; j < x.getHeight(); j++) {
-			for (int i = 0; i < x.getWidth(); i++) {
+		for (int j = 0; j < (int) (x.getHeight() * top); j++) {
+			for (int i = 0; i < (int) (x.getWidth() * left); i++) {
 				int p = x.getRGB(i, j);
 				int q = y.getRGB(i, j);
 				if (Math.abs((p >> 16 & 0xFF) - (q >> 16 & 0xFF)) + Math.abs((p >> 8 & 0xFF) - (q >> 8 & 0xFF)) + Math.abs((p & 0xFF) - (q & 0xFF)) > 12) n++;

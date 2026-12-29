@@ -4,6 +4,7 @@ import static net.blockflight.gametest.FpvClientGameTest.assertTrue;
 import static net.blockflight.gametest.FpvClientGameTest.setBox;
 import static net.blockflight.gametest.FpvClientGameTest.spawnDrone;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,16 +26,24 @@ import net.blockflight.server.WarheadEffects;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** The fiber behind a drone in the world: where it lies, that it leads to the pilot, everything that cuts it, what the pilot notices, connecting it again, and how long it stays. */
+/**
+ * The fiber behind a drone in the world: where it lies, that it leads to the pilot, that only shears and blasts close by cut it, what the pilot notices, that its big box is in
+ * nobody's way, connecting it again, and how long it stays.
+ */
 final class FiberLineTest extends TestSite {
 	private FiberLineTest(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		super(ctx, world, new BlockPos(2900, 0, 700));
@@ -48,6 +57,10 @@ final class FiberLineTest extends TestSite {
 	void test() {
 		step("where", this::where);
 		step("cutting", this::cutting);
+		step("projectiles", this::projectiles);
+		step("blasts", this::blasts);
+		step("f3b", this::hitboxesOnScreen);
+		step("plate", this::pressurePlate);
 		step("connecting", this::connecting);
 		step("no-trouble", this::noTrouble);
 		step("how-long", this::forHowLong);
@@ -119,15 +132,35 @@ final class FiberLineTest extends TestSite {
 
 	/** Off from the ground, up, and 24 blocks away over a house. Goggles on. */
 	private UUID flight() {
+		return flight(6);
+	}
+
+	/** The same way, this high. */
+	private UUID flight(double up) {
 		UUID id = spoolDrone(at(0, 0, -3));
 		gogglesOn();
-		takeOff(at(0, 6, -4));
-		fly(at(0, 6, -4), at(3, 6, -28));
+		takeOff(at(0, up, -4));
+		fly(at(0, up, -4), at(3, up, -28));
 		return id;
 	}
 
 	private boolean cut(UUID drone) {
 		return on(drone, DroneEntity::fiberCut);
+	}
+
+	private void hold(InteractionHand hand, Item item) {
+		onServer((level, player) -> player.setItemInHand(hand, new ItemStack(item)));
+		ctx.waitTicks(5);
+	}
+
+	/** How much what the player holds there has been used. */
+	private int wear(InteractionHand hand) {
+		return server((level, player) -> player.getItemInHand(hand).getDamageValue());
+	}
+
+	private void click(int button) {
+		ctx.getInput().pressMouse(button);
+		ctx.waitTicks(5);
 	}
 
 	// ------------------------------------------------------------------ tests
@@ -184,74 +217,156 @@ final class FiberLineTest extends TestSite {
 		return ctx.computeOnClient(mc -> mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof FiberEntity);
 	}
 
+	/** Has the player look at the fiber on the ground beside them, this far north. */
+	private void aim(int north) {
+		for (int pitch = 30; pitch <= 60; pitch++) {
+			tp(feet.offset(2, 0, -north), 90, pitch);
+			ctx.waitTicks(3);
+			if (aimsAtFiber()) return;
+		}
+		throw new AssertionError("the crosshair should find the fiber on the ground, " + north + " blocks north");
+	}
+
+	/** Through the player's own game: they look at it and click. Only shears find it, and cut it. */
 	private void cutting() {
-		// By hand, through the player's own game: they look at it and click.
 		UUID id = spoolDrone(at(0, 0, -3));
 		gogglesOn();
 		takeOff(at(0, 1, -4));
 		fly(at(0, 1, -4), at(0, 1, -20));
 		gogglesOff();
 		ctx.waitTicks(40);
-		tp(feet.offset(2, 0, -8), 90, 38);
-		ctx.waitTicks(5);
-		boolean found = false;
-		for (int pitch = 30; pitch <= 60 && !found; pitch++) {
-			tp(feet.offset(2, 0, -8), 90, pitch);
-			ctx.waitTicks(3);
-			found = aimsAtFiber();
-		}
-		assertTrue(found, "the crosshair finds it on the ground");
+		command("gamemode survival @a");
+		hold(InteractionHand.MAIN_HAND, Items.SHEARS);
+		aim(8);
 		ctx.takeScreenshot("96-fiber-aimed-at");
+		for (Item other : new Item[] {Items.AIR, Items.IRON_SWORD, Items.IRON_PICKAXE}) {
+			hold(InteractionHand.MAIN_HAND, other);
+			assertTrue(ctx.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK), "with " + other + " the crosshair is on the block behind it");
+			click(InputConstants.MOUSE_BUTTON_LEFT);
+			click(InputConstants.MOUSE_BUTTON_RIGHT);
+			assertTrue(!cut(id), other + " doesn't cut it");
+		}
+		hold(InteractionHand.MAIN_HAND, Items.SHEARS);
+		assertTrue(aimsAtFiber(), "shears find it again");
 		int before = pieces().size();
-		ctx.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
-		ctx.waitTicks(5);
-		assertTrue(cut(id), "a hand cuts it");
+		click(InputConstants.MOUSE_BUTTON_LEFT);
+		assertTrue(cut(id), "shears cut it");
 		assertTrue(pieces().size() >= before, "both ends stay: " + before + " -> " + pieces().size());
 		assertTrue(!aimsAtFiber(), "there's a gap where it was cut");
+		assertTrue(wear(InteractionHand.MAIN_HAND) == 1, "that wears the shears: " + wear(InteractionHand.MAIN_HAND));
 		ctx.takeScreenshot("96-fiber-cut");
+		aim(11);
+		click(InputConstants.MOUSE_BUTTON_RIGHT);
+		assertTrue(!aimsAtFiber() && wear(InteractionHand.MAIN_HAND) == 2, "with the other button too: " + wear(InteractionHand.MAIN_HAND));
+		// In the other hand, next to a sword
+		hold(InteractionHand.MAIN_HAND, Items.IRON_SWORD);
+		hold(InteractionHand.OFF_HAND, Items.SHEARS);
+		int uses = 0;
+		for (int button : new int[] {InputConstants.MOUSE_BUTTON_LEFT, InputConstants.MOUSE_BUTTON_RIGHT}) {
+			aim(13 + 2 * uses);
+			click(button);
+			uses++;
+			assertTrue(!aimsAtFiber() && wear(InteractionHand.OFF_HAND) == uses && wear(InteractionHand.MAIN_HAND) == 0, "and from the off hand: " + wear(InteractionHand.OFF_HAND));
+		}
+		command("gamemode creative @a");
+		hold(InteractionHand.OFF_HAND, Items.AIR);
+		tp(feet, 180, 0);
 		sweep();
+	}
 
-		// Everything else that cuts it, while it's flown on.
-		String[] by = {"arrow", "shears", "he", "thermobaric", "creeper"};
-		for (String what : by) {
-			id = flight();
-			assertTrue(warning() == null || warning() != FpvSession.Warning.NO_FIBER, "the link is there");
-			ctx.waitTicks(2);
-			hang(at(3, 6, -28), 100);
-			cutWith(what);
-			UUID drone = id;
-			waitUntil(what + " cuts it", 40, () -> cut(drone));
-			hang(at(3, 6, -28), 3);
+	/** An arrow from here, this fast. */
+	private static UUID shoot(ServerLevel level, Vec3 from, Vec3 speed) {
+		Arrow arrow = new Arrow(level, from.x, from.y, from.z, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+		arrow.setDeltaMovement(speed);
+		level.addFreshEntity(arrow);
+		return arrow.getUUID();
+	}
+
+	/** What somebody shoots at a drone, or at anything else, goes through its fiber: where that still hangs in the air, and where it lies. */
+	private void projectiles() {
+		UUID id = flight();
+		// Straight across the middle of the highest bit of it, from two blocks beside it to two blocks behind it in one step.
+		double[] m = new double[6];
+		List<UUID> across = server((level, player) -> {
+			for (FiberEntity f : level.getEntitiesOfClass(FiberEntity.class, player.getBoundingBox().inflate(200))) {
+				double[] at = f.points(0);
+				for (int i = 0; i + 5 < at.length; i += 3) {
+					if ((at[i + 1] + at[i + 4]) / 2 > m[1]) for (int k = 0; k < 6; k++) m[k] = k < 3 ? (at[i + k] + at[i + 3 + k]) / 2 : at[i + k] - at[i + k - 3];
+				}
+			}
+			Vec3 side = new Vec3(-m[5], 0, m[3]).normalize();
+			List<UUID> out = new ArrayList<>();
+			for (int i = 0; i < 4; i++) out.add(shoot(level, new Vec3(m[0], m[1] - 0.05 * i, m[2]).subtract(side.scale(2)), side.scale(4)));
+			return out;
+		});
+		assertTrue(m[1] > feet.getY() + 4, "there's fiber in the air: " + m[1]);
+		hang(at(3, 6, -28), 2);
+		Vec3 middle = new Vec3(m[0], m[1], m[2]);
+		Vec3 side = new Vec3(-m[5], 0, m[3]).normalize();
+		List<Double> past = server((level, player) -> across.stream().map(a -> level.getEntity(a) == null ? -99 : level.getEntity(a).position().subtract(middle).dot(side)).toList());
+		assertTrue(past.stream().allMatch(d -> d > 1.5), "arrows fly on through a fiber in the air: " + past);
+		assertTrue(!cut(id), "and don't cut it");
+		hang(at(3, 6, -28), 100);
+		int before = pieces().size(); // (now that all of the flight has got to the server)
+		// Down onto it, where it lies at x = 0.75
+		Vec3 spot = at(0.75, 0, -10);
+		List<UUID> down = server((level, player) -> {
+			List<UUID> out = new ArrayList<>();
+			for (int i = -2; i <= 2; i++) out.add(shoot(level, spot.add(0.1 * i, 4, 0), new Vec3(0, -2, 0)));
+			return out;
+		});
+		hang(at(3, 6, -28), 15);
+		List<Double> high = server((level, player) -> down.stream().map(a -> level.getEntity(a) == null ? 99 : level.getEntity(a).getY() - feet.getY()).toList());
+		assertTrue(high.stream().allMatch(y -> y < 0.3), "arrows from above stick in the ground under it: " + high);
+		assertTrue(!cut(id) && pieces().size() == before && warning() != FpvSession.Warning.NO_FIBER, "and it's still whole: " + before + " -> " + pieces().size() + ", " + warning());
+		// TaCZ's bullets look for what can be picked, on the server. In singleplayer that's the same program as the player's game.
+		hold(InteractionHand.MAIN_HAND, Items.SHEARS);
+		assertTrue(server((level, player) -> level.getEntitiesOfClass(FiberEntity.class, player.getBoundingBox().inflate(200)).stream().noneMatch(Entity::isPickable)),
+			"nor can anything on the server find it, whatever the player holds");
+		hold(InteractionHand.MAIN_HAND, Items.AIR);
+		gogglesOff();
+		command("kill @e[type=arrow]");
+		sweep();
+	}
+
+	/** Right beside it they tear it, a few blocks away they don't. All while it's flown on. */
+	private void blasts() {
+		for (String what : new String[] {"he", "thermobaric", "creeper", "tnt"}) {
+			UUID id = flight(1);
+			assertTrue(warning() != FpvSession.Warning.NO_FIBER, "the link is there");
+			hang(at(3, 1, -28), 25);
+			cutWith(what, 1.5);
+			waitUntil(what + " cuts it", 40, () -> cut(id));
+			hang(at(3, 1, -28), 3);
 			assertTrue(warning() == FpvSession.Warning.NO_FIBER && ctx.computeOnClient(mc -> FpvSession.get().linkLost()), "the pilot has lost the link: " + warning());
 			float left = on(id, DroneEntity::fiberLeft);
-			fly(at(3, 6, -28), at(6, 6, -28));
+			fly(at(3, 1, -28), at(6, 1, -28));
 			assertTrue(Math.abs(on(id, DroneEntity::fiberLeft) - left) < 1 && left > 300, "and no more of it comes off the spool: " + left);
-			if (what.equals("arrow")) ctx.takeScreenshot("96-fiber-lost");
+			if (what.equals("he")) ctx.takeScreenshot("96-fiber-lost");
 			gogglesOff();
 			sweep();
 		}
-
-		// A blast further away doesn't.
-		id = flight();
-		hang(at(3, 6, -28), 100);
-		onServer((level, player) -> WarheadEffects.detonate(level, Warhead.of(WarheadType.HE, 1), player, player, at(5, 0.3, -9), new Vec3(0, -1, 0)));
-		hang(at(3, 6, -28), 10);
-		assertTrue(!cut(id), "a small blast five blocks beside it leaves it alone");
+		UUID id = flight(1);
+		hang(at(3, 1, -28), 25);
+		List<String> tore = new ArrayList<>();
+		for (String what : new String[] {"wind", "he", "thermobaric", "creeper", "tnt"}) {
+			cutWith(what, what.equals("wind") ? 0.3 : 5);
+			hang(at(3, 1, -28), 25);
+			if (cut(id)) {
+				tore.add(what);
+				break;
+			}
+		}
+		assertTrue(tore.isEmpty(), "a blast five blocks beside it, or a gust of wind, leaves it alone: " + tore);
 		gogglesOff();
 		sweep();
 	}
 
-	private void cutWith(String what) {
-		// Over the ground between the pilot and the house: the line lies at x = 0.75 there.
+	/** Over the ground between the pilot and the house, this many blocks beside the line: it lies at x = 0.75 there. Shears: right at it. */
+	private void cutWith(String what, double beside) {
 		Vec3 spot = at(0.75, 0, -10);
+		Vec3 blast = spot.add(beside, 0.3, 0);
 		switch (what) {
-			case "arrow" -> onServer((level, player) -> {
-				for (int i = -2; i <= 2; i++) {
-					Arrow arrow = new Arrow(level, spot.x + 0.1 * i, spot.y + 4, spot.z, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
-					arrow.setDeltaMovement(0, -2, 0);
-					level.addFreshEntity(arrow);
-				}
-			});
 			case "shears" -> onServer((level, player) -> {
 				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
 				for (FiberEntity f : level.getEntitiesOfClass(FiberEntity.class, new net.minecraft.world.phys.AABB(spot, spot).inflate(1.5))) {
@@ -263,17 +378,80 @@ final class FiberLineTest extends TestSite {
 				}
 				player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 			});
-			case "he" -> onServer((level, player) -> WarheadEffects.detonate(level, Warhead.of(WarheadType.HE, 1), player, player, spot.add(1.5, 0.3, 0), new Vec3(0, -1, 0)));
-			case "thermobaric" -> onServer((level, player) -> WarheadEffects.detonate(level, Warhead.of(WarheadType.THERMAL, 1), player, player, spot.add(1.5, 0.3, 0),
-				new Vec3(0, -1, 0)));
-			default -> onServer((level, player) -> level.explode(null, spot.x + 1.5, spot.y + 0.5, spot.z, 3, net.minecraft.world.level.Level.ExplosionInteraction.NONE));
+			case "he" -> onServer((level, player) -> WarheadEffects.detonate(level, Warhead.of(WarheadType.HE, 1), player, player, blast, new Vec3(0, -1, 0)));
+			case "thermobaric" -> onServer((level, player) -> WarheadEffects.detonate(level, Warhead.of(WarheadType.THERMAL, 1), player, player, blast, new Vec3(0, -1, 0)));
+			case "wind" -> onServer((level, player) -> {
+				//? if >=26.1 {
+				Entity charge = net.minecraft.world.entity.EntityTypes.WIND_CHARGE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+				//?} else {
+				/*Entity charge = net.minecraft.world.entity.EntityType.WIND_CHARGE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+				*///?}
+				charge.setPos(blast.add(0, 1, 0));
+				charge.setDeltaMovement(0, -1, 0);
+				level.addFreshEntity(charge);
+			});
+			default -> onServer((level, player) -> level.explode(null, blast.x, blast.y, blast.z, what.equals("tnt") ? 4 : 3, net.minecraft.world.level.Level.ExplosionInteraction.NONE));
 		}
+	}
+
+	/** The line of a flight whose drone is gone, on the ground. */
+	private void lineOnTheGround() {
+		UUID id = flight(1);
+		gogglesOff();
+		on(id, d -> {
+			d.discard();
+			return null;
+		});
+		ctx.waitTicks(30);
+	}
+
+	/** The box that Minecraft puts around a piece goes around a lot of air. F3+B doesn't show it. */
+	private void hitboxesOnScreen() {
+		lineOnTheGround();
+		tp(feet.offset(-2, 0, -9), 270, 45);
+		ctx.waitTicks(10);
+		java.nio.file.Path without = FpvClientGameTest.lastFrame(ctx, "96-fiber-f3b-off");
+		hitboxes(net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.ALWAYS_ON);
+		java.nio.file.Path with = FpvClientGameTest.lastFrame(ctx, "96-fiber-f3b-on");
+		hitboxes(net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.NEVER);
+		int pixels = ViewsTest.pixelsThatDiffer(without, with, 0.6, 0.7);
+		say("fiber: F3+B changes %d pixels", pixels);
+		assertTrue(pixels < 10, "F3+B shows nothing around a fiber: " + pixels + " pixels are different");
+		tp(feet, 180, 0);
+		sweep();
+	}
+
+	private void hitboxes(net.minecraft.client.gui.components.debug.DebugScreenEntryStatus status) {
+		ctx.runOnClient(mc -> mc.debugEntries.setStatus(net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES, status));
+		ctx.waitTicks(5);
+	}
+
+	/** Nor does that box hold a pressure plate down. */
+	private void pressurePlate() {
+		BlockPos plate = BlockPos.containing(at(0.75, 0, -10));
+		put(plate, Blocks.OAK_PRESSURE_PLATE);
+		lineOnTheGround();
+		assertTrue(is(plate, Blocks.OAK_PRESSURE_PLATE) && closest(Vec3.atBottomCenterOf(plate)) < 1.5, "a fiber lies over the plate: " + closest(Vec3.atBottomCenterOf(plate)));
+		UUID item = server((level, player) -> {
+			var stone = new net.minecraft.world.entity.item.ItemEntity(level, plate.getX() + 0.5, plate.getY() + 0.3, plate.getZ() + 0.5, new ItemStack(Items.STONE), 0, 0, 0);
+			level.addFreshEntity(stone);
+			return stone.getUUID();
+		});
+		waitUntil("an item presses the plate", 40, () -> pressed(plate));
+		onServer((level, player) -> level.getEntity(item).discard());
+		int ticks = waitUntil("the plate comes up again under a fiber", 80, () -> !pressed(plate));
+		say("fiber: the plate under it came up after %d ticks", ticks);
+		sweep();
+	}
+
+	private boolean pressed(BlockPos plate) {
+		return server((level, player) -> level.getBlockState(plate).getValue(net.minecraft.world.level.block.PressurePlateBlock.POWERED));
 	}
 
 	private void connecting() {
 		UUID id = flight();
 		hang(at(3, 6, -28), 100);
-		cutWith("shears");
+		cutWith("shears", 0);
 		ctx.waitTicks(3);
 		assertTrue(cut(id), "it's cut");
 		gogglesOff();
@@ -336,7 +514,7 @@ final class FiberLineTest extends TestSite {
 		for (int i = 0; i < 40; i++) hang(at(4 - 0.2 * i, 0.2, -9), 1);
 		assertTrue(!gone(bomb), "a fiber doesn't set a warhead off");
 		fly(at(-4, 0.2, -9), at(0, 8, -26));
-		cutWith("shears");
+		cutWith("shears", 0);
 		ctx.waitTicks(10);
 		assertTrue(ctx.computeOnClient(mc -> FpvSession.get().rescuing()), "GPS Rescue takes over");
 		gogglesOff();

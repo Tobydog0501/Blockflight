@@ -32,7 +32,7 @@
   "tooltip.blockflight.radio.linked": "Linked to a drone",
   "tooltip.blockflight.radio.mast": "Antenna mast at %s, %s, %s",
   "item.blockflight.fiber_spool": "Fiber Spool",
-  "tooltip.blockflight.fiber_spool": "Right-click a drone to fit it (300 g). The link goes through the fiber: no jamming, no static, nobody can watch. It never rewinds",
+  "tooltip.blockflight.fiber_spool": "Right-click a drone to fit it (300 g). Its link is a fiber: no jamming, no static, nobody can watch. Never rewinds. Shears cut it",
   "tooltip.blockflight.fiber_left": "Fiber left: %s%%",
   "tooltip.blockflight.drone.fiber": "Flies on fiber: %s%% left",
   "message.blockflight.fiber_fitted": "Fiber spool fitted: %s blocks of fiber.",

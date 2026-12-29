@@ -7,12 +7,12 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The bounding box of a piece of fiber. To Minecraft it's the box around it, but asked whether a line hits it, it answers for the thread itself, as a {@link
- * DroneBox} does for a drone: so arrows, bullets and the crosshair have to meet the thread, not the air around it.
+ * DroneBox} does for a drone: so the crosshair has to meet the thread, not the air around it.
  */
 final class FiberBox extends AABB {
 	/** x, y and z of its points in the world. */
 	private final double[] points;
-	/** How close something has to pass to hit it. */
+	/** How close to it the crosshair has to point. */
 	private final double reach;
 
 	private FiberBox(double[] points, double reach, double[] b) {
@@ -47,17 +47,5 @@ final class FiberBox extends AABB {
 	@Override
 	public AABB inflate(double x, double y, double z) {
 		return x == y && y == z ? of(points, reach + x) : super.inflate(x, y, z);
-	}
-
-	@Override
-	public AABB move(double x, double y, double z) {
-		double[] moved = new double[points.length];
-		for (int i = 0; i < points.length; i++) moved[i] = points[i] + (i % 3 == 0 ? x : i % 3 == 1 ? y : z);
-		return of(moved, reach);
-	}
-
-	@Override
-	public AABB expandTowards(double x, double y, double z) {
-		return x == 0 && y == 0 && z == 0 ? this : super.expandTowards(x, y, z);
 	}
 }
