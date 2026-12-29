@@ -2,6 +2,7 @@ package net.blockflight.forge;
 
 //? if forge {
 /*import net.blockflight.Blockflight;
+import net.blockflight.compat.ArmedPillagers;
 import net.blockflight.network.Net;
 import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModBlocks;
@@ -14,10 +15,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -49,6 +52,7 @@ public class BlockflightForge {
 		game.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			if (event.getEntity() instanceof ServerPlayer player) PilotSessions.onDisconnect(player);
 		});
+		game.addListener(EventPriority.HIGHEST, (EntityJoinLevelEvent event) -> ArmedPillagers.joins(event.getEntity()));
 		game.addListener((TickEvent.ServerTickEvent event) -> {
 			if (event.phase == TickEvent.Phase.END) PilotSessions.onServerTick(event.getServer());
 		});

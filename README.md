@@ -358,6 +358,7 @@ From the third day on, pillagers with drones can set up near you by day, 48 to 8
 - **The pilots** don't defend themselves. Find them with the *Direction Finder*. Without its pilot the scout flies home and lands there, and is yours. They drop the drones they still have, and their
   goggles and radio half of the time.
 - After about a quarter of an hour the crew moves on.
+- **With TaCZ and Armed Pillagers** (1.21.1 and 1.20.1) the two guards carry guns. The pilots keep their radios.
 
 Server rules: *Crews come* is how likely one is every 10 minutes of a day (25 %, 0 = never). They also never come on Peaceful, or where Minecraft's own patrols are switched off (`/gamerule spawn_patrols
 false`, before 1.21.11 `doPatrolSpawning`). Without *Kamikaze drones* they only scout and send their guards. Where the game rule for mob griefing is off, their blasts break no blocks.

@@ -279,6 +279,9 @@ Notes for porting:
 - **Fibers** (`entity/FiberEntity`) are entities whose bounding box goes around up to six blocks of air, and nobody may notice that: vanilla projectiles are told no
   (`canBeHitByProjectile`), so is everything on the server that looks for something to hit (`isPickable`; TaCZ's bullets), and so are pressure plates (`isIgnoringBlockTriggers`).
   F3+B skips them (`HitboxRendererMixin`). Only the crosshair of a player with shears finds one. When porting, look whether anything new goes by an entity's box.
+- **Armed Pillagers** (an add-on for TaCZ, `compat/ArmedPillagers`) swaps the main hand of every pillager that comes into a world, and without his radio a pilot is none any more. It leaves
+  out whoever has `pillagerguns_processed` in the entity's persistent data, so pilots get that before the add-on hears of them. No unit or game test covers it: after an update of the add-on, look
+  at a crew from the *Enemy Drone Crew* and at a summoned pilot, with both mods in.
 - Rendering hooks are deliberately small, to keep the 26.4 (Vulkan) port cheap:
   - `CameraMixin` overrides the camera quaternion;
   - the HUD goes through Fabric's `HudElementRegistry` (NeoForge: its GUI layer events);

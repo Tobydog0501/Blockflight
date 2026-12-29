@@ -2,6 +2,7 @@ package net.blockflight.neoforge;
 
 //? if neoforge {
 /*import net.blockflight.Blockflight;
+import net.blockflight.compat.ArmedPillagers;
 import net.blockflight.network.Net;
 import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.registry.ModBlocks;
@@ -12,9 +13,11 @@ import net.blockflight.registry.ModTabs;
 import net.blockflight.server.PilotSessions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -48,6 +51,7 @@ public class BlockflightNeoForge {
 		game.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
 			if (event.getEntity() instanceof ServerPlayer player) PilotSessions.onDisconnect(player);
 		});
+		game.addListener(EventPriority.HIGHEST, EntityJoinLevelEvent.class, event -> ArmedPillagers.joins(event.getEntity()));
 		game.addListener(ServerTickEvent.Post.class, event -> PilotSessions.onServerTick(event.getServer()));
 		game.addListener(ServerStartingEvent.class, event -> PilotSessions.onServerStarting(event.getServer()));
 		game.addListener(ServerStoppingEvent.class, event -> PilotSessions.onServerStopping(event.getServer()));
