@@ -458,6 +458,7 @@ public final class PilotSessions {
 			placeInFront(player, drone);
 			level.addFreshEntity(drone);
 		} else {
+			Fibers.letGo(drone); // it hasn't flown here: that fiber stays where it lies
 			placeInFront(player, drone);
 		}
 		start(player, drone);

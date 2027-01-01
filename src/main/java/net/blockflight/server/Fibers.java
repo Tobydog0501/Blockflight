@@ -183,6 +183,10 @@ public final class Fibers {
 		drone.setFiberCut(false);
 		CUT.remove(drone.getUUID());
 		Line line = of(drone);
+		if (line != null && line.level != drone.level()) {
+			line.finish(line.end); // it was brought here from another world
+			line = null;
+		}
 		if (!enabled() || drone.fiberLeft() <= 0) {
 			return;
 		}
