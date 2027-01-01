@@ -5,6 +5,7 @@
 	"compatibilityLevel": "JAVA_${java}",
 	"client": [
 		"CameraMixin",
+		"ChannelAccessor",
 		"ChannelMixin",
 		"GameRendererMixin",
 		"HitboxRendererMixin",

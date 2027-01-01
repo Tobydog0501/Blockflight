@@ -73,13 +73,16 @@ public final class FilmSound {
 		// Its own camera, or the screen's while that shows the same view. Without a flight it films the screen: then it's the player who hears.
 		FpvCamera camera = r.extra == null ? null : r.needsDrawing() ? r.extra.camera() : FpvSession.get().active() ? FpvCamera.screen : null;
 		if (camera == null) {
-			Vec3 p = FpvSession.listener();
-			Vec3 right = FpvSession.listenerRight();
-			return new Ears(p.x, p.y, p.z, right.x, right.y, right.z);
+			return DroneSounds.ears();
 		}
-		Vector3f right = camera.fullRotation ? camera.rotation.transform(new Vector3f(1, 0, 0))
-			: new Vector3f((float) -Math.cos(Math.toRadians(camera.yRot)), 0, (float) -Math.sin(Math.toRadians(camera.yRot)));
-		return new Ears(camera.position.x, camera.position.y, camera.position.z, right.x, right.y, right.z);
+		Vec3 at = camera.position;
+		if (!camera.fullRotation) {
+			Vec3 ahead = Vec3.directionFromRotation(camera.xRot, camera.yRot);
+			return new Ears(at.x, at.y, at.z, -Math.cos(Math.toRadians(camera.yRot)), 0, -Math.sin(Math.toRadians(camera.yRot)), ahead.x, ahead.y, ahead.z);
+		}
+		Vector3f right = camera.rotation.transform(new Vector3f(1, 0, 0));
+		Vector3f ahead = camera.rotation.transform(new Vector3f(0, 0, -1));
+		return new Ears(at.x, at.y, at.z, right.x, right.y, right.z, ahead.x, ahead.y, ahead.z);
 	}
 
 	/** This view's video is so long (seconds). */

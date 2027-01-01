@@ -31,8 +31,9 @@ public final class SoundMixer {
 	 *
 	 * @param key what it is; the same one in the next moment goes on where it was
 	 * @param range blocks until it's silent, or 0: as loud everywhere
+	 * @param treble what's left of its high tones, 0..1
 	 */
-	public record Solo(Object key, Pcm sound, double x, double y, double z, float range, float gain, float pitch) {
+	public record Solo(Object key, Pcm sound, double x, double y, double z, float range, float gain, float pitch, float treble) {
 	}
 
 	/** What one view hears at a moment: with which ears, and which solos (they loop). */
@@ -45,6 +46,8 @@ public final class SoundMixer {
 		boolean fresh = true;
 		final float[] left;
 		final float[] right;
+		/** Only solos have one. */
+		@Nullable Treble treble;
 
 		Playing(int views) {
 			left = new float[views];
@@ -108,6 +111,8 @@ public final class SoundMixer {
 			for (Solo s : h.solos) {
 				if (s.sound.frames == 0) continue;
 				Playing p = known.computeIfAbsent(s.key, x -> new Playing(views));
+				if (p.treble == null) p.treble = new Treble();
+				p.treble.set(s.treble, RATE);
 				float[] sides = sides(h.ears, s.x, s.y, s.z, s.range, s.gain, false);
 				double step = s.pitch * s.sound.rate / RATE;
 				read(s.sound, null, 0, s.sound.channels, true, p.at, n * step);
@@ -240,12 +245,14 @@ public final class SoundMixer {
 		float[] outL = left[view];
 		float[] outR = right[view];
 		double at = fraction + skip;
+		Treble treble = channels == 1 ? p.treble : null;
 		for (int i = 0; i < n; i++) {
 			double q = at + i * step;
 			int k = (int) q;
 			float t = (float) (q - k);
 			float g = (i + 1F) / n;
 			float x = smooth(a, k, t);
+			if (treble != null) x = treble.next(x);
 			float y = a == b ? x : smooth(b, k, t);
 			outL[from + i] += x * (l0 + (l1 - l0) * g);
 			outR[from + i] += y * (r0 + (r1 - r0) * g);

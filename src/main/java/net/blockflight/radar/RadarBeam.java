@@ -161,11 +161,11 @@ public final class RadarBeam {
 				double solid = 0;
 				double[] b = c.boxes;
 				for (int i = 0; i + 5 < b.length; i += 6) {
-					solid += chord(ox, oy, oz, dx, dy, dz, w.enter, to, b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5]);
+					solid += VoxelWalk.chord(ox, oy, oz, dx, dy, dz, w.enter, to, b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5]);
 				}
 				loss += c.db * solid + (solid > 0 ? c.crossingDb : 0);
 				if (c.fluidDb > 0) {
-					loss += c.fluidDb * chord(ox, oy, oz, dx, dy, dz, w.enter, to, 0, 0, 0, 1, c.fluidHeight, 1);
+					loss += c.fluidDb * VoxelWalk.chord(ox, oy, oz, dx, dy, dz, w.enter, to, 0, 0, 0, 1, c.fluidHeight, 1);
 				}
 				if (loss > DEAD_DB) {
 					return 0;
@@ -176,35 +176,5 @@ public final class RadarBeam {
 			}
 			w.next();
 		}
-	}
-
-	/** How much of the ray o + t d, t in from..to, is inside a box. */
-	private static double chord(double ox, double oy, double oz, double dx, double dy, double dz, double from, double to,
-		double x0, double y0, double z0, double x1, double y1, double z1) {
-		if (dx != 0) {
-			double p = (x0 - ox) / dx;
-			double q = (x1 - ox) / dx;
-			from = Math.max(from, Math.min(p, q));
-			to = Math.min(to, Math.max(p, q));
-		} else if (ox < x0 || ox > x1) {
-			return 0;
-		}
-		if (dy != 0) {
-			double p = (y0 - oy) / dy;
-			double q = (y1 - oy) / dy;
-			from = Math.max(from, Math.min(p, q));
-			to = Math.min(to, Math.max(p, q));
-		} else if (oy < y0 || oy > y1) {
-			return 0;
-		}
-		if (dz != 0) {
-			double p = (z0 - oz) / dz;
-			double q = (z1 - oz) / dz;
-			from = Math.max(from, Math.min(p, q));
-			to = Math.min(to, Math.max(p, q));
-		} else if (oz < z0 || oz > z1) {
-			return 0;
-		}
-		return Math.max(0, to - from);
 	}
 }

@@ -212,7 +212,7 @@ class SoundMixerTest {
 		v.looping(true);
 		v.play(0);
 		SoundMixer mixer = new SoundMixer(2);
-		List<SoundMixer.Hearing> hearings = List.of(new SoundMixer.Hearing(HERE, List.of(new SoundMixer.Solo("a", motor, 0, 0, -10, 20, 0.8F, 1.2F))),
+		List<SoundMixer.Hearing> hearings = List.of(new SoundMixer.Hearing(HERE, List.of(new SoundMixer.Solo("a", motor, 0, 0, -10, 20, 0.8F, 1.2F, 1))),
 			new SoundMixer.Hearing(HERE, List.of()));
 		List<float[]> out = new ArrayList<>(List.of(new float[96000], new float[96000]));
 		int[] at = {0, 0};
@@ -224,6 +224,28 @@ class SoundMixerTest {
 		}
 		assertEquals(0.5 * 0.8 * 0.5 * Math.sqrt(0.5), tone(out.get(0), 0, 4800, 43200, 600), 0.004, "the first view hears it at its own pitch, without a break");
 		assertEquals(0, rms(out.get(1), 0, 0, 48000), 1e-6, "the other one nothing");
+	}
+
+	/** What's left of a tone of this pitch in a solo that has {@code treble} of its high tones left. */
+	private double left(double hz, float treble) {
+		Pcm tone = sound(48000, 1, 48000, i -> 0.3 * Math.sin(2 * Math.PI * hz * i / 48000));
+		return tone(mix(48000, 0, 1000 * MS, new SoundMixer(1), List.of(new SoundMixer.Hearing(HERE,
+			List.of(new SoundMixer.Solo("a", tone, 0, 0, -1, 0, 1, 1, treble)))))[0], 0, 9600, 38400, hz) / (0.3 * Math.sqrt(0.5));
+	}
+
+	@Test
+	void solosLoseTheirHighTones() {
+		for (double hz : new double[] {200, 1000, 5000, 12000}) assertEquals(1, left(hz, 1), 0.01, "nothing is taken off at " + hz);
+		assertEquals(0.35, left(5000, 0.35F), 0.01, "as OpenAL means it: the number is for 5000 Hz");
+		assertTrue(left(300, 0.35F) > 0.97, "low tones stay");
+		assertTrue(left(1000, 0.12F) > 0.85);
+		assertTrue(left(12000, 0.35F) < 0.17);
+		double last = 1;
+		for (double hz = 500; hz < 16000; hz *= 1.5) {
+			double now = left(hz, 0.12F);
+			assertTrue(now < last, "less and less of it: " + hz);
+			last = now;
+		}
 	}
 
 	@Test

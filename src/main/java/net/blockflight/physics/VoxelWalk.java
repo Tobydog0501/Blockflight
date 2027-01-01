@@ -52,6 +52,36 @@ public final class VoxelWalk {
 		exit = Math.min(nextX, Math.min(nextY, nextZ));
 	}
 
+	/** How much of the ray o + t d, t in from..to, is inside a box. */
+	public static double chord(double ox, double oy, double oz, double dx, double dy, double dz, double from, double to,
+		double x0, double y0, double z0, double x1, double y1, double z1) {
+		if (dx != 0) {
+			double p = (x0 - ox) / dx;
+			double q = (x1 - ox) / dx;
+			from = Math.max(from, Math.min(p, q));
+			to = Math.min(to, Math.max(p, q));
+		} else if (ox < x0 || ox > x1) {
+			return 0;
+		}
+		if (dy != 0) {
+			double p = (y0 - oy) / dy;
+			double q = (y1 - oy) / dy;
+			from = Math.max(from, Math.min(p, q));
+			to = Math.min(to, Math.max(p, q));
+		} else if (oy < y0 || oy > y1) {
+			return 0;
+		}
+		if (dz != 0) {
+			double p = (z0 - oz) / dz;
+			double q = (z1 - oz) / dz;
+			from = Math.max(from, Math.min(p, q));
+			to = Math.min(to, Math.max(p, q));
+		} else if (oz < z0 || oz > z1) {
+			return 0;
+		}
+		return Math.max(0, to - from);
+	}
+
 	/**
 	 * {@code n} directions spread evenly over the sphere (a Fibonacci lattice), as x, y, z triples.
 	 */

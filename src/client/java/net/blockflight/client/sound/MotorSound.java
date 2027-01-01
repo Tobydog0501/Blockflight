@@ -16,7 +16,7 @@ import net.minecraft.util.RandomSource;
  * <p>
  * Minecraft fixes a sound's range when it starts (start volume, at least 1, times the sound's attenuation distance)
  * and fades it linearly to silence there. This starts at a volume under 1, so the range is exactly the
- * {@code attenuation_distance} of the frame's event in assets/blockflight/sounds.json.
+ * {@code attenuation_distance} of the frame's event in assets/blockflight/sounds.json. On the way there it gets quieter faster than that: {@link net.blockflight.audio.Outdoors}.
  */
 final class MotorSound extends AbstractTickableSoundInstance {
 	/** Where a drone is heard from: from outside, wherever that is, or in its own FPV picture, where the frame's hum is loudest. */
@@ -29,6 +29,7 @@ final class MotorSound extends AbstractTickableSoundInstance {
 	private final Motors motors;
 	private final boolean high;
 	final Place place;
+	private float treble = 1;
 
 	MotorSound(Motors motors, boolean high, Place place) {
 		super(event(motors.drone().frame(), high, place), SoundSource.NEUTRAL, RandomSource.create());
@@ -63,11 +64,16 @@ final class MotorSound extends AbstractTickableSoundInstance {
 		}
 		follow();
 		volume = motors.volume(high, place);
+		float now = motors.treble(place);
+		if (Math.abs(now - treble) > 0.004F) {
+			treble = now;
+			SoundFilter.set(this, now);
+		}
 	}
 
 	@Override
 	public String toString() {
-		return String.format(Locale.ROOT, "%s %s %.3f %.3f", high ? "high" : "low", place.id, volume, pitch);
+		return String.format(Locale.ROOT, "%s %s %.3f %.3f %.3f", high ? "high" : "low", place.id, volume, pitch, treble);
 	}
 
 	/** A client-only event (in sounds.json, not the registry). */
@@ -79,10 +85,7 @@ final class MotorSound extends AbstractTickableSoundInstance {
 		return Blockflight.id("motor." + frame.id + (high ? ".high." : ".low.") + place.id);
 	}
 
-	/**
-	 * How far the motors are heard, in blocks: the volume fades linearly to silence there, so a 3" is still at half
-	 * volume 20 blocks away. Must match the {@code attenuation_distance} in assets/blockflight/sounds.json.
-	 */
+	/** How far the motors are heard, in blocks. Must match the {@code attenuation_distance} in assets/blockflight/sounds.json. */
 	static int range(Frame frame) {
 		return switch (frame) {
 			case THREE -> 40;

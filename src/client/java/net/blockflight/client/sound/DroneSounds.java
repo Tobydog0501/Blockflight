@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.blockflight.audio.Ears;
 import net.blockflight.audio.Pcm;
 import net.blockflight.audio.SoundMixer;
 import net.blockflight.block.entity.AlarmBlockEntity;
@@ -37,6 +38,7 @@ public final class DroneSounds {
 		if (mc.level == null) {
 			MOTORS.clear();
 			SIRENS.clear();
+			SoundPath.clearCache();
 			return;
 		}
 		// Drones and alarms of another level aren't marked removed when we leave it.
@@ -63,6 +65,11 @@ public final class DroneSounds {
 		boolean lost = motors.lost(sounds);
 		if (lost) motors.silence(sounds); // whatever is left of them: they start again together
 		return lost;
+	}
+
+	/** The player's ears. */
+	public static Ears ears() {
+		return Motors.ears();
 	}
 
 	/** For a recording: the samples of all motor sounds around. */
@@ -105,10 +112,16 @@ public final class DroneSounds {
 		return MotorSound.event(frame, high, onboard ? MotorSound.Place.ONBOARD : MotorSound.Place.OUTSIDE);
 	}
 
-	/** The loops that play for a drone, each as "low onboard 0.210 1.300": volume and pitch (for the game test). */
+	/** The loops that play for a drone, each as "low onboard 0.210 1.300 1.000": volume, pitch and what's left of the high tones (for the game test). */
 	public static List<String> motorLoops(DroneEntity drone) {
 		Motors motors = MOTORS.get(drone.getId());
 		return motors == null ? List.of() : motors.loops();
+	}
+
+	/** What OpenAL's filter leaves of the high tones of a drone that's heard from outside, as it was last told, or 1 if it has no filters (for the game test). */
+	public static double filtered(DroneEntity drone) {
+		Motors motors = MOTORS.get(drone.getId());
+		return motors == null ? 1 : motors.filtered();
 	}
 
 	public static int motorRange(Frame frame) {

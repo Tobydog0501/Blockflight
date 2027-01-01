@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.blockflight.audio.Ears;
+import net.blockflight.audio.Outdoors;
 import net.blockflight.audio.Pcm;
 import net.blockflight.audio.SoundMixer;
 import net.blockflight.client.config.ClientConfig;
@@ -24,7 +25,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The sound of one drone's four motors. How fast they turn sets how high it is, and which of two loops is heard: Minecraft plays a sound at most twice as fast or
  * half as fast, and real motors change more than that between idling and full throttle. The two loops play side by side, and one fades into the other. Somebody
- * who listens with the drone's own microphone hears another pair. Flying past, it drops in pitch ({@link Doppler}).
+ * who listens with the drone's own microphone hears another pair. Flying past, it drops in pitch ({@link Doppler}), and how far away, behind them or behind a wall
+ * it is changes how it sounds to somebody ({@link Outdoors}).
  */
 final class Motors {
 	/** How fast the motors turn when they idle, as a part of their full revs. */
@@ -39,21 +41,46 @@ final class Motors {
 	private static final float CHANGE_TICKS = 4;
 	/** The motors are never quite steady: up to about this much, so that the loops never sound the same twice. */
 	private static final double RESTLESS = 0.005;
+	/** How often (ticks) it's looked whether something is in the way of the sound. */
+	private static final int LOOK_TICKS = 4;
 
 	private final DroneEntity drone;
 	private final List<MotorSound> sounds = new ArrayList<>(4);
-	private final Doppler doppler = new Doppler();
 	private final RandomSource random = RandomSource.create();
 	private float motor;
 	private float asked;
 	private double revs = IDLE;
 	private double drift;
-	private double shift = 1;
+	private final Listener player = new Listener();
 	/** How much of it is heard on board, 0..1. */
 	private float onboard;
-	/** The Doppler effect for each view of a recording. */
-	private final List<Doppler> filmed = new ArrayList<>();
-	private double[] filmShift = {};
+	/** The views of a recording, each with ears of its own. */
+	private final List<Listener> filmed = new ArrayList<>();
+	private int views;
+
+	/** How its sound gets to one pair of ears: the player's, or a view's in a recording. */
+	private final class Listener {
+		private final Doppler doppler = new Doppler();
+		private final Outdoors way = new Outdoors();
+		/** What the Doppler effect multiplies the pitch by. */
+		private double shift = 1;
+		private double covered;
+		private int lookIn;
+
+		void tick(Ears ears) {
+			double x = drone.getX();
+			double y = drone.getY() + DroneEntity.CENTER_OFFSET;
+			double z = drone.getZ();
+			double distance = ears.distance(x, y, z);
+			// Higher coming at you, lower going away. The pilot's own ears usually fly along, so they hear no change.
+			shift = doppler.tick(distance);
+			if (--lookIn <= 0 && distance < MotorSound.range(drone.frame())) {
+				lookIn = LOOK_TICKS;
+				covered = SoundPath.covered(drone.level(), new Vec3(ears.x(), ears.y(), ears.z()), new Vec3(x, y, z));
+			}
+			way.tick(distance, ears.ahead(x, y, z), covered);
+		}
+	}
 
 	Motors(DroneEntity drone) {
 		this.drone = drone;
@@ -84,9 +111,7 @@ final class Motors {
 		revs = IDLE + (1 - IDLE) * motor;
 		drift += (random.nextGaussian() * RESTLESS - drift) * 0.12;
 		onboard = Mth.clamp(onboard + (heardOnboard() ? 1 : -1) / CHANGE_TICKS, 0, 1);
-		// Higher coming at you, lower going away. The pilot's own ears usually fly along, so they hear no change.
-		Vec3 ears = FpvSession.listener();
-		shift = doppler.tick(drone.position().distanceTo(ears));
+		player.tick(ears());
 		sounds.removeIf(MotorSound::isStopped);
 		for (Place place : Place.values()) {
 			if (share(place) > 0 && sounds.stream().noneMatch(s -> s.place == place)) {
@@ -127,8 +152,20 @@ final class Motors {
 		return sounds.stream().filter(s -> !s.isStopped()).map(MotorSound::toString).toList();
 	}
 
+	double filtered() {
+		return sounds.stream().filter(s -> !s.isStopped() && s.place == Place.OUTSIDE).mapToDouble(SoundFilter::read).min().orElse(1);
+	}
+
 	float pitch(boolean high) {
-		return pitch(high, shift);
+		return pitch(high, player.shift);
+	}
+
+	/** Where the player listens from. */
+	static Ears ears() {
+		Vec3 at = FpvSession.listener();
+		Vec3 right = FpvSession.listenerRight();
+		Vec3 ahead = FpvSession.listenerAhead();
+		return new Ears(at.x, at.y, at.z, right.x, right.y, right.z, ahead.x, ahead.y, ahead.z);
 	}
 
 	private float pitch(boolean high, double shift) {
@@ -147,32 +184,37 @@ final class Motors {
 		}
 	}
 
-	/** Every tick of a recording: how its views move against it. */
-	void film(List<Ears> views) {
-		while (filmed.size() < views.size()) filmed.add(new Doppler());
-		filmShift = new double[views.size()];
-		for (int i = 0; i < filmShift.length; i++) {
-			filmShift[i] = filmed.get(i).tick(drone.position().distanceTo(new Vec3(views.get(i).x(), views.get(i).y(), views.get(i).z())));
-		}
+	/** Every tick of a recording: where its views' ears are. */
+	void film(List<Ears> ears) {
+		while (filmed.size() < ears.size()) filmed.add(new Listener());
+		views = ears.size();
+		for (int i = 0; i < views; i++) filmed.get(i).tick(ears.get(i));
 	}
 
 	/** What one view of a recording hears of it. volume: how loud the player has such sounds. */
 	List<SoundMixer.Solo> solos(int index, ClientConfig.@Nullable CameraView view, float volume) {
 		FpvSession s = FpvSession.get();
 		Place place = FilmSound.onboard(view, heardOnboard(), drone == s.drone()) ? Place.ONBOARD : Place.OUTSIDE;
+		Listener there = index < views ? filmed.get(index) : player; // (until the next tick)
+		boolean onboard = place == Place.ONBOARD;
 		List<SoundMixer.Solo> out = new ArrayList<>(2);
 		for (int high = 0; high < 2; high++) {
 			Pcm sound = SoundTap.load(MotorSound.id(drone.frame(), high == 1, place));
 			if (sound == null) continue;
-			double shift = index < filmShift.length ? filmShift[index] : 1;
 			out.add(new SoundMixer.Solo(drone.getId() + (high == 1 ? " high " : " low ") + place, sound, drone.getX(), drone.getY(), drone.getZ(),
-				place == Place.ONBOARD ? 0 : MotorSound.range(drone.frame()), (float) loudness(high == 1, place) * volume, pitch(high == 1, shift)));
+				onboard ? 0 : MotorSound.range(drone.frame()), (float) (loudness(high == 1, place) * (onboard ? 1 : there.way.loud())) * volume,
+				pitch(high == 1, there.shift), onboard ? 1 : (float) there.way.treble()));
 		}
 		return out;
 	}
 
 	float volume(boolean high, Place place) {
-		return (float) (Math.sqrt(share(place)) * loudness(high, place));
+		return (float) (Math.sqrt(share(place)) * loudness(high, place) * (place == Place.ONBOARD ? 1 : player.way.loud()));
+	}
+
+	/** What's left of its high tones for the player who hears it from there, 0..1. */
+	float treble(Place place) {
+		return place == Place.ONBOARD ? 1 : (float) player.way.treble();
 	}
 
 	/** How loud a loop is for somebody who hears it from there. */
