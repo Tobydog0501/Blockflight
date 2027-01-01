@@ -53,7 +53,7 @@ game again. *Don't tell me again until the next version* silences that one versi
 switches all of it off. To find out, the game asks GitHub once at each start. It sends nothing about you or your game (GitHub sees your IP
 address, as with any web page), and with the notice off it doesn't ask. Versions before 0.9.6 can't tell you.
 
-**On a server** with 0.11 everybody needs 0.11 (0.11.0, 0.11.1 and 0.11.2 go together), because that has new items. The other way round it works: with 0.11 you can still
+**On a server** with 0.11 everybody needs 0.11 (0.11.0 to 0.11.3 go together), because that has new items. The other way round it works: with 0.11 you can still
 join a server that has 0.9.x or 0.10.x, only without what's new. So update your own game first, and then the server.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
