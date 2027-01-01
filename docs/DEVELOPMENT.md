@@ -62,7 +62,7 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, multiplayer, mobs, 0.8, 0.10, 0.11, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=0.10 BLOCKFLIGHT_PARTS=nets,fiber SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.10 (fixes, pilot, motors, nets, fiber, film)
-BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder, fiber, crews, villager, lists, far, parked)
+BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder, fiber, crews, villager, lists, far, parked, mouse)
 BLOCKFLIGHT_SKIP=views,0.10,0.11 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # everything but these, which can run beside it
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
@@ -227,6 +227,9 @@ The game test covers:
     fiber on, and with a name from an anvil.
   - `VillagerPilotTest`: what a villager takes and gives back, scouting (what glows and what doesn't, the report about a crew, on and off), drones of each warhead sent to where the
     player points with the radio (through the player's own game), when he refuses, his death, and his chunk unloaded in mid-flight;
+  - `MouseTest`: flying with keyboard and mouse, by pressing the keys and moving the mouse: angle mode from the start, turning, tilting, letting go with the wheel, A and D, acro and back,
+    an open screen, GPS Rescue, the two settings, the player's own view afterwards, and that a radio's pilot notices none of it (screenshots `110-*` on). How a quad follows the mouse is a unit
+    test (`MouseFlightTest`);
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -262,6 +265,8 @@ Notes for porting:
   `SdlJoystickBackend` or `GlfwJoystickBackend`. The SDL backend starts SDL's joystick subsystem itself, because
   Minecraft only initializes video.
 - Key constants are `InputConstants.KEY_*` (SDL scancodes on 26.x, GLFW key codes on 1.21.x).
+- **The mouse in the goggles** (`MouseHandlerMixin`): Minecraft adds up its movement and turns the player with it once per frame, right before it draws. We take it there, for
+  `physics/MouseFlight` or for nothing. 1.20.1 also does that after every movement, and sets the sum back to zero in the method that we cancel.
 - **Betaflight's settings** (`betaflight/CliDump`) know nothing of Minecraft. When a new Betaflight comes out, compare its `cli/settings.c` (names), `fc/controlrate_profile.c` and
   `flight/pid.c` (defaults, which a `diff` leaves out), `osd/osd.h` (how an element's place is stored) and `fc/rc.c` (the curves) with what's in there.
 - **Extra pictures of a recording** (`record/ExtraViews`): right before the game draws the screen, `GameRendererMixin.blockflight$drawWorld` draws the world

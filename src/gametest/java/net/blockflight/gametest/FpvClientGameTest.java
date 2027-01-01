@@ -383,6 +383,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		parts.put("lists", () -> Screens.scrolling(ctx));
 		parts.put("far", () -> FarFlightTest.run(ctx, world));
 		parts.put("parked", () -> ParkedTest.run(ctx, world));
+		parts.put("mouse", () -> MouseTest.run(ctx, world));
 		chosen(ctx, "0.11", parts);
 	}
 
