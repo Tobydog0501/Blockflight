@@ -117,7 +117,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			world.getServer().runOnServer(FpvClientGameTest::noFairPlay);
 			ctx.waitTicks(40);
 			inWorld = world;
-			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.8 / 0.10 / 0.11 / hitboxes / kamikaze (freecam, update, multiplayer: above): just that part (quicker when working on it).
+			// BLOCKFLIGHT_TEST_ONLY=mobs / radar / interceptor / views / 0.6 / 0.8 / 0.10 / 0.11 / 0.12 / hitboxes / kamikaze (freecam, update, multiplayer: above): just that part (quicker when working on it).
 			// looks: pictures of every drone, item and block, only on request.
 			if ("looks".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				Looks.run(ctx, world);
@@ -132,6 +132,12 @@ public class FpvClientGameTest implements FabricClientGameTest {
 				ctx.waitTicks(5);
 				hitboxes(ctx, world);
 				shootDown(ctx, world);
+				return;
+			}
+			if ("0.6".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				world.getServer().runCommand("give @a blockflight:radio");
+				ctx.waitTicks(5);
+				zeroSix(ctx, world);
 				return;
 			}
 			if ("0.8".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
@@ -158,6 +164,11 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			}
 			if ("0.11".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
 				zeroEleven(ctx, world);
+				allRight();
+				return;
+			}
+			if ("0.12".equals(System.getenv("BLOCKFLIGHT_TEST_ONLY"))) {
+				zeroTwelve(ctx, world);
 				allRight();
 				return;
 			}
@@ -270,6 +281,7 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			part(ctx, "views", () -> ViewsTest.run(ctx, world));
 			zeroTen(ctx, world);
 			zeroEleven(ctx, world);
+			zeroTwelve(ctx, world);
 		}
 		inWorld = null;
 
@@ -385,6 +397,14 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		parts.put("parked", () -> ParkedTest.run(ctx, world));
 		parts.put("mouse", () -> MouseTest.run(ctx, world));
 		chosen(ctx, "0.11", parts);
+	}
+
+	/** What's new in 0.12.0. BLOCKFLIGHT_PARTS=round picks some of it. */
+	private void zeroTwelve(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		java.util.Map<String, Runnable> parts = new java.util.LinkedHashMap<>();
+		parts.put("round", () -> RoundTest.run(ctx, world));
+		parts.put("scout", () -> ScoutTest.run(ctx, world));
+		chosen(ctx, "0.12", parts);
 	}
 
 	private void chosen(ClientGameTestContext ctx, String version, java.util.Map<String, Runnable> parts) {
@@ -3123,8 +3143,8 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
 		net.blockflight.registry.ModItems.creativeTabItems(items::add);
 		// 4 drones, 4 LiPos, props, dropper, 2 VTXs, 3 types x 8 TNT, creative warhead, goggles, radio, 2 jammers, radar, its map, screen and alarm, interceptor and missile,
-		// fiber spool, antenna mast and net, direction finder and enemy crew.
-		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4 + 2 + 3 + 2, "the Blockflight tab should list 52 items, got " + items.size());
+		// fiber spool, antenna mast and net, direction finder and enemy crew, scout component, dummies with 1 to 8 sand and handheld radar.
+		assertTrue(items.size() == 4 + 4 + 2 + 2 + 24 + 1 + 4 + 4 + 2 + 3 + 2 + 1 + 8 + 1, "the Blockflight tab should list 62 items, got " + items.size());
 		assertTrue(net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(net.blockflight.registry.ModTabs.MAIN_KEY),
 			"the Blockflight tab is registered");
 	}

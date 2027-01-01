@@ -190,6 +190,16 @@ abstract class TestSite {
 		});
 	}
 
+	final void clearOverlay() {
+		ctx.runOnClient(mc -> {
+			//? if >=26.1 {
+			mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.empty(), false);
+			//?} else {
+			/*mc.gui.setOverlayMessage(net.minecraft.network.chat.Component.empty(), false);
+			*///?}
+		});
+	}
+
 	static Object read(Object of, String field) {
 		for (Class<?> c = of.getClass(); c != null; c = c.getSuperclass()) {
 			try {
