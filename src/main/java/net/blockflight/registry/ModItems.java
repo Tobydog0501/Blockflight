@@ -12,7 +12,6 @@ import net.blockflight.item.FiberSpoolItem;
 import net.blockflight.item.HandheldJammerItem;
 import net.blockflight.item.HintBlockItem;
 import net.blockflight.item.HintItem;
-import net.blockflight.item.MissileItem;
 import net.blockflight.item.DroneItem;
 import net.blockflight.item.DroneNetItem;
 import net.blockflight.item.RadarLinkedBlockItem;
@@ -128,7 +127,8 @@ public final class ModItems {
 		/*new Item.Properties());
 		*///?}
 	/** Right-click a Drone Interceptor to load it. */
-	public static final Item INTERCEPTOR_MISSILE = register("interceptor_missile", MissileItem::new, new Item.Properties().stacksTo(8));
+	public static final Item INTERCEPTOR_MISSILE = register("interceptor_missile", p -> new HintItem(p, "tooltip.blockflight.interceptor_missile"),
+		new Item.Properties().stacksTo(8));
 
 	/** Beeps faster and higher the better it points at a pilot's radio. */
 	public static final Item DIRECTION_FINDER = register("direction_finder", DirectionFinderItem::new, new Item.Properties().stacksTo(1));

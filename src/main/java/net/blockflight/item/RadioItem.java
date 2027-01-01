@@ -1,12 +1,9 @@
 package net.blockflight.item;
 
 import java.util.function.Consumer;
-import net.blockflight.Blockflight;
-import net.blockflight.block.AntennaMastBlock;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.npc.VillagerPilots;
 import net.blockflight.registry.ItemData;
-import net.blockflight.registry.ModBlocks;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModItems;
 import net.minecraft.ChatFormatting;
@@ -32,7 +29,6 @@ import net.minecraft.world.item.component.TooltipDisplay;
 //?} else {
 /*import java.util.List;
 *///?}
-import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 
@@ -144,24 +140,6 @@ public class RadioItem extends Item {
 		} else if (used % 5 == 0) {
 			level.playSound(null, player.getX(), player.getEyeY(), player.getZ(), SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.PLAYERS, 0.4F, 1.2F + 0.04F * used);
 		}
-	}
-
-	/** Links the radio to the Antenna Mast that was clicked. */
-	@Override
-	public InteractionResult useOn(UseOnContext context) {
-		Level level = context.getLevel();
-		BlockPos pos = context.getClickedPos();
-		if (!level.getBlockState(pos).is(ModBlocks.ANTENNA_MAST)) {
-			return super.useOn(context);
-		}
-		if (!level.isClientSide()) {
-			ItemData.set(context.getItemInHand(), ModComponents.LINKED_ANTENNA, GlobalPos.of(level.dimension(), pos.immutable()));
-			if (context.getPlayer() != null) {
-				Blockflight.overlay(context.getPlayer(), Component.translatable("message.blockflight.mast_linked", AntennaMastBlock.REACH));
-			}
-			level.playSound(null, pos, SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.BLOCKS, 0.6F, 1.6F);
-		}
-		return InteractionResult.SUCCESS;
 	}
 
 	@Override

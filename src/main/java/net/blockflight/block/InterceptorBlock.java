@@ -12,9 +12,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 //?}
 import net.minecraft.world.Containers;
-//? if <1.20.5 {
-/*import net.minecraft.world.InteractionHand;
-*///?}
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.WorldlyContainer;
@@ -218,16 +215,30 @@ public class InterceptorBlock extends RadarLinkedBlock implements WorldlyContain
 		return true;
 	}
 
+	/** A missile in the hand goes into an empty tube, and a map gets linked to its radar. */
+	@Override
+	protected boolean useItem(ItemStack stack, Level level, BlockPos pos, BlockState state, Player player) {
+		if (!stack.is(ModItems.INTERCEPTOR_MISSILE)) {
+			return super.useItem(stack, level, state.getValue(HALF) == DoubleBlockHalf.LOWER ? pos : pos.below(), state, player);
+		}
+		if (!level.isClientSide()) {
+			boolean loaded = load(level, pos);
+			if (loaded && !player.getAbilities().instabuild) {
+				stack.shrink(1);
+			}
+			Blockflight.overlay(player, loaded
+				? Component.translatable("message.blockflight.interceptor_loaded", level.getBlockState(pos).getValue(MISSILES), TUBES)
+				: Component.translatable("message.blockflight.interceptor_full"));
+		}
+		return true;
+	}
+
 	/** An empty hand takes one out. */
 	@Override
-	//? if >=1.20.5 {
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-	//?} else {
-	/*public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-		if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
-	*///?}
-		// Minecraft asks this with something in the hand too, before that's used: a missile to load (in either hand), or a block to place here.
-		if (!player.getMainHandItem().isEmpty() || player.getOffhandItem().is(ModItems.INTERCEPTOR_MISSILE)) {
+		// Minecraft asks this with something in the hand too, before that's used: a missile to load or a map to link (in either hand), or a block to place here.
+		ItemStack other = player.getOffhandItem();
+		if (!player.getMainHandItem().isEmpty() || other.is(ModItems.INTERCEPTOR_MISSILE) || other.is(ModItems.RADAR_MAP)) {
 			return InteractionResult.PASS;
 		}
 		if (!level.isClientSide()) {

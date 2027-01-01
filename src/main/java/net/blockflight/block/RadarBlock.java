@@ -5,13 +5,11 @@ import net.blockflight.block.entity.RadarBlockEntity;
 import net.blockflight.item.RadarLink;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-//? if <1.20.5 {
-/*import net.minecraft.world.InteractionHand;
-*///?}
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -38,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  * one of them is an enemy. Those are the drones that belong neither to its owner nor to someone in their scoreboard team; with an
  * empty hand its owner can switch it to every drone, and back.
  */
-public class RadarBlock extends Block implements EntityBlock {
+public class RadarBlock extends ItemUseBlock implements EntityBlock {
 	public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
 	private static final VoxelShape SHAPE = Shapes.or(
 		Block.box(1, 0, 1, 15, 4, 15), Block.box(6, 4, 6, 10, 9, 10), Block.box(1, 9, 5, 15, 16, 11));
@@ -67,14 +65,21 @@ public class RadarBlock extends Block implements EntityBlock {
 		}
 	}
 
+	/** A map, a screen, an alarm or an interceptor in the hand gets linked to it. */
+	@Override
+	protected boolean useItem(ItemStack stack, Level level, BlockPos pos, BlockState state, Player player) {
+		if (!RadarLink.links(stack)) {
+			return false;
+		}
+		if (!level.isClientSide()) {
+			RadarLink.link(stack, level, pos, player, GlobalPos.of(level.dimension(), pos.immutable()));
+		}
+		return true;
+	}
+
 	/** The switch: are the drones of its owner and their team friends, or is every drone an enemy? */
 	@Override
-	//? if >=1.20.5 {
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-	//?} else {
-	/*public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-		if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
-	*///?}
 		// Minecraft asks this with something in the hand too, before that's used: it may be about to be linked or placed here.
 		if (!player.getMainHandItem().isEmpty() || RadarLink.links(player.getOffhandItem())) {
 			return InteractionResult.PASS;
