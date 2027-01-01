@@ -18,6 +18,8 @@
 		"ThrownPotionMixin",
 		"TrackedEntityMixin",
 		"VillagerMixin",
+		"compat.TaczHitboxMixin",
+		"compat.TaczPathMixin",
 		"compat.TaczSoundMixin"
 	],
 	"injectors": {

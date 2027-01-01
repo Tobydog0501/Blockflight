@@ -149,6 +149,18 @@ public final class DroneHitboxes {
 		return arrow || !Float.isFinite(damage) ? 1 : Math.max(0.1F, Math.min(1, damage / 10));
 	}
 
+	/** How far (blocks) from its middle the drone reaches, however it's turned. */
+	double reach() {
+		double far = 0;
+		for (Box b : boxes) {
+			double x = Math.max(-b.x0, b.x1);
+			double y = Math.max(-b.y0, b.y1);
+			double z = Math.max(-b.z0, b.z1);
+			far = Math.max(far, Math.sqrt(x * x + y * y + z * z));
+		}
+		return far;
+	}
+
 	/** The boxes, the frame's first. */
 	public List<Box> boxes() {
 		return boxes;

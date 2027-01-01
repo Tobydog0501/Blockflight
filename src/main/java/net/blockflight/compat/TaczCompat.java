@@ -1,18 +1,30 @@
 package net.blockflight.compat;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import net.blockflight.Blockflight;
+import net.blockflight.entity.DroneEntity;
 import net.blockflight.platform.Platform;
+import net.blockflight.server.PilotSessions;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Talks to TaCZ (Timeless and Classics Zero, guns; NeoForge) by reflection, so the mod has no build dependency on it
  * and a changed TaCZ API only turns this off. Lets a mob holding a TaCZ gun (e.g. a pillager armed by an add-on) fire it
- * at a drone: TaCZ gives every {@code LivingEntity} its {@code IGunOperator} API.
+ * at a drone: TaCZ gives every {@code LivingEntity} its {@code IGunOperator} API. And lets players' bullets hit a drone where they see it.
  */
 public final class TaczCompat {
 	private static final boolean LOADED = Platform.isModLoaded("tacz");
@@ -33,6 +45,11 @@ public final class TaczCompat {
 	private static @Nullable Method bolt;
 	private static @Nullable Method getCacheProperty;
 	private static @Nullable Method getCache;
+
+	/** What TaCZ found on a bullet's path: made of the entity, where it's hit, and whether in the head. */
+	private static @Nullable Constructor<?> hitResult;
+	private static @Nullable Method getHitPos;
+	private static @Nullable Method getHitEntity;
 
 	/** How a gun's bullets fly: speed (blocks/tick), gravity (blocks/tick²), friction (fraction of speed lost per tick). */
 	public record Bullet(double speed, double gravity, double friction) {
@@ -127,6 +144,62 @@ public final class TaczCompat {
 		}
 	}
 
+	/** Whether that's a bullet of TaCZ's. */
+	public static boolean isBullet(Entity entity) {
+		return LOADED && "tacz".equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace());
+	}
+
+	/** A player's bullet flies from one point to the other and hits {@code found} (null: nothing). If a drone was in its way before that, as they saw it: that one. */
+	public static @Nullable Object droneBefore(Projectile bullet, Vec3 from, Vec3 to, @Nullable Object found) {
+		if (!available()) return found;
+		try {
+			Object first = found;
+			double nearest = found == null ? Double.POSITIVE_INFINITY : from.distanceToSqr((Vec3) getHitPos.invoke(found));
+			for (Object hit : drones(bullet, from, to)) {
+				double distance = from.distanceToSqr((Vec3) getHitPos.invoke(hit));
+				if (distance < nearest) {
+					nearest = distance;
+					first = hit;
+				}
+			}
+			return first;
+		} catch (Throwable t) {
+			fail(t);
+			return found;
+		}
+	}
+
+	/** The same for a bullet that goes through what it hits: everything in its way, with the drones. */
+	public static List<Object> withDrones(Projectile bullet, Vec3 from, Vec3 to, List<Object> found) {
+		if (!available()) return found;
+		try {
+			List<Object> all = new ArrayList<>(found);
+			for (Object hit : drones(bullet, from, to)) {
+				Object drone = getHitEntity.invoke(hit);
+				boolean known = false;
+				for (Object f : found) known |= getHitEntity.invoke(f) == drone;
+				if (!known) all.add(hit);
+			}
+			return all.size() == found.size() ? found : all;
+		} catch (Throwable t) {
+			fail(t);
+			return found;
+		}
+	}
+
+	/** The drones in the air that were in a player's line of fire as they saw them, each as what TaCZ makes of a hit. */
+	private static List<Object> drones(Projectile bullet, Vec3 from, Vec3 to) throws ReflectiveOperationException {
+		if (!(bullet.level() instanceof ServerLevel level) || !(bullet.getOwner() instanceof ServerPlayer shooter)) return List.of();
+		List<Object> hits = new ArrayList<>(0);
+		AABB path = new AABB(from, to);
+		for (DroneEntity drone : PilotSessions.airborneDrones(level)) {
+			AABB seen = drone.seenBy(shooter);
+			Vec3 at = seen.intersects(path) ? seen.clip(from, to).orElse(null) : null;
+			if (at != null) hits.add(hitResult.newInstance(drone, at, false));
+		}
+		return hits;
+	}
+
 	private static void call(@Nullable Method method, LivingEntity mob, Object... args) {
 		if (!available()) {
 			return;
@@ -164,6 +237,10 @@ public final class TaczCompat {
 			bolt = operator.getMethod("bolt");
 			getCacheProperty = operator.getMethod("getCacheProperty");
 			getCache = getCacheProperty.getReturnType().getMethod("getCache", String.class);
+			Class<?> hit = Class.forName("com.tacz.guns.entity.EntityKineticBullet$EntityResult", false, loader);
+			hitResult = hit.getConstructor(Entity.class, Vec3.class, boolean.class);
+			getHitPos = hit.getMethod("getHitPos");
+			getHitEntity = hit.getMethod("getEntity");
 			Blockflight.LOGGER.info("TaCZ found: mobs holding TaCZ guns shoot at drones too");
 		} catch (Throwable t) {
 			fail(t);

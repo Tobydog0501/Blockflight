@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.blockflight.Blockflight;
+import net.blockflight.compat.TaczCompat;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.item.BatteryItem;
 import net.blockflight.item.DroneItem;
@@ -222,6 +223,14 @@ public class DroneEntity extends Entity {
 
 	/** Where it can be hit, or null if that has to be worked out again. The Entity constructor asks for it already. */
 	private @Nullable DroneHitboxes hitboxes;
+	private final DroneTrail trail = new DroneTrail();
+	/**
+	 * How many ticks ago a drone was where a bullet meets it that was aimed right, without any ping: on the shooter's screen it's that far behind, as their game moves it
+	 * smoothly from one point to the next ({@code lerpTo}). Measured with a real game and TaCZ: 2 to 4. And the longest ping (ms) that's made up for, or somebody with a bad
+	 * line could shoot at where drones have long been gone from.
+	 */
+	private static final double SEEN_LATER = 3;
+	private static final int MOST_PING = 300;
 	/** How much higher (blocks) it's shown, and can be hit, than where the physics have it, now and a tick ago ({@link #updateLift}). */
 	private double lift;
 	private double liftO;
@@ -229,6 +238,8 @@ public class DroneEntity extends Entity {
 	private int shotBy = -1;
 	private int shotTick;
 	private int shotPart;
+	/** The drone as that shot found it. */
+	private @Nullable DroneBox shotBox;
 	private float shotDamage;
 	private float shotLoss;
 
@@ -316,6 +327,19 @@ public class DroneEntity extends Entity {
 	*///?}
 		Quaternionfc q = getEntityData().get(DATA_ROTATION);
 		return DroneBox.of(hitboxes(), at.add(0, CENTER_OFFSET + lift, 0), new Quaterniond(q.x(), q.y(), q.z(), q.w()));
+	}
+
+	/**
+	 * Where a player sees it who looks at it from outside (server side): a little behind where it is ({@link SeenBox}). That's for shots that are as good as there at once; with
+	 * an arrow everybody has to aim ahead anyway.
+	 */
+	public AABB seenBy(ServerPlayer player) {
+		//? if >=1.20.2 {
+		int ping = player.connection.latency();
+		//?} else {
+		/*int ping = player.latency;
+		*///?}
+		return trail.isEmpty() ? getBoundingBox() : SeenBox.of(hitboxes(), trail, SEEN_LATER + Math.max(0, Math.min(MOST_PING, ping)) / 50.0);
 	}
 
 	/** The room it needs to be put down, an upright box around it that's bigger than the drone. */
@@ -520,6 +544,8 @@ public class DroneEntity extends Entity {
 	}
 
 	private void serverTick(ServerLevel level) {
+		// Before it moves: that's how it was just sent to the players.
+		trail.add(level.getGameTime(), getX(), getY() + CENTER_OFFSET + lift, getZ(), getEntityData().get(DATA_ROTATION));
 		if (inLava(level)) {
 			burn(level);
 			return;
@@ -1676,7 +1702,7 @@ public class DroneEntity extends Entity {
 	private int propShot(DamageSource source) {
 		Entity by = source.getDirectEntity();
 		DroneProfile hardware = frame().hardware();
-		if (by == null || isBurst(source) || !hardware.propDamage || hardware.invincible || !(getBoundingBox() instanceof DroneBox box)) {
+		if (by == null || isBurst(source) || !hardware.propDamage || hardware.invincible) {
 			return DroneHitboxes.NONE;
 		}
 		if (by.getId() == shotBy && tickCount == shotTick) {
@@ -1693,7 +1719,16 @@ public class DroneEntity extends Entity {
 			return DroneHitboxes.NONE;
 		}
 		Vec3 block = way.scale(1 / length);
-		shotPart = box.partOn(projectile ? at.subtract(block) : at, at.add(way).add(block), SHOT_REACH);
+		Vec3 from = projectile ? at.subtract(block) : at;
+		Vec3 to = at.add(way).add(block);
+		// A player's bullet was aimed at where they saw it.
+		AABB target = projectile && ((Projectile) by).getOwner() instanceof ServerPlayer shooter && TaczCompat.isBullet(by) ? seenBy(shooter) : getBoundingBox();
+		DroneBox box = target instanceof SeenBox seen ? seen.against(from, to) : target instanceof DroneBox now ? now : null;
+		if (box == null) {
+			return DroneHitboxes.NONE;
+		}
+		shotBox = box;
+		shotPart = box.partOn(from, to, SHOT_REACH);
 		shotBy = by.getId();
 		shotTick = tickCount;
 		shotDamage = 0;
@@ -1732,7 +1767,7 @@ public class DroneEntity extends Entity {
 			return true;
 		}
 		shotLoss += loss;
-		Vec3 at = getBoundingBox() instanceof DroneBox box ? box.middle(prop) : position();
+		Vec3 at = shotBox != null ? shotBox.middle(prop) : position();
 		propHealth[prop] = Math.max(0, propHealth[prop] - loss);
 		syncProps();
 		if (player != null) {
