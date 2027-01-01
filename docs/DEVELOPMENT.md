@@ -346,6 +346,9 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions
   (which also forward sounds, particles and explosions near a drone to its pilot, through `mixin/PlayerListMixin`,
   `mixin/ServerLevelMixin` and, with TaCZ, `mixin/compat/TaczSoundMixin`).
+- Entities near a drone: Minecraft sends monsters to players within 128 blocks of their *body*, other things from 64 to 512, all of it less with a lower Entity Distance.
+  `mixin/TrackedEntityMixin` lets a pilot count as standing at their drone if that's nearer (`PilotSessions.viewpoint`), and `mixin/EntityTrackingMixin` has it looked at again
+  whenever the drone comes into another chunk. Without that a flight ends where the drone itself is no longer sent, and a kamikaze flies through mobs its pilot's game doesn't know.
 - `src/main/java/net/blockflight/mixin/ChunkMapMixin`: against a bug of Minecraft 1.21.1 that can keep it on "Saving world" forever. Only in that build:
   `CommonMixinPlugin.getMixins` adds it there. When porting to another version, look whether `ChunkMap.scheduleUnload` still tries again without end.
 - `src/main/java/net/blockflight/{fabric,neoforge,platform}` and `src/client/java/net/blockflight/client/{fabric,neoforge,net}`:

@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import net.blockflight.Blockflight;
@@ -51,6 +52,7 @@ import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
 import net.blockflight.registry.ModEntities;
 import net.blockflight.registry.ModItems;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.resources.ResourceKey;
@@ -93,6 +95,9 @@ public final class PilotSessions {
 	/** A pilot holds the radio this far (blocks) below their eyes. */
 	private static final double RADIO_DOWN = 0.4;
 
+	/** The chunk that each pilot's drone was in when what's sent to them was last looked at. */
+	private static final Map<UUID, Long> LOOKED_FROM = new HashMap<>();
+
 	/** Drones let go of in the air, until they come to rest: a radar still sees them fall. */
 	private static final Set<UUID> FALLING = new HashSet<>();
 	/** A drone with its motors off that moves slower than this (blocks per tick, 1 m/s) isn't in the air. */
@@ -130,6 +135,7 @@ public final class PilotSessions {
 
 	public static void onDisconnect(ServerPlayer player) {
 		end(player, null);
+		LOOKED_FROM.remove(player.getUUID());
 		FreecamCheck.onDisconnect(player);
 		VillagerPilots.onDisconnect(player);
 	}
@@ -162,6 +168,7 @@ public final class PilotSessions {
 
 	public static void onServerStopped(MinecraftServer server) {
 		SESSIONS.clear();
+		LOOKED_FROM.clear();
 		FALLING.clear();
 		ThermobaricBlasts.clear();
 		Fibers.clear();
@@ -714,20 +721,65 @@ public final class PilotSessions {
 
 	// ------------------------------------------------------------------ hearing and seeing from the drone
 
+	/** The drone this player is flying in their level, if any. */
+	private static @Nullable DroneEntity flownBy(ServerPlayer player) {
+		if (SESSIONS.isEmpty()) {
+			return null;
+		}
+		Session session = SESSIONS.get(player.getUUID());
+		return session != null && level(player).getEntity(session.droneUuid) instanceof DroneEntity drone && !drone.isRemoved() ? drone : null;
+	}
+
 	/**
 	 * Squared distance from the drone this player is flying to a point, or +infinity when they aren't flying one in
 	 * their level. Vanilla sends sounds, particles and explosions only to players near them; a pilot's eyes and ears are
 	 * at the drone, so the mixins that do that count the drone's spot too.
 	 */
 	public static double droneDistanceSqr(ServerPlayer player, double x, double y, double z) {
-		if (SESSIONS.isEmpty()) {
-			return Double.POSITIVE_INFINITY;
+		DroneEntity drone = flownBy(player);
+		return drone != null ? drone.distanceToSqr(x, y, z) : Double.POSITIVE_INFINITY;
+	}
+
+	/**
+	 * Where a player is when it comes to what's sent to them of an entity: where they stand, or at their drone if that's nearer to it. Minecraft sends monsters
+	 * to players within 128 blocks and drones a few times as far, less with a lower Entity Distance. The pilot has to see what's around the drone, and always the
+	 * drone itself: their flight ends without it.
+	 */
+	public static Vec3 viewpoint(ServerPlayer player, Entity entity) {
+		Vec3 body = player.position();
+		DroneEntity drone = flownBy(player);
+		if (drone == null || horizontalDistance(drone, entity) >= horizontalDistance(player, entity)) {
+			return body;
 		}
-		Session session = SESSIONS.get(player.getUUID());
-		if (session == null || !(level(player).getEntity(session.droneUuid) instanceof DroneEntity drone) || drone.isRemoved()) {
-			return Double.POSITIVE_INFINITY;
+		//? if <1.20.2 {
+		/*// Later versions look themselves whether the player has the chunk that it's in.
+		if (!net.minecraft.server.level.ChunkMap.isChunkInRange(entity.chunkPosition().x, entity.chunkPosition().z, player.chunkPosition().x, player.chunkPosition().z,
+			level(player).getServer().getPlayerList().getViewDistance())) {
+			return body;
 		}
-		return drone.distanceToSqr(x, y, z);
+		*///?}
+		return drone.position();
+	}
+
+	/**
+	 * Every tick, after Minecraft has looked at who has come near what in this level: it only does that for entities and players who are in another section than before.
+	 * So this does it for pilots whose drone is in another chunk, and when a flight has begun or ended.
+	 */
+	public static void lookFromDrones(ServerLevel level, Iterable<?> tracked) {
+		if (SESSIONS.isEmpty() && LOOKED_FROM.isEmpty()) {
+			return;
+		}
+		for (ServerPlayer player : level.players()) {
+			DroneEntity drone = flownBy(player);
+			Long now = drone != null ? (Long) BlockPos.asLong(drone.getBlockX() >> 4, 0, drone.getBlockZ() >> 4) : null;
+			Long before = now != null ? LOOKED_FROM.put(player.getUUID(), now) : LOOKED_FROM.remove(player.getUUID());
+			if (Objects.equals(now, before)) {
+				continue;
+			}
+			for (Object entity : tracked) {
+				if (entity instanceof TrackedByPilots t) t.blockflight$look(player);
+			}
+		}
 	}
 
 	/**

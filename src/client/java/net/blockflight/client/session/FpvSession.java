@@ -113,6 +113,8 @@ public final class FpvSession {
 	private int pendingDroneId = -1;
 	/** How long the server has to say why the drone we flew is gone. */
 	private static final long REASON_NANOS = 1_000_000_000L;
+	/** After that long without a word from it, only our game has lost the drone. (A big blast can keep the server busy for a while before it says something.) */
+	private static final long SILENCE_NANOS = 2_000_000_000L;
 	/** When it was gone from the world while we flew it (System.nanoTime), or 0; and which one it was. */
 	private long vanishedNanos;
 	private @Nullable DroneEntity vanished;
@@ -239,6 +241,7 @@ public final class FpvSession {
 	}
 
 	public void requestToggle() {
+		vanishedNanos = 0; // whatever was the matter with the last flight: the server ends that when another one begins
 		if (active || pendingDroneId >= 0) {
 			requestExit();
 		} else if (useFreecam()) {
@@ -253,6 +256,7 @@ public final class FpvSession {
 		if (active || pendingDroneId >= 0) {
 			return;
 		}
+		vanishedNanos = 0;
 		if (useFreecam()) {
 			beginFreecam();
 		} else {
@@ -934,6 +938,17 @@ public final class FpvSession {
 			tryBegin();
 			if (pendingDroneId >= 0 && ++pendingTicks > PENDING_TIMEOUT_TICKS) {
 				requestExit();
+				overlay("message.blockflight.drone_lost");
+			}
+		}
+		if (vanishedNanos != 0 && System.nanoTime() - vanishedNanos >= SILENCE_NANOS) {
+			// The drone is still there, then: let go of it, or it would hang in the air for good.
+			boolean tell = kind == Kind.ENTITY && !active() && pendingDroneId < 0;
+			vanishedNanos = 0;
+			vanished = null;
+			if (tell) {
+				requestExit();
+				overlay("message.blockflight.drone_lost");
 			}
 		}
 		if (!active()) {

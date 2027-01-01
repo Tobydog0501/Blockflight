@@ -60,7 +60,7 @@ public final class ModEntities {
 		ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, Blockflight.id(name));
 		return Registry.register(BuiltInRegistries.ENTITY_TYPE, key, EntityType.Builder.<DroneEntity>of(DroneEntity::new, MobCategory.MISC)
 			.sized(DroneEntity.WIDTH, DroneEntity.HEIGHT)
-			.clientTrackingRange(16)
+			.clientTrackingRange(32) // as far as players: whoever watches its video needs it, too
 			.updateInterval(1)
 			//? if >=1.21.11 {
 			.build(key));
