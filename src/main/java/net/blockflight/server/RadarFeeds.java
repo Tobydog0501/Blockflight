@@ -1,9 +1,12 @@
 package net.blockflight.server;
 
+import java.util.List;
 import net.blockflight.block.entity.RadarBlockEntity;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.item.RadarMapItem;
 import net.blockflight.network.ModPayloads.RadarS2C;
+import net.blockflight.network.ModPayloads.Spot;
+import net.blockflight.network.ModPayloads.SpotsS2C;
 import net.blockflight.network.Net;
 import net.blockflight.registry.ItemData;
 import net.blockflight.registry.ModComponents;
@@ -40,9 +43,14 @@ public final class RadarFeeds {
 			if (map.isEmpty() || !Net.canSend(player, RadarS2C.TYPE)) {
 				continue;
 			}
-			RadarS2C picture = picture(level, BlockPos.ZERO, true, ItemData.get(map, ModComponents.LINKED_RADAR));
+			GlobalPos link = ItemData.get(map, ModComponents.LINKED_RADAR);
+			SpotsS2C spots = spots(level, BlockPos.ZERO, true, link);
+			RadarS2C picture = picture(level, BlockPos.ZERO, true, link, spots != null);
 			if (picture != null) {
 				Net.send(player, picture);
+			}
+			if (spots != null && Net.canSend(player, SpotsS2C.TYPE)) {
+				Net.send(player, spots);
 			}
 		}
 	}
@@ -53,6 +61,7 @@ public final class RadarFeeds {
 			return;
 		}
 		RadarS2C picture = null;
+		SpotsS2C spots = null;
 		double x = pos.getX() + 0.5;
 		double y = pos.getY() + 0.5;
 		double z = pos.getZ() + 0.5;
@@ -63,20 +72,31 @@ public final class RadarFeeds {
 				continue;
 			}
 			if (picture == null) {
-				picture = picture(level, pos, false, link);
+				spots = spots(level, pos, false, link);
+				picture = picture(level, pos, false, link, spots != null);
 				if (picture == null) {
 					return;
 				}
 			}
 			Net.send(player, picture);
+			if (spots != null && Net.canSend(player, SpotsS2C.TYPE)) {
+				Net.send(player, spots);
+			}
 		}
 	}
 
-	/** What this map or screen shows now, or null if it isn't due yet. */
-	private static @Nullable RadarS2C picture(ServerLevel level, BlockPos display, boolean handheld, @Nullable GlobalPos link) {
+	/** The enemies that scouts have marked for this map or screen, or null if there are none. The player's game forgets them by itself. */
+	private static @Nullable SpotsS2C spots(ServerLevel level, BlockPos display, boolean handheld, @Nullable GlobalPos link) {
+		RadarBlockEntity radar = RadarBlockEntity.find(level, link);
+		List<Spot> spots = radar == null ? List.of() : radar.spots(level);
+		return spots.isEmpty() ? null : new SpotsS2C(display, handheld, spots);
+	}
+
+	/** What this map or screen shows now, or null if it isn't due yet. {@code busy}: something else is on it. */
+	private static @Nullable RadarS2C picture(ServerLevel level, BlockPos display, boolean handheld, @Nullable GlobalPos link, boolean busy) {
 		long time = level.getGameTime();
 		RadarBlockEntity radar = RadarBlockEntity.find(level, link);
-		if ((radar == null || !radar.busy(time)) && time % IDLE_TICKS != 0) {
+		if ((radar == null || !radar.busy(time) && !busy) && time % IDLE_TICKS != 0) {
 			return null;
 		}
 		if (radar == null) {

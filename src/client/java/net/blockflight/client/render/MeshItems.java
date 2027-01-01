@@ -9,8 +9,10 @@ import java.util.function.Consumer;
 //?}
 import net.blockflight.Blockflight;
 import net.blockflight.item.DroneItem;
+import net.blockflight.item.DummyPayloadItem;
 import net.blockflight.item.WarheadItem;
 import net.blockflight.model.ObjModel;
+import net.blockflight.payload.DummyPayload;
 import net.blockflight.payload.Warhead;
 //? if <1.21.11 {
 /*import net.blockflight.registry.ModItems;
@@ -53,6 +55,8 @@ public final class MeshItems {
 	/** What the model needs to know about the item: a {@link DroneLook}, or for warheads which one and its size; null for everything else. */
 	private static @Nullable Object look(ItemStack stack) {
 		if (stack.getItem() instanceof DroneItem) return DroneLook.of(stack);
+		int sand = DummyPayloadItem.sand(stack);
+		if (sand > 0) return new WarheadLook(DroneLook.DUMMY, DroneLook.payloadScale(DummyPayload.grams(sand)));
 		Warhead w = WarheadItem.of(stack);
 		return w == null ? null : new WarheadLook(DroneLook.part(w.type(), w.isCreative()), DroneLook.payloadScale(w.grams()));
 	}
@@ -153,7 +157,7 @@ public final class MeshItems {
 		@Override
 		public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
 			String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-			String part = item.equals("payload_dropper") ? "dropper" : context == ItemDisplayContext.HEAD && item.equals("goggles") ? WORN : ITEM;
+			String part = item.equals("payload_dropper") ? "dropper" : item.equals("scout_component") ? "scout" : context == ItemDisplayContext.HEAD && item.equals("goggles") ? WORN : ITEM;
 			draw(mesh(item), part, look(stack), pose, Mesh.sink(buffers), light, overlay);
 		}
 	}
@@ -167,7 +171,7 @@ public final class MeshItems {
 	// The model of an item, where it isn't called the same (tools/gen_data.py has the same list for the newer versions).
 	private static String mesh(String item) {
 		if (item.startsWith("lipo_battery")) return item.equals("lipo_battery") ? "lipo_5in" : item.replace("lipo_battery", "lipo");
-		if (item.endsWith("_warhead") || item.equals("payload_dropper")) return "payloads";
+		if (item.endsWith("_warhead") || item.equals("payload_dropper") || item.equals("dummy_payload") || item.equals("scout_component")) return "payloads";
 		return item; // drones bring their own
 	}
 	*///?}

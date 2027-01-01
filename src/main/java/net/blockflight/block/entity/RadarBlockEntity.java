@@ -14,11 +14,13 @@ import net.blockflight.block.RadarBlock;
 import net.blockflight.block.RfBlocks;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.network.ModPayloads.Spot;
 import net.blockflight.physics.RfMaterial;
 import net.blockflight.radar.RadarBeam;
 import net.blockflight.radar.RadarTracks;
 import net.blockflight.registry.ModBlockEntities;
 import net.blockflight.server.PilotSessions;
+import net.blockflight.server.Scouts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 //? if >=1.20.5 && <1.21.11 {
@@ -199,6 +201,12 @@ public class RadarBlockEntity extends BlockEntity {
 		return echoes;
 	}
 
+	/** What the scouts of its owner and their team have marked, from its middle. */
+	public List<Spot> spots(ServerLevel level) {
+		PlayerTeam team = ownerName != null ? level.getScoreboard().getPlayersTeam(ownerName) : null;
+		return Scouts.spots(level, owner, team, getBlockPos().getX() + 0.5, getBlockPos().getZ() + 0.5);
+	}
+
 	private void learnOwnersName(ServerLevel level) {
 		ServerPlayer player = owner != null ? level.getServer().getPlayerList().getPlayer(owner) : null;
 		if (player != null && !player.getScoreboardName().equals(ownerName)) {
@@ -230,12 +238,12 @@ public class RadarBlockEntity extends BlockEntity {
 			drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ());
 	}
 
-	/** The world as the beam sees it. The radar itself isn't in its own way, and chunks that aren't loaded count as clear. */
-	private static RadarBeam.Field field(ServerLevel level, BlockPos radar) {
+	/** The world as the beam sees it. The radar itself (null: it isn't a block) isn't in its own way, and chunks that aren't loaded count as clear. */
+	public static RadarBeam.Field field(ServerLevel level, @Nullable BlockPos radar) {
 		LoadedBlocks blocks = new LoadedBlocks(level);
 		return (x, y, z) -> {
 			BlockState state = blocks.get(x, y, z);
-			if (state == null || (x == radar.getX() && y == radar.getY() && z == radar.getZ())) {
+			if (state == null || radar != null && x == radar.getX() && y == radar.getY() && z == radar.getZ()) {
 				return null;
 			}
 			RadarBeam.Cell cell = CELLS.get(state);

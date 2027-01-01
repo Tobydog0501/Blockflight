@@ -187,6 +187,12 @@ public class ServerRulesScreen extends SettingsScreen {
 			r.radarMinHeight + " blocks", "%.0f blocks", "Radars only see drones at least this far above them.");
 		number(s, "Radar detection time", () -> r.radarDelaySeconds, v -> r.radarDelaySeconds = (float) v, 0, ServerConfig.MAX_RADAR_DELAY, 0.5,
 			String.format("%.1f s", r.radarDelaySeconds), "%.1f s", "A drone has to be in view for longer than this before it's detected.");
+		number(s, "Handheld radar range", () -> r.handheldRadarRange, v -> r.handheldRadarRange = (int) Math.round(v), 0, ServerConfig.MAX_RADAR_RANGE, 8,
+			r.handheldRadarRange == 0 ? "off" : r.handheldRadarRange + " blocks", "%.0f blocks",
+			"How far a Handheld Radar sees a 10\" drone; smaller drones less far, as above. 0 = handheld radars off.");
+		number(s, "Scout range", () -> r.scoutRange, v -> r.scoutRange = (int) Math.round(v), 0, ServerConfig.MAX_SCOUT_RANGE, 8,
+			r.scoutRange == 0 ? "off" : r.scoutRange + " blocks", "%.0f blocks",
+			"Drones with a Scout Component mark the enemies in their picture up to this far away: players of other teams, and monsters. 0 = they mark nobody.");
 		number(s, "Direction finder range", () -> r.finderRange, v -> r.finderRange = (int) Math.round(v), 0, ServerConfig.MAX_FINDER_RANGE, 8,
 			r.finderRange == 0 ? "off" : r.finderRange + " blocks", "%.0f blocks",
 			"How far a Direction Finder hears the radio of somebody who's flying a drone, with nothing in the way. 0 = direction finders off.");

@@ -56,6 +56,11 @@ public final class RadarTracks {
 	 * and don't count.
 	 */
 	public void update(long time, List<Echo> echoes, double minHeight, int delayTicks) {
+		update(time, echoes, minHeight, delayTicks, 0, 0);
+	}
+
+	/** The same for a radar that's carried around: the echoes and what's plotted are from a fixed point, and the radar is {@code rx, rz} from there now. */
+	public void update(long time, List<Echo> echoes, double minHeight, int delayTicks, double rx, double rz) {
 		if (echoes.isEmpty() && tracks.isEmpty()) {
 			return;
 		}
@@ -70,7 +75,7 @@ public final class RadarTracks {
 			if (!t.confirmed && ++t.seen > delayTicks) {
 				t.confirmed = true;
 			}
-			if (swept(time, e.dx, e.dz)) {
+			if (swept(time, e.dx - rx, e.dz - rz)) {
 				t.plotted = new Contact((float) e.dx, (float) e.dz, (int) Math.round(e.dy), e.friend);
 			}
 		}

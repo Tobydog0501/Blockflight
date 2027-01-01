@@ -500,15 +500,7 @@ public final class ModPayloads {
 				buf.writeByte(p.status);
 				buf.writeBlockPos(p.radar);
 				buf.writeVarInt(p.range);
-				int n = Math.min(MAX_CONTACTS, p.contacts.size());
-				buf.writeVarInt(n);
-				for (int i = 0; i < n; i++) {
-					RadarTracks.Contact c = p.contacts.get(i);
-					buf.writeFloat(c.dx());
-					buf.writeFloat(c.dz());
-					buf.writeVarInt(c.height());
-					buf.writeBoolean(c.friend());
-				}
+				writeContacts(buf, p.contacts);
 			},
 			buf -> {
 				BlockPos display = buf.readBlockPos();
@@ -516,14 +508,30 @@ public final class ModPayloads {
 				int status = buf.readByte();
 				BlockPos radar = buf.readBlockPos();
 				int range = buf.readVarInt();
-				int n = Math.min(MAX_CONTACTS, buf.readVarInt());
-				List<RadarTracks.Contact> contacts = new ArrayList<>(n);
-				for (int i = 0; i < n; i++) {
-					contacts.add(new RadarTracks.Contact(buf.readFloat(), buf.readFloat(), buf.readVarInt(), buf.readBoolean()));
-				}
-				return new RadarS2C(display, handheld, status, radar, range, contacts);
+				return new RadarS2C(display, handheld, status, radar, range, readContacts(buf));
 			}
 		);
+
+		static void writeContacts(FriendlyByteBuf buf, List<RadarTracks.Contact> contacts) {
+			int n = Math.min(MAX_CONTACTS, contacts.size());
+			buf.writeVarInt(n);
+			for (int i = 0; i < n; i++) {
+				RadarTracks.Contact c = contacts.get(i);
+				buf.writeFloat(c.dx());
+				buf.writeFloat(c.dz());
+				buf.writeVarInt(c.height());
+				buf.writeBoolean(c.friend());
+			}
+		}
+
+		static List<RadarTracks.Contact> readContacts(FriendlyByteBuf buf) {
+			int n = Math.min(MAX_CONTACTS, buf.readVarInt());
+			List<RadarTracks.Contact> contacts = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				contacts.add(new RadarTracks.Contact(buf.readFloat(), buf.readFloat(), buf.readVarInt(), buf.readBoolean()));
+			}
+			return contacts;
+		}
 
 		/** A display with no picture, and why. */
 		public static RadarS2C blank(BlockPos display, boolean handheld, int status, BlockPos radar) {
@@ -584,6 +592,113 @@ public final class ModPayloads {
 
 	public static final int MAX_RULES_JSON = 8192;
 
+	/** The pilot of a drone with a Scout Component switched to the camera under it, or back to the one in its nose (each flight begins with that). Since 0.12.0. */
+	public record CameraDownC2S(int droneId, boolean down) implements CustomPacketPayload {
+		public static final Type<CameraDownC2S> TYPE = new Type<>(Blockflight.id("camera_down"));
+		public static final StreamCodec<FriendlyByteBuf, CameraDownC2S> CODEC = StreamCodec.of((buf, p) -> {
+			buf.writeVarInt(p.droneId);
+			buf.writeBoolean(p.down);
+		}, buf -> new CameraDownC2S(buf.readVarInt(), buf.readBoolean()));
+
+		@Override
+		public Type<CameraDownC2S> type() {
+			return TYPE;
+		}
+	}
+
+	/** For the pilot of a drone with a Scout Component: the enemies it has marked, all of them. Since 0.12.0. */
+	public record ScoutS2C(List<Find> finds) implements CustomPacketPayload {
+		public static final int MAX = 64;
+		public static final Type<ScoutS2C> TYPE = new Type<>(Blockflight.id("scout"));
+
+		/** One of them: where they were (their feet) when they were last seen, how tall they are, and how many ticks ago that was. */
+		public record Find(int entity, double x, double y, double z, float height, int ago) {
+		}
+
+		public static final StreamCodec<FriendlyByteBuf, ScoutS2C> CODEC = StreamCodec.of((buf, p) -> {
+			int n = Math.min(MAX, p.finds.size());
+			buf.writeVarInt(n);
+			for (Find f : p.finds.subList(0, n)) {
+				buf.writeVarInt(f.entity);
+				buf.writeDouble(f.x);
+				buf.writeDouble(f.y);
+				buf.writeDouble(f.z);
+				buf.writeFloat(f.height);
+				buf.writeVarInt(f.ago);
+			}
+		}, buf -> {
+			int n = Math.min(MAX, buf.readVarInt());
+			List<Find> finds = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				finds.add(new Find(buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readFloat(), buf.readVarInt()));
+			}
+			return new ScoutS2C(finds);
+		});
+
+		@Override
+		public Type<ScoutS2C> type() {
+			return TYPE;
+		}
+	}
+
+	/** An enemy that a scout has marked, on a radar's scope: where they were last seen, from its middle (blocks; x east, z south), and how many ticks ago. */
+	public record Spot(float dx, float dz, int ago) {
+		static final int MAX = 64;
+
+		static void write(FriendlyByteBuf buf, List<Spot> spots) {
+			int n = Math.min(MAX, spots.size());
+			buf.writeVarInt(n);
+			for (Spot s : spots.subList(0, n)) {
+				buf.writeFloat(s.dx);
+				buf.writeFloat(s.dz);
+				buf.writeVarInt(s.ago);
+			}
+		}
+
+		static List<Spot> read(FriendlyByteBuf buf) {
+			int n = Math.min(MAX, buf.readVarInt());
+			List<Spot> spots = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) spots.add(new Spot(buf.readFloat(), buf.readFloat(), buf.readVarInt()));
+			return spots;
+		}
+	}
+
+	/** What belongs on a map's or a screen's radar picture beside the drones ({@link RadarS2C}, which has to stay as it is for older games): the enemies that scouts have marked. Since 0.12.0. */
+	public record SpotsS2C(BlockPos display, boolean handheld, List<Spot> spots) implements CustomPacketPayload {
+		public static final Type<SpotsS2C> TYPE = new Type<>(Blockflight.id("spots"));
+		public static final StreamCodec<FriendlyByteBuf, SpotsS2C> CODEC = StreamCodec.of((buf, p) -> {
+			buf.writeBlockPos(p.display);
+			buf.writeBoolean(p.handheld);
+			Spot.write(buf, p.spots);
+		}, buf -> new SpotsS2C(buf.readBlockPos(), buf.readBoolean(), Spot.read(buf)));
+
+		@Override
+		public Type<SpotsS2C> type() {
+			return TYPE;
+		}
+	}
+
+	/**
+	 * What a Handheld Radar shows to whoever holds it. Everything is from the place {@code x, z}, near them: they move on while the picture stays. Since 0.12.0.
+	 *
+	 * @param range 0: they're off on this server
+	 */
+	public record HandheldRadarS2C(int range, int x, int z, List<RadarTracks.Contact> contacts, List<Spot> spots) implements CustomPacketPayload {
+		public static final Type<HandheldRadarS2C> TYPE = new Type<>(Blockflight.id("handheld_radar"));
+		public static final StreamCodec<FriendlyByteBuf, HandheldRadarS2C> CODEC = StreamCodec.of((buf, p) -> {
+			buf.writeVarInt(p.range);
+			buf.writeInt(p.x);
+			buf.writeInt(p.z);
+			RadarS2C.writeContacts(buf, p.contacts);
+			Spot.write(buf, p.spots);
+		}, buf -> new HandheldRadarS2C(buf.readVarInt(), buf.readInt(), buf.readInt(), RadarS2C.readContacts(buf), Spot.read(buf)));
+
+		@Override
+		public Type<HandheldRadarS2C> type() {
+			return TYPE;
+		}
+	}
+
 	private static void writeProps(FriendlyByteBuf buf, float[] props) {
 		for (int i = 0; i < 4; i++) {
 			buf.writeFloat(i < props.length ? props[i] : 1F);
@@ -638,5 +753,11 @@ public final class ModPayloads {
 		Net.since("0.11.0");
 		Net.toClient(FinderS2C.TYPE, FinderS2C.CODEC);
 		Net.toClient(PilotS2C.TYPE, PilotS2C.CODEC);
+
+		Net.since("0.12.0");
+		Net.toServer(CameraDownC2S.TYPE, CameraDownC2S.CODEC);
+		Net.toClient(ScoutS2C.TYPE, ScoutS2C.CODEC);
+		Net.toClient(SpotsS2C.TYPE, SpotsS2C.CODEC);
+		Net.toClient(HandheldRadarS2C.TYPE, HandheldRadarS2C.CODEC);
 	}
 }

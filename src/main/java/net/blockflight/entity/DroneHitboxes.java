@@ -49,6 +49,23 @@ public final class DroneHitboxes {
 	public record Box(int part, double x0, double y0, double z0, double x1, double y1, double z1) {
 	}
 
+	/** What hangs under the frame, in the one place there is for it. A Dummy Payload has the shape of an HE warhead. */
+	public enum Hanging {
+		NOTHING, HE, THERMAL, AP, DROPPER, SCOUT;
+
+		public static Hanging of(@Nullable WarheadType warhead) {
+			return warhead == null ? NOTHING : switch (warhead) {
+				case HE -> HE;
+				case THERMAL -> THERMAL;
+				case AP -> AP;
+			};
+		}
+
+		private static Hanging of(@Nullable WarheadType warhead, int bombs) {
+			return warhead == null && bombs >= 0 ? DROPPER : of(warhead);
+		}
+	}
+
 	private final List<Box> boxes;
 	private final double longerLegs;
 
@@ -69,9 +86,13 @@ public final class DroneHitboxes {
 
 	/** @param spool with a spool of fiber at its tail */
 	public static DroneHitboxes of(Frame frame, @Nullable WarheadType warhead, double payloadGrams, int bombs, int brokenProps, boolean spool) {
+		return carrying(frame, Hanging.of(warhead, bombs), payloadGrams, bombs, brokenProps, spool);
+	}
+
+	public static DroneHitboxes carrying(Frame frame, Hanging hanging, double payloadGrams, int bombs, int brokenProps, boolean spool) {
 		double unit = UNIT * frame.modelScale;
 		List<Box> boxes = new ArrayList<>(5);
-		double[] body = body(warhead, payloadGrams, bombs);
+		double[] body = body(hanging, payloadGrams, bombs);
 		if (spool) {
 			body[0] = Math.min(body[0], -SPOOL_WIDE);
 			body[1] = Math.min(body[1], SPOOL_LOW);
@@ -85,21 +106,21 @@ public final class DroneHitboxes {
 			double z = i < 2 ? -ARM : ARM;
 			boxes.add(new Box(i, (x - BLADE) * unit, MOTOR_LOW * unit, (z - BLADE) * unit, (x + BLADE) * unit, PROP_HIGH * unit, (z + BLADE) * unit));
 		}
-		return new DroneHitboxes(boxes, longerLegs(frame, warhead, payloadGrams, bombs));
+		return new DroneHitboxes(boxes, legsCarrying(frame, hanging, payloadGrams, bombs));
 	}
 
 	/** The frame with what hangs under it, in model units: x, y, z from and to. */
-	private static double[] body(@Nullable WarheadType warhead, double payloadGrams, int bombs) {
+	private static double[] body(Hanging hanging, double payloadGrams, int bombs) {
 		double[] body = {-2, BELLY, -8.5, 2, 4, 6};
-		if (warhead != null) {
-			double size = Math.cbrt(Math.max(0, payloadGrams) / WARHEAD_GRAMS);
-			switch (warhead) {
-				case HE -> hang(body, size, 1.5, 3, -10, 2);
-				case THERMAL -> hang(body, size, 2, 4, -8, 1);
-				case AP -> hang(body, size, 2, 4, -9, 2);
+		double size = Math.cbrt(Math.max(0, payloadGrams) / WARHEAD_GRAMS);
+		switch (hanging) {
+			case HE -> hang(body, size, 1.5, 3, -10, 2);
+			case THERMAL -> hang(body, size, 2, 4, -8, 1);
+			case AP -> hang(body, size, 2, 4, -9, 2);
+			case DROPPER -> hang(body, 1, 1, bombs > 0 ? 3.4 : 1, -6.5, 6.5);
+			case SCOUT -> hang(body, 1, 1.4, 2.7, -7.6, -1.6);
+			case NOTHING -> {
 			}
-		} else if (bombs >= 0) {
-			hang(body, 1, 1, bombs > 0 ? 3.4 : 1, -6.5, 6.5);
 		}
 		return body;
 	}
@@ -124,10 +145,15 @@ public final class DroneHitboxes {
 	 * parameters are those of {@link #of}.
 	 */
 	public static double longerLegs(Frame frame, @Nullable WarheadType warhead, double payloadGrams, int bombs) {
-		if (warhead == null && bombs < 0) {
+		return legsCarrying(frame, Hanging.of(warhead, bombs), payloadGrams, bombs);
+	}
+
+	/** The same for anything that can hang there. */
+	public static double legsCarrying(Frame frame, Hanging hanging, double payloadGrams, int bombs) {
+		if (hanging == Hanging.NOTHING) {
 			return 0;
 		}
-		double lowest = -body(warhead, payloadGrams, Math.max(1, bombs))[1];
+		double lowest = -body(hanging, payloadGrams, Math.max(1, bombs))[1];
 		return Math.max(0, (lowest + CLEARANCE) * UNIT * frame.modelScale - legs(frame));
 	}
 

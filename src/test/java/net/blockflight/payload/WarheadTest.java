@@ -173,17 +173,36 @@ class WarheadTest {
 		Warhead one = Warhead.of(WarheadType.HE, 1);
 		Warhead two = Warhead.of(WarheadType.HE, 2);
 		Warhead three = Warhead.of(WarheadType.HE, 3);
-		assertEquals(Loadout.Problem.NO_PAYLOAD, Loadout.canFitSpool(Frame.THREE, null, null));
-		assertNull(Loadout.canFitSpool(Frame.FIVE, null, null));
-		assertNull(Loadout.canFitSpool(Frame.FIVE, two, null));
-		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canFitSpool(Frame.FIVE, three, null), "300 g next to 900 g is more than a 5\" lifts");
-		assertNull(Loadout.canFitSpool(Frame.FIVE, null, List.of(one, one)));
-		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canFitSpool(Frame.FIVE, null, List.of(one, one, one)));
+		assertEquals(Loadout.Problem.NO_PAYLOAD, Loadout.canFitSpool(Frame.THREE, 0, null));
+		assertNull(Loadout.canFitSpool(Frame.FIVE, 0, null));
+		assertNull(Loadout.canFitSpool(Frame.FIVE, two.limitGrams(), null));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canFitSpool(Frame.FIVE, three.limitGrams(), null), "300 g next to 900 g is more than a 5\" lifts");
+		assertNull(Loadout.canFitSpool(Frame.FIVE, 0, List.of(one, one)));
+		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canFitSpool(Frame.FIVE, 0, List.of(one, one, one)));
 		assertNull(Loadout.canMount(Frame.FIVE, false, two, true));
 		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canMount(Frame.FIVE, false, three, true));
 		assertNull(Loadout.canLoad(Frame.FIVE, List.of(one), one, true));
 		assertEquals(Loadout.Problem.TOO_HEAVY, Loadout.canLoad(Frame.FIVE, List.of(one, one), one, true));
 		assertEquals(300, Loadout.payloadGrams(null, null, true), 1e-9);
 		assertEquals(900, Loadout.payloadGrams(two, null, true), 1e-9);
+	}
+
+	/** A dummy weighs what a warhead with as much TNT does, and fits where that fits; a Scout Component fits everywhere. */
+	@Test
+	void dummiesAndScouts() {
+		for (int n = DummyPayload.MIN_SAND; n <= DummyPayload.MAX_SAND; n++) {
+			Warhead w = Warhead.of(WarheadType.HE, n);
+			assertEquals(w.grams(), DummyPayload.grams(n));
+			for (Frame f : Frame.values()) {
+				for (boolean spool : new boolean[] {false, true}) {
+					assertEquals(Loadout.canMount(f, false, w, spool), Loadout.canMount(f, false, DummyPayload.grams(n), spool), f + ", " + n + " sand");
+				}
+			}
+		}
+		assertEquals(300, DummyPayload.grams(-4));
+		assertEquals(2400, DummyPayload.grams(99));
+		assertEquals(Loadout.Problem.HAS_DROPPER, Loadout.canMount(Frame.TEN, true, 300, false));
+		assertNull(Loadout.canMountScout(false));
+		assertEquals(Loadout.Problem.HAS_DROPPER, Loadout.canMountScout(true));
 	}
 }

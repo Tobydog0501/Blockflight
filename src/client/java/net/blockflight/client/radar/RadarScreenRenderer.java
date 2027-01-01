@@ -66,7 +66,7 @@ public class RadarScreenRenderer implements BlockEntityRenderer<RadarScreenBlock
 			}
 			float t = RadarScope.TEXTURE_SIZE;
 			quads.add(new Quad(corners, u / t, v / t, (u + w) / t, (v + h) / t));
-		}, RadarPictures.screen(screen.getBlockPos()), time, null);
+		}, RadarPictures.screen(screen.getBlockPos()), RadarPictures.spots(screen.getBlockPos()), time, null);
 		return quads;
 	}
 

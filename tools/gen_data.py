@@ -87,10 +87,14 @@ for item, k in (("vtx_1w", 0.52), ("vtx_1g3", 0.64)):
 mesh_item("fiber_spool", "fiber_spool", display(((14, -30, 0), (-1.8, 4.4, 0), 0.48), ((75, 0, 0), (0, 3.0, -1.0), 0.32), 0.40, fixed=((-34, 222, 0), (0, 0, -3), 0.9)))
 mesh_item("spare_props", "spare_props", display(((52, 0, 0), (-2.0, 4.8, 0), 0.56), ((75, 0, 0), (0, 2.5, -1.5), 0.36), 0.42, fixed=(FACING_OUT, (0, 0, 0), 0.9)))
 # Warheads: these poses are for 900 g; the game draws heavier ones bigger.
-for item in ("he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead"):
+for item in ("he_warhead", "thermal_warhead", "ap_warhead", "creative_warhead", "dummy_payload"):
     mesh_item(item, "payloads", display(((10, 38, 0), (-2.4, 4.6, -1.0), 0.50), ((62, 0, 0), (0, 3.5, -2.5), 0.40), 0.42, fixed=((0, 90, 0), (0, 0, 0), 0.8)))
 mesh_item("interceptor_missile", "interceptor_missile", display(((12, 40, 0), (-2.2, 3.6, -1.0), 0.95), ((62, 0, 0), (0, 3.5, -3.0), 0.72), 0.6, fixed=((0, 90, 45), (0, 0, 0), 1.0)))
 mesh_item("payload_dropper", "payloads", display(((-14, 62, 0), (-1.6, 4.4, 0), 0.62), ((0, 0, 0), (0, 2.5, 1), 0.40), 0.45, fixed=((0, 90, 0), (0, 0, 0), 0.8)), part="dropper")
+
+mesh_item("scout_component", "payloads", display(((-10, 200, 0), (-1.8, 5.6, 0), 0.95), ((62, 0, 0), (0, 3.5, -1.5), 0.55), 0.6, fixed=((-20, 200, 0), (0, 0, 0), 1.3)), part="scout")
+# The Handheld Radar: like a tablet, its scope towards whoever holds it.
+mesh_item("handheld_radar", "handheld_radar", display(((58, 5, 0), (-5.0, 4.9, -1.0), 0.60), ((60, 0, 0), (0, 3.0, -1.5), 0.40), 0.42, fixed=(FACING_OUT, (0, 0, 0), 0.9)))
 
 # The Direction Finder: held out in front, its antenna where one looks.
 mesh_item("direction_finder", "direction_finder", display(((9, 9, 0), (-3.4, 4.4, -3.4), 0.86), ((72, 0, 0), (0, 1.5, -3.4), 0.8), 0.6, fixed=((0, 90, 0), (0, 0, 0), 1.0)))
@@ -154,6 +158,14 @@ for kind, casing in (("he", COPPER), ("thermal", REDSTONE), ("ap", IRON)):
         shapeless(name, [casing] + ["minecraft:tnt"] * tnt, "blockflight:" + kind + "_warhead", {"blockflight:tnt": tnt})
 
 
+# A dummy is filled with sand instead: as much of it as a warhead has TNT, and weighs as much.
+DUMMIES = ["dummy_payload" + ("" if sand == 1 else "_%d_sand" % sand) for sand in range(1, 9)]
+for sand, name in enumerate(DUMMIES, 1):
+    shapeless(name, ["minecraft:blue_dye"] + ["minecraft:sand"] * sand, "blockflight:dummy_payload", {"blockflight:dummy_payload": sand})
+
+shaped("scout_component", [" R ", "CSC", " I "], {"R": REDSTONE, "C": COPPER, "S": "minecraft:spyglass", "I": IRON}, "blockflight:scout_component")
+
+
 # ---------------------------------------------------------------- blocks (their models: gen_models.py)
 def drop_self(name, **state):
     """state: the one the block has to be in, for blocks of two halves. Written twice: Minecraft 26 spells conditions another way, and each version skips the other's."""
@@ -214,6 +226,7 @@ shaped("drone_alarm", [" G ", "INI", "IRI"], {"G": "minecraft:red_stained_glass"
 shaped("drone_interceptor", ["DID", "IRI", "IBI"], {"D": "minecraft:dispenser", "I": IRON, "R": REDSTONE, "B": "minecraft:iron_block"}, "blockflight:drone_interceptor")
 shaped("interceptor_missile", [" I ", "ITI", "RGR"], {"I": IRON, "T": "minecraft:tnt", "R": REDSTONE, "G": "minecraft:gunpowder"}, "blockflight:interceptor_missile")
 
+shaped("handheld_radar", ["CEC", "IPI", " R "], {"C": COPPER, "E": EYE, "I": IRON, "P": PANE, "R": REDSTONE}, "blockflight:handheld_radar")
 shaped("direction_finder", ["LLL", "CNC", " R "], {"L": ROD, "C": COPPER, "N": "minecraft:compass", "R": REDSTONE}, "blockflight:direction_finder")
 shaped("antenna_mast", [" L ", "CRC", " I "], {"L": ROD, "C": COPPER, "R": REDSTONE, "I": IRON}, "blockflight:antenna_mast")
 shaped("drone_net", ["SSS", "SKS", "SSS"], {"S": "minecraft:string", "K": "minecraft:stick"}, "blockflight:drone_net", 8)
@@ -238,6 +251,9 @@ unlock("drone_net", "minecraft:string")
 unlock("fiber_spool", *DRONES[1:])
 unlock("payload_dropper", "minecraft:dropper", *DRONES[1:])
 unlock([kind + "_warhead" + ("" if tnt == 1 else "_%d_tnt" % tnt) for kind in ("he", "thermal", "ap") for tnt in range(1, 9)], "minecraft:tnt")
+unlock(DUMMIES, *DRONES[1:])
+unlock("scout_component", "minecraft:spyglass", *DRONES)
+unlock("handheld_radar", EYE, "blockflight:drone_radar")
 unlock(["handheld_jammer", "drone_jammer"], ROD, *DRONES)
 unlock(["radar_map", "radar_screen", "drone_alarm", "drone_interceptor"], "blockflight:drone_radar")
 unlock("interceptor_missile", "blockflight:drone_interceptor")

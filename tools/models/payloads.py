@@ -4,7 +4,7 @@ the weight and the frame, and entity/DroneHitboxes.java has the space they take.
 """
 
 from . import mats as M, parts as P
-from .shapes import Shape, bar, box, cube, drum, quad
+from .shapes import Shape, bar, box, cube, drum, join, quad
 
 GREEN_GREY, BLACK, PURPLE, PURPLE_DARK = (0.335, 0.365, 0.315), (0.165, 0.168, 0.178), (0.36, 0.20, 0.52), (0.25, 0.14, 0.37)
 BAND_YELLOW, BAND_RED, BAND_WHITE = (0.80, 0.62, 0.13), (0.58, 0.14, 0.11), (0.80, 0.79, 0.82)
@@ -71,6 +71,38 @@ def warhead(m, kind, creative=False, fine=True):
     return s
 
 
+def dummy(m, fine=True):
+    """A Dummy Payload: the shape of a high explosive warhead without a fuse, in the blue of practice ammunition."""
+    body, band = (0.17, 0.37, 0.62), (0.86, 0.85, 0.80)
+    paint = lambda c: m("paint", c)
+    dark, y = m("plastic", M.DARK), -1.5
+    if not fine: return lying([(2.0, -5.0, 1.5, paint(body)), (-5.0, -5.8, 1.5, paint(band)), (-5.8, -8.0, 1.5, paint(body)), (-8.0, -10.0, 0.8, paint(body))], None, y)
+    s = lying([(2.0, 1.5, 1.05, dark), (1.5, -4.9, 1.5, paint(body)), (-4.9, -5.7, 1.5, paint(band)), (-5.7, -7.6, 1.5, paint(body)), (-7.6, -8.6, 1.22, paint(body)), (-8.6, -9.4, 0.86, paint(body)),
+               (-9.4, -10.0, 0.5, m("rubber", M.DARK))], None, y)
+    return s.add(clamp(m, 1.5, y, -4.1), clamp(m, 1.5, y, 0.4), stencil(m, "INERT", 1.515, y, -1.85, 1.2, band, body))
+
+
+def scout(m, fine=True):
+    """A Scout Component: a camera on a gimbal that looks where its pilot does, and behind it the computer that finds people in its picture."""
+    black, dark, grey, z = m("plastic", M.BLACK), m("plastic", M.DARK), m("metal", M.GREY), -5.9
+    if not fine: return join(box(-1.1, -1.2, -4.4, 1.1, 0, -1.7, dark, top=None), cube(2.0, 2.0, 2.0, black).move(0, -1.62, z), box(-1.36, -2.0, z - 0.4, 1.36, 0, z + 0.4, grey, top=None))
+    s = box(-0.95, -0.28, -6.9, 0.95, 0, -1.7, m("metal", M.GUNMETAL), top=None)
+    # The fork that holds the ball.
+    s.add(box(-1.38, -0.52, z - 0.45, 1.38, -0.28, z + 0.45, grey, top=None))
+    for a in (-1.38, 1.14): s.add(box(a, -2.0, z - 0.45, a + 0.24, -0.52, z + 0.45, grey, top=None))
+    for side in (-1, 1): s.add(drum([(0, 0.02, 0.34)], m("steel", M.STEEL), bottom=False).turn("z", -90 * side).move(side * 1.38, -1.62, z))
+    # The ball with its two eyes: a big one, and a small one for the dark.
+    ball = drum([(-1.1, -0.78, 0.70), (-0.78, 0.78, 1.04), (0.78, 1.1, 0.70)], black).turn("z", 90)
+    eye = drum([(0, 0.30, 0.60, m("ribs", M.DARK)), (0.30, 0.42, 0.66)], black, top=m("lens"), bottom=False).turn("x", -90).move(-0.22, 0, -0.96)
+    dark_eye = drum([(0, 0.16, 0.24)], m("metal", M.BRASS), top=m("lens"), bottom=False).turn("x", -90).move(0.66, 0.22, -0.96)
+    s.add(join(ball, eye, dark_eye).turn("x", -14).move(0, -1.62, z))
+    # The computer, cooled from below, and its cable to the ball.
+    s.add(box(-1.15, -1.3, -4.3, 1.15, -0.28, -1.75, dark, top=None, bottom=m("fins", M.GREY)), box(-1.17, -1.25, -3.85, -1.15, -0.33, -2.2, m("label", M.DARK, text="EO"), right=None))
+    s.add(cube(0.24, 0.24, 0.05, m("glow", M.LED_GREEN, glow=True), back=None).move(0.8, -0.55, -4.32))
+    s.add(bar([(0.5, -0.9, -4.28), (0.5, -1.0, -4.55), (0.9, -0.8, -4.85), (1.2, -0.62, -5.3)], 0.2, 0.2, m("rubber", M.BLACK), ends=False))
+    return s
+
+
 def dropper(m, fine=True):
     """A rail with a small servo and a hook for each of its five bombs."""
     if not fine: return box(-0.7, -0.6, -6.5, 0.7, 0, 6.5, m("metal", M.GUNMETAL), top=None)
@@ -110,3 +142,5 @@ class Payloads:
                 self.groups[kind + end] = warhead(m, kind, creative, fine)
                 self.groups["bomb_" + kind + end] = bomb(m, kind, creative, fine)
         self.groups["dropper"] = dropper(m, fine)
+        self.groups["dummy"] = dummy(m, fine)
+        self.groups["scout"] = scout(m, fine)

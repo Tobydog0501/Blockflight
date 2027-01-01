@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "minecraft:blue_dye",
+    "minecraft:sand",
+    "minecraft:sand",
+    "minecraft:sand",
+    "minecraft:sand",
+    "minecraft:sand",
+    "minecraft:sand"
+  ],
+  "result": {
+    "id": "blockflight:dummy_payload",
+    "components": {
+      "blockflight:dummy_payload": 6
+    }
+  }
+}

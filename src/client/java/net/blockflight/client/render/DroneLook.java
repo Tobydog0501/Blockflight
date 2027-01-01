@@ -7,7 +7,9 @@ import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.DroneHitboxes;
+import net.blockflight.entity.DroneHitboxes.Hanging;
 import net.blockflight.item.DroneItem;
+import net.blockflight.payload.DummyPayload;
 import net.blockflight.payload.Loadout;
 import net.blockflight.payload.Warhead;
 import net.blockflight.payload.WarheadType;
@@ -28,6 +30,10 @@ public final class DroneLook {
 	public Vtx vtx = Vtx.MW400;
 	/** The warhead under it, by the name of its part (see {@link #part}), or null. */
 	public @Nullable String warhead;
+	/** The name of a Dummy Payload's part. */
+	static final String DUMMY = "dummy";
+	/** A Scout Component hangs there. */
+	public boolean scout;
 	/** Size of the warhead: 1 for 900 g (3 TNT), larger for heavier ones. */
 	public float payloadScale = 1;
 	public boolean dropper;
@@ -66,6 +72,11 @@ public final class DroneLook {
 		if (drone.isKamikaze()) {
 			look.warhead = part(drone.warheadType(), drone.creativeWarhead());
 			look.payloadScale = payloadScale(drone.warheadGrams());
+		} else if (drone.hasDummy()) {
+			look.warhead = DUMMY;
+			look.payloadScale = payloadScale(drone.warheadGrams());
+		} else if (drone.isScout()) {
+			look.scout = true;
 		} else if (drone.hasDropper()) {
 			look.dropper = true;
 			look.bombs = new String[drone.bombCount()];
@@ -98,6 +109,13 @@ public final class DroneLook {
 		look.vtx = part != null && part.betterThan(look.frame.vtx()) ? part : look.frame.vtx();
 		Warhead warhead = DroneItem.warhead(stack);
 		List<Warhead> load = ItemData.get(stack, ModComponents.DROPPER);
+		Integer sand = warhead == null && load == null ? ItemData.get(stack, ModComponents.DUMMY) : null;
+		if (sand != null) {
+			look.warhead = DUMMY;
+			look.payloadScale = payloadScale(DummyPayload.grams(sand));
+		} else if (warhead == null && load == null && ItemData.has(stack, ModComponents.SCOUT)) {
+			look.scout = true;
+		}
 		if (warhead != null) {
 			look.warhead = part(warhead.type(), warhead.isCreative());
 			look.payloadScale = payloadScale(warhead.grams());
@@ -105,8 +123,8 @@ public final class DroneLook {
 			look.dropper = true;
 			look.bombs = load.stream().limit(Loadout.MAX_BOMBS).map(w -> part(w.type(), w.isCreative())).toArray(String[]::new);
 		}
-		look.longerLegs = centimetres(DroneHitboxes.longerLegs(look.frame, warhead != null ? warhead.type() : null, warhead != null ? warhead.grams() : 0,
-			look.dropper ? look.bombs.length : -1));
+		Hanging hanging = warhead != null ? Hanging.of(warhead.type()) : sand != null ? Hanging.HE : look.dropper ? Hanging.DROPPER : look.scout ? Hanging.SCOUT : Hanging.NOTHING;
+		look.longerLegs = centimetres(DroneHitboxes.legsCarrying(look.frame, hanging, warhead != null ? warhead.grams() : sand != null ? DummyPayload.grams(sand) : 0, look.bombs.length));
 		List<Float> props = ItemData.get(stack, ModComponents.PROP_HEALTH);
 		for (int i = 0; props != null && i < 4 && i < props.size(); i++) look.props[i] = props.get(i);
 		return look;
@@ -116,12 +134,12 @@ public final class DroneLook {
 	@Override
 	public boolean equals(Object o) {
 		return o instanceof DroneLook l && frame == l.frame && pack == l.pack && vtx == l.vtx && Objects.equals(warhead, l.warhead)
-			&& payloadScale == l.payloadScale && dropper == l.dropper && Arrays.equals(bombs, l.bombs) && Arrays.equals(props, l.props)
+			&& payloadScale == l.payloadScale && dropper == l.dropper && scout == l.scout && Arrays.equals(bombs, l.bombs) && Arrays.equals(props, l.props)
 			&& cameraAngle == l.cameraAngle && propAngle == l.propAngle && motor == l.motor;
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(frame, pack, vtx, warhead, payloadScale, dropper, Arrays.hashCode(bombs), Arrays.hashCode(props));
+		return Objects.hash(frame, pack, vtx, warhead, payloadScale, dropper, scout, Arrays.hashCode(bombs), Arrays.hashCode(props));
 	}
 }

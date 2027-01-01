@@ -101,6 +101,10 @@ public class DroneItem extends Item {
 			for (Warhead w : dropper) {
 				builder.accept(Component.literal("  ").append(WarheadItem.describe(w)).withStyle(ChatFormatting.DARK_RED));
 			}
+		} else if (ItemData.has(stack, ModComponents.SCOUT)) {
+			builder.accept(Component.translatable("tooltip.blockflight.drone.scout").withStyle(ChatFormatting.AQUA));
+		} else if (ItemData.has(stack, ModComponents.DUMMY)) {
+			builder.accept(Component.translatable("tooltip.blockflight.drone.dummy", DummyPayloadItem.describe(ItemData.get(stack, ModComponents.DUMMY))).withStyle(ChatFormatting.BLUE));
 		} else if (frame.carriesPayload()) {
 			builder.accept(Component.translatable("tooltip.blockflight.drone.payload_capacity", Math.round(frame.maxPayloadGrams()))
 				.withStyle(ChatFormatting.DARK_GRAY));

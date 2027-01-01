@@ -18,6 +18,7 @@ import net.blockflight.client.session.Conditions;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.HitWarning;
 import net.blockflight.client.session.ReplayControls;
+import net.blockflight.client.session.ScoutFinds;
 import net.blockflight.client.session.SignalBlocks;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.client.sound.DroneSounds;
@@ -93,7 +94,10 @@ public final class BlockflightClient {
 			if (!ReplayModCompat.inReplay()) FpvSession.get().onFreecamCheck(p);
 		});
 		// A replay shows the radar as it was recorded.
-		ClientNet.receive(ModPayloads.RadarS2C.TYPE, RadarPictures::receive);
+		ClientNet.receive(ModPayloads.RadarS2C.TYPE, p -> RadarPictures.receive(p));
+		ClientNet.receive(ModPayloads.SpotsS2C.TYPE, p -> RadarPictures.receive(p));
+		ClientNet.receive(ModPayloads.HandheldRadarS2C.TYPE, p -> RadarPictures.receive(p));
+		ClientNet.receive(ModPayloads.ScoutS2C.TYPE, ScoutFinds::receive);
 		ClientNet.receive(ModPayloads.PilotS2C.TYPE, p -> RadioItem.pilotsDrones = p.armed());
 		ClientNet.receive(ModPayloads.FinderS2C.TYPE, p -> {
 			if (!ReplayModCompat.inReplay()) FinderReading.receive(p);

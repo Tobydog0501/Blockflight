@@ -265,6 +265,31 @@ def radar_map():
     return g
 
 
+def handheld_radar():
+    """A radar to carry: a round scope between two grips, and in front of it its flat antenna, tilted to the sky. The scope looks up (+y), its top is at the front (-z)."""
+    g = Gear(5.0, (-0.35, 1.0, 0.62), up=(0.0, 0.0, -1.0))
+    m = g.m
+    case, black, dark, grey = m("paint", M.SAND), m("plastic", M.BLACK), m("plastic", M.DARK), m("metal", M.GUNMETAL)
+    put = lambda *s: g.put("item", *s)
+    put(plate(cut(10.6, 9.6, 2.0), -1.2, 1.0, case), plate(cut(9.0, 8.2, 1.6), 1.0, 1.2, dark, bottom=False))
+    # The grips, with rubber where the hands are, and a button for the thumb.
+    for s in (-1, 1):
+        a, b = sorted((s * 5.1, s * 7.4))
+        put(box(a, -1.7, -3.6, b, 1.3, 5.0, m("ribs", M.BLACK, every=3)), box(a + 0.1, -1.9, 4.9, b - 0.1, 1.1, 5.7, black, front=None))
+        put(cube(1.0, 0.35, 1.0, m("rubber", M.RED if s > 0 else M.GREY), bottom=None).move(s * 6.25, 1.4, -2.3))
+    # The scope in its ring.
+    put(drum([(1.2, 1.75, 4.0)], grey, top=False, bottom=False))
+    put(surface(octagon(4.0), 1.75, grey, holes=[octagon(3.5)]))
+    g.put("glow", surface(octagon(3.55), 1.55, m("scope", glow=True)))
+    g.put("glow", cube(0.4, 0.08, 0.4, m("glow", M.LED_GREEN, glow=True), bottom=None).move(3.6, 1.24, 3.4))
+    # The antenna on its two struts, and the cable to it.
+    face = box(-5.0, -0.45, -3.3, 5.0, 0.45, 3.3, black, top=m("elements", (0.42, 0.44, 0.43)), bottom=m("fins", M.GREY))
+    put(face.turn("x", 38).move(0, 2.1, -7.6))
+    for s in (-1, 1): put(box(min(s * 3.2, s * 3.8), -0.6, -7.4, max(s * 3.2, s * 3.8), 0.3, -4.6, grey))
+    put(bar([(0, -0.4, -4.7), (0, -1.1, -6.0), (0, -0.2, -7.4), (0, 1.1, -7.7)], 0.5, 0.5, m("rubber", M.BLACK), ends=False))
+    return g
+
+
 def direction_finder():
     """
     What finds a pilot's radio: an antenna with three elements (a Yagi) on a pistol grip, a receiver with its screen towards whoever holds it, a compass on top.

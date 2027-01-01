@@ -133,6 +133,8 @@ def hanging():
     for item_name, part in (("he_warhead", "he"), ("thermal_warhead", "thermal"), ("ap_warhead", "ap"), ("creative_warhead", "he_creative")):
         slot(item_name, near.groups[part].faces, (-0.75, 0.45, -0.75))
     slot("payload_dropper", near.groups["dropper"].faces, (-0.8, -0.35, -0.6))
+    slot("dummy_payload", near.groups["dummy"].faces, (-0.75, 0.45, -0.75))
+    slot("scout_component", near.groups["scout"].faces, (-0.72, -0.18, -0.85))
     return "payloads", m.sheet
 
 
@@ -258,7 +260,7 @@ def make(name):
 
 
 BLOCKS = ["drone_jammer", "drone_radar", "radar_screen", "drone_alarm", "drone_interceptor", "antenna_mast"]
-MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map", "interceptor_missile", "direction_finder", "drone_crew", "prop_disc", "fiber", "drone_net"]
+MODELS = BLOCKS + ["drone_3in", "drone_5in", "drone_7in", "drone_10in", "payloads", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in", "radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map", "handheld_radar", "interceptor_missile", "direction_finder", "drone_crew", "prop_disc", "fiber", "drone_net"]
 
 if __name__ == "__main__":
     with Pool() as pool:

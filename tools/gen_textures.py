@@ -85,6 +85,14 @@ for y in range(5):
         if YOU[y][x] == "#":
             scope[48 + y][114 + x] = hexc("ffffff")
 
+# An enemy on the ground that a scout has marked: just seen, then fading twice.
+SPOT = ["..#..", ".###.", "#####", ".###.", "..#.."]
+for i, shade in enumerate(("ffa030", "d07c1c", "98590f")):
+    for y in range(5):
+        for x in range(5):
+            if SPOT[y][x] == "#":
+                scope[60 + y][96 + i * 6 + x] = hexc(shade)
+
 for i, ch in enumerate("0123456789+"):
     glyph(scope, ch, i * 4, 100, hexc("ff8a8a"))
     glyph(scope, ch, 48 + i * 4, 100, hexc("a8ffb0"))

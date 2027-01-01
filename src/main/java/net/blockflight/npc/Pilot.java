@@ -207,10 +207,10 @@ abstract class Pilot {
 		return DroneItem.warhead(drone) != null;
 	}
 
-	/** A 5" with a pack and four good props, by radio, and without a dropper. */
+	/** A 5" with a pack and four good props, by radio, and without a dropper or a dummy. */
 	static boolean flyable(ItemStack stack) {
 		return stack.getItem() instanceof DroneItem d && d.frame() == Frame.FIVE && DroneItem.batteryCharge(stack) != null && !broken(stack)
-			&& !ItemData.has(stack, ModComponents.DROPPER) && !"fiber".equals(ItemData.get(stack, ModComponents.VTX));
+			&& !ItemData.has(stack, ModComponents.DROPPER) && !ItemData.has(stack, ModComponents.DUMMY) && !"fiber".equals(ItemData.get(stack, ModComponents.VTX));
 	}
 
 	/** One of its props is so bad that it would fall. */

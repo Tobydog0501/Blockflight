@@ -1,15 +1,17 @@
 package net.blockflight.client.radar;
 
+import java.util.List;
 import net.blockflight.Blockflight;
 import net.blockflight.network.ModPayloads.RadarS2C;
+import net.blockflight.network.ModPayloads.Spot;
 import net.blockflight.radar.RadarTracks;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Draws a radar's scope, north up, 96 x 96 pixels: range rings every quarter of the range, the beam turning once a
- * second, and the drones it plotted (red, or green for the radar owner's) with their height above the radar. Everything
- * is a piece of one texture (tools/gen_textures.py), so the HUD and the Radar Screen block draw it the same way on every
+ * second, the drones it plotted (red, or green for the radar owner's) with their height above the radar, and the enemies that scouts
+ * have marked (orange). Everything is a piece of one texture (tools/gen_textures.py), so the HUD and the Radar Screen block draw it the same way on every
  * version.
  */
 public final class RadarScope {
@@ -30,6 +32,9 @@ public final class RadarScope {
 	private static final int DOT_V = 48;
 	private static final int DOT_STEP = 6;
 	private static final int YOU_U = 114;
+	private static final int SPOT_V = 60;
+	/** A mark fades after this many ticks, and once more after twice as many. */
+	private static final int SPOT_FADES = 30;
 	private static final int DIGIT_W = 3;
 	private static final int DIGIT_H = 5;
 	private static final int DIGIT_V = 100;
@@ -58,7 +63,7 @@ public final class RadarScope {
 	}
 
 	/** Draws the scope. {@code time} is the game time with the partial tick, {@code p} null when nothing has come in. */
-	public static void draw(Canvas c, @Nullable RadarS2C p, double time, @Nullable Reader reader) {
+	public static void draw(Canvas c, @Nullable RadarS2C p, List<Spot> spots, double time, @Nullable Reader reader) {
 		c.draw(0, 0, 0, 0, 0, SIZE, SIZE, 0, 0);
 		if (p == null) {
 			return;
@@ -71,6 +76,11 @@ public final class RadarScope {
 		}
 		double sweep = RadarTracks.sweepDegrees(time);
 		c.draw(CENTER, CENTER, (float) sweep, -SWEEP_W, -SWEEP_H, SWEEP_W, SWEEP_H, SWEEP_U, 0);
+		for (Spot s : spots) {
+			double scale = RADIUS / Math.max(p.range(), Math.sqrt(s.dx() * s.dx() + s.dz() * s.dz())); // out of range: at the edge, that way
+			int fade = Math.min(2, s.ago() / SPOT_FADES);
+			c.draw(CENTER + Math.round(s.dx() * scale), CENTER + Math.round(s.dz() * scale), 0, -DOT / 2, -DOT / 2, DOT, DOT, DOT_U + fade * DOT_STEP, SPOT_V);
+		}
 		if (reader != null) {
 			double dist = Math.sqrt(reader.dx * reader.dx + reader.dz * reader.dz);
 			double scale = (double) RADIUS / Math.max(p.range(), dist); // out of range: at the edge, that way

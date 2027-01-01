@@ -165,6 +165,17 @@ public final class FpvSession {
 	private boolean payloadNeedsCycle;
 	private boolean detonationSent;
 	private int detonationTicks;
+	/** A Dummy Payload's hit: the best that a contact has come to so far, when it began (System.nanoTime, 0: no contact), and when the last one was told. */
+	private ImpactFuse.@Nullable Verdict dummyHit;
+	private long dummyHitNanos;
+	private long dummyToldNanos;
+	/** A crash is one hit after another: they're judged together after this long. And the next one counts only after a while. */
+	private static final long DUMMY_HIT_NANOS = 150_000_000L;
+	private static final long DUMMY_REST_NANOS = 1_500_000_000L;
+	/** Slower than this (m/s) it isn't a hit, but a landing. */
+	private static final double DUMMY_TOUCH = 1.2;
+	/** Whether the server was told that our scout looks straight down. */
+	private boolean downSent;
 	/** The flashlight mode the server was last told (every flight starts unlit). */
 	private int lightSent = ModPayloads.DroneLightC2S.OFF;
 	// GPS Rescue.
@@ -535,6 +546,10 @@ public final class FpvSession {
 		payloadArmedSent = false;
 		payloadNeedsCycle = Bindings.isOn(Action.ARM_PAYLOAD);
 		detonationSent = false;
+		dummyHit = null;
+		dummyHitNanos = 0;
+		downSent = false;
+		ScoutFinds.clear();
 		lightSent = ModPayloads.DroneLightC2S.OFF;
 		stateSent = null;
 		stopRescue();
@@ -676,6 +691,7 @@ public final class FpvSession {
 		double wallRadius = wall ? SignalModel.rangeFor(serverRange) - 1.5 : 0;
 		frameStart.set(state.pos);
 		boolean byMouse = mouseFlies();
+		boolean dummy = hasDummy();
 		while (accumulator >= DronePhysics.DT && steps < 50) {
 			prev.copyFrom(state);
 			if (rescuing) {
@@ -688,6 +704,9 @@ public final class FpvSession {
 				&& detonate(state.pos.x, state.pos.y, state.pos.z)) {
 				break;
 			}
+			if (dummy && state.impactVelocity.length() > DUMMY_TOUCH) {
+				dummyHit(ImpactFuse.judge(state.impactVelocity, state.rot, profile.cameraAngle));
+			}
 			handleEvent(ev);
 			if (wall) {
 				keepInsideRange(pilot, wallRadius);
@@ -699,9 +718,10 @@ public final class FpvSession {
 			syncEntity();
 			return;
 		}
-		if (payloadArmed) {
+		if (payloadArmed || dummy) {
 			checkEntityHit(mc, profile);
 		}
+		tellDummyHit();
 		if (steps == 50) accumulator = 0;
 		alpha = accumulator / DronePhysics.DT;
 		if (state.armed) armedSeconds += frameDt;
@@ -740,9 +760,33 @@ public final class FpvSession {
 		}
 		Vec3 ev = target.getDeltaMovement();
 		Vector3d closing = new Vector3d(state.vel).sub(ev.x * 20, ev.y * 20, ev.z * 20);
-		if (ImpactFuse.triggers(closing, state.rot, profile.cameraAngle)) {
+		if (hasDummy()) {
+			dummyHit(ImpactFuse.judge(closing, state.rot, profile.cameraAngle));
+		} else if (ImpactFuse.triggers(closing, state.rot, profile.cameraAngle)) {
 			detonate(hitAt.x, hitAt.y, hitAt.z);
 		}
+	}
+
+	/** The drone with the dummy has hit something. */
+	private void dummyHit(ImpactFuse.Verdict verdict) {
+		long now = System.nanoTime();
+		if (dummyToldNanos != 0 && now - dummyToldNanos < DUMMY_REST_NANOS) {
+			dummyToldNanos = now; // still the same crash, or still in the same target
+			return;
+		}
+		if (dummyHit == null) dummyHitNanos = now;
+		if (dummyHit == null || verdict.ordinal() < dummyHit.ordinal()) dummyHit = verdict;
+	}
+
+	/** Says what a real warhead would have made of it. */
+	private void tellDummyHit() {
+		ImpactFuse.Verdict verdict = dummyHit;
+		if (verdict == null || System.nanoTime() - dummyHitNanos < DUMMY_HIT_NANOS) return;
+		dummyHit = null;
+		dummyToldNanos = System.nanoTime();
+		boolean good = verdict == ImpactFuse.Verdict.GOES_OFF;
+		overlay(good ? "message.blockflight.dummy.hit" : verdict == ImpactFuse.Verdict.TOO_SLOW ? "message.blockflight.dummy.slow" : "message.blockflight.dummy.nose");
+		DroneSounds.playLocal(good ? SoundEvents.NOTE_BLOCK_PLING.value() : SoundEvents.NOTE_BLOCK_BASS.value(), state.pos, 1, good ? 1.4F : 0.8F);
 	}
 
 	/** Asks the server to set off the payload here; the drone freezes until the session ends. Returns whether it was sent. */
@@ -1092,6 +1136,10 @@ public final class FpvSession {
 		if (light != lightSent && ClientNet.canSend(ModPayloads.DroneLightC2S.TYPE)) {
 			ClientNet.send(new ModPayloads.DroneLightC2S(drone.getId(), light));
 			lightSent = light;
+		}
+		if (isScout() && cameraDown() != downSent && ClientNet.canSend(ModPayloads.CameraDownC2S.TYPE)) {
+			downSent = cameraDown();
+			ClientNet.send(new ModPayloads.CameraDownC2S(drone.getId(), downSent));
 		}
 		ModPayloads.DroneStateC2S msg = new ModPayloads.DroneStateC2S(
 			drone.getId(), state.pos.x, state.pos.y, state.pos.z,
@@ -1589,7 +1637,17 @@ public final class FpvSession {
 
 	/** Flying a drone entity with a warhead or a dropper: the payload switch matters. */
 	public boolean hasPayload() {
-		return active() && kind == Kind.ENTITY && drone.hasPayload();
+		return active() && kind == Kind.ENTITY && drone.canBeArmed();
+	}
+
+	/** Flying a drone entity with a Scout Component: the enemies in the picture get marked ({@link ScoutFinds}). */
+	public boolean isScout() {
+		return active() && kind == Kind.ENTITY && drone.isScout();
+	}
+
+	/** Flying a drone entity with a Dummy Payload. */
+	public boolean hasDummy() {
+		return active() && kind == Kind.ENTITY && drone.hasDummy();
 	}
 
 	/** The down camera is on: the FPV view looks straight down (to aim the dropper). */

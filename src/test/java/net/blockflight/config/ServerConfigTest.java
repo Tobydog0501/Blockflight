@@ -92,6 +92,12 @@ class ServerConfigTest {
 	@Test
 	void theFindersRangeDefaultsAndIsClamped() {
 		assertEquals(200, ServerConfig.parse("{\"radarRange\": 100}").finderRange);
+		assertEquals(80, ServerConfig.parse("{\"radarRange\": 100}").handheldRadarRange);
+		assertEquals(64, ServerConfig.parse("{\"radarRange\": 100}").scoutRange);
+		assertEquals(0, ServerConfig.parse("{\"handheldRadarRange\": -3}").handheldRadarRange);
+		assertEquals(ServerConfig.MAX_RADAR_RANGE, ServerConfig.parse("{\"handheldRadarRange\": 99999}").handheldRadarRange);
+		assertEquals(0, ServerConfig.parse("{\"scoutRange\": -3}").scoutRange);
+		assertEquals(ServerConfig.MAX_SCOUT_RANGE, ServerConfig.parse("{\"scoutRange\": 99999}").scoutRange);
 		assertEquals(0, ServerConfig.parse("{\"finderRange\": -3}").finderRange);
 		assertEquals(ServerConfig.MAX_FINDER_RANGE, ServerConfig.parse("{\"finderRange\": 99999}").finderRange);
 	}

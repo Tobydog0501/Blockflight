@@ -8,8 +8,10 @@ import net.blockflight.item.BatteryItem;
 import net.blockflight.item.CreativeWarheadItem;
 import net.blockflight.item.DirectionFinderItem;
 import net.blockflight.item.DroneCrewItem;
+import net.blockflight.item.DummyPayloadItem;
 import net.blockflight.item.FiberSpoolItem;
 import net.blockflight.item.HandheldJammerItem;
+import net.blockflight.item.HandheldRadarItem;
 import net.blockflight.item.HintBlockItem;
 import net.blockflight.item.HintItem;
 import net.blockflight.item.DroneItem;
@@ -18,6 +20,7 @@ import net.blockflight.item.RadarLinkedBlockItem;
 import net.blockflight.item.RadarMapItem;
 import net.blockflight.item.RadioItem;
 import net.blockflight.item.WarheadItem;
+import net.blockflight.payload.DummyPayload;
 import net.blockflight.payload.Warhead;
 import net.blockflight.payload.WarheadType;
 import net.blockflight.physics.Frame;
@@ -73,6 +76,11 @@ public final class ModItems {
 	/** Fits on a 5", 7" or 10" drone; holds up to 5 warheads, released with the Drop key. */
 	public static final Item PAYLOAD_DROPPER = register("payload_dropper", p -> new HintItem(p, "tooltip.blockflight.payload_dropper"),
 		new Item.Properties().stacksTo(1));
+	/** Goes in the warhead's place on any drone: what its pilot sees gets marked for their team. */
+	public static final Item SCOUT_COMPONENT = register("scout_component", p -> new HintItem(p, "tooltip.blockflight.scout_component"),
+		new Item.Properties().stacksTo(16));
+	/** As heavy as a warhead, to practise with. */
+	public static final Item DUMMY_PAYLOAD = register("dummy_payload", DummyPayloadItem::new, new Item.Properties().stacksTo(8));
 	/** Video transmitter upgrades: right-click a drone to fit one that's better than the VTX its frame came with. */
 	public static final Item VTX_1W = register("vtx_1w", p -> new HintItem(p, "tooltip.blockflight.vtx_1w"), new Item.Properties().stacksTo(16));
 	public static final Item VTX_1G3 = register("vtx_1g3", p -> new HintItem(p, "tooltip.blockflight.vtx_1g3"), new Item.Properties().stacksTo(16));
@@ -132,6 +140,9 @@ public final class ModItems {
 
 	/** Beeps faster and higher the better it points at a pilot's radio. */
 	public static final Item DIRECTION_FINDER = register("direction_finder", DirectionFinderItem::new, new Item.Properties().stacksTo(1));
+
+	/** Shows drones and marked enemies around whoever holds it, in either hand. */
+	public static final Item HANDHELD_RADAR = register("handheld_radar", HandheldRadarItem::new, new Item.Properties().stacksTo(1));
 
 	/** Creative-only (no recipe): puts an enemy drone crew down. */
 	public static final Item DRONE_CREW = register("drone_crew", DroneCrewItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
@@ -225,8 +236,8 @@ public final class ModItems {
 	/** The items drawn as a 3D model in the hand (all but the blocks, which have block models). */
 	public static Item[] withModels() {
 		return new Item[] {DRONE_3IN, DRONE, DRONE_7IN, DRONE_10IN, GOGGLES, RADIO, LIPO_BATTERY_3IN, LIPO_BATTERY,
-			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, VTX_1W, VTX_1G3, FIBER_SPOOL,
-			HANDHELD_JAMMER, DIRECTION_FINDER, DRONE_CREW, RADAR_MAP, INTERCEPTOR_MISSILE, OLD_NAMES.get(0), OLD_NAMES.get(1)};
+			LIPO_BATTERY_7IN, LIPO_BATTERY_10IN, SPARE_PROPS, HE_WARHEAD, THERMAL_WARHEAD, AP_WARHEAD, CREATIVE_WARHEAD, PAYLOAD_DROPPER, SCOUT_COMPONENT, DUMMY_PAYLOAD,
+			VTX_1W, VTX_1G3, FIBER_SPOOL, HANDHELD_JAMMER, DIRECTION_FINDER, HANDHELD_RADAR, DRONE_CREW, RADAR_MAP, INTERCEPTOR_MISSILE, OLD_NAMES.get(0), OLD_NAMES.get(1)};
 	}
 
 	/** The mod's items, in its own creative tab ({@link ModTabs}). */
@@ -239,6 +250,7 @@ public final class ModItems {
 		}
 		output.accept(new ItemStack(SPARE_PROPS));
 		output.accept(new ItemStack(PAYLOAD_DROPPER));
+		output.accept(new ItemStack(SCOUT_COMPONENT));
 		output.accept(new ItemStack(VTX_1W));
 		output.accept(new ItemStack(VTX_1G3));
 		output.accept(new ItemStack(FIBER_SPOOL));
@@ -249,6 +261,9 @@ public final class ModItems {
 			}
 		}
 		output.accept(new ItemStack(CREATIVE_WARHEAD));
+		for (int sand = DummyPayload.MIN_SAND; sand <= DummyPayload.MAX_SAND; sand++) {
+			output.accept(DummyPayloadItem.stack(sand));
+		}
 		output.accept(new ItemStack(GOGGLES));
 		output.accept(new ItemStack(RADIO));
 		output.accept(new ItemStack(ANTENNA_MAST));
@@ -257,6 +272,7 @@ public final class ModItems {
 		output.accept(new ItemStack(DRONE_JAMMER));
 		output.accept(new ItemStack(DRONE_RADAR));
 		output.accept(new ItemStack(RADAR_MAP));
+		output.accept(new ItemStack(HANDHELD_RADAR));
 		output.accept(new ItemStack(RADAR_SCREEN));
 		output.accept(new ItemStack(DRONE_ALARM));
 		output.accept(new ItemStack(DRONE_INTERCEPTOR));

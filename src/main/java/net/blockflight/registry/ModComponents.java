@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
 import java.util.UUID;
+import net.blockflight.payload.DummyPayload;
 import net.blockflight.payload.Loadout;
 import net.blockflight.payload.Warhead;
 import net.blockflight.payload.WarheadType;
@@ -108,6 +109,37 @@ public final class ModComponents {
 	);
 	//?} else {
 	/*public static final ItemComponent<List<Warhead>> DROPPER = new ItemComponent<>("blockflight:dropper", WARHEAD_CODEC.listOf());
+	*///?}
+
+	/** On a drone item: there's a Scout Component in the warhead's place. */
+	//? if >=1.21.11 {
+	public static final DataComponentType<Unit> SCOUT = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("scout_component"),
+		DataComponentType.<Unit>builder().persistent(Unit.CODEC).networkSynchronized(Unit.STREAM_CODEC).build()
+	);
+	//?} elif >=1.20.5 {
+	/*public static final DataComponentType<Unit> SCOUT = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("scout_component"),
+		DataComponentType.<Unit>builder().persistent(Unit.CODEC).networkSynchronized(StreamCodec.unit(Unit.INSTANCE)).build()
+	);
+	*///?} else {
+	/*public static final ItemComponent<Unit> SCOUT = new ItemComponent<>("blockflight:scout_component", Codec.unit(Unit.INSTANCE));
+	*///?}
+
+	/** How much sand a Dummy Payload was crafted with (1..8, missing = 1), or the one on a drone item. */
+	//? if >=1.20.5 {
+	public static final DataComponentType<Integer> DUMMY = Registry.register(
+		BuiltInRegistries.DATA_COMPONENT_TYPE,
+		Blockflight.id("dummy_payload"),
+		DataComponentType.<Integer>builder()
+			.persistent(ExtraCodecs.intRange(DummyPayload.MIN_SAND, DummyPayload.MAX_SAND))
+			.networkSynchronized(ByteBufCodecs.VAR_INT)
+			.build()
+	);
+	//?} else {
+	/*public static final ItemComponent<Integer> DUMMY = new ItemComponent<>("blockflight:dummy_payload", Codec.intRange(DummyPayload.MIN_SAND, DummyPayload.MAX_SAND));
 	*///?}
 
 	/**

@@ -24,6 +24,7 @@ import net.blockflight.item.RadioItem;
 import net.blockflight.network.Net;
 import net.blockflight.network.ModPayloads.ArmPayloadC2S;
 import net.blockflight.network.ModPayloads.BeepC2S;
+import net.blockflight.network.ModPayloads.CameraDownC2S;
 import net.blockflight.network.ModPayloads.ConditionsS2C;
 import net.blockflight.network.ModPayloads.DetonateC2S;
 import net.blockflight.network.ModPayloads.DropC2S;
@@ -124,6 +125,10 @@ public final class PilotSessions {
 		Net.receive(DropC2S.TYPE, (p, player) -> drop(player, p));
 		Net.receive(RefillC2S.TYPE, (p, player) -> refill(player, p));
 		Net.receive(FreecamAnswerC2S.TYPE, (p, player) -> FreecamCheck.onAnswer(player, p));
+		Net.receive(CameraDownC2S.TYPE, (p, player) -> {
+			DroneEntity drone = sessionDrone(player, p.droneId());
+			if (drone != null) Scouts.camera(drone, p);
+		});
 	}
 
 	// Loader events (wired up in BlockflightFabric / BlockflightNeoForge).
@@ -143,7 +148,9 @@ public final class PilotSessions {
 	public static void onServerTick(MinecraftServer server) {
 		tick(server);
 		ThermobaricBlasts.tick(server);
+		Scouts.tick(server);
 		RadarFeeds.tick(server);
+		HandheldRadars.tick(server);
 		DirectionFinder.tick(server);
 		Fibers.tick(server);
 		DronePilots.tick(server);
@@ -171,6 +178,8 @@ public final class PilotSessions {
 		LOOKED_FROM.clear();
 		FALLING.clear();
 		ThermobaricBlasts.clear();
+		Scouts.clear();
+		HandheldRadars.clear();
 		Fibers.clear();
 		DronePilots.clear();
 		FreecamCheck.clear();
@@ -179,6 +188,11 @@ public final class PilotSessions {
 	/** Whether anyone on the server is flying a drone right now, or a player's pilot is (cheap; mobs check it before looking for drones). */
 	public static boolean anyoneFlying() {
 		return !SESSIONS.isEmpty() || DronePilots.friendlyFlying();
+	}
+
+	/** Whether this player is flying a drone: with the goggles on, or at least with the radio in their hands. */
+	static boolean flies(ServerPlayer player) {
+		return SESSIONS.containsKey(player.getUUID());
 	}
 
 	/** The drones that players and their pilots are flying in this level. */
@@ -408,6 +422,7 @@ public final class PilotSessions {
 	private static void start(ServerPlayer player, DroneEntity drone) {
 		drone.setPilot(player.getUUID());
 		drone.setPilotName(player.getName().getString());
+		Scouts.flightStarts(drone);
 		SESSIONS.put(player.getUUID(), new Session(drone.getUUID(), drone.getId(), new Jamming.Nearby()));
 		Net.send(player, new SessionStartS2C(
 			drone.getId(), drone.getX(), drone.getY() + DroneEntity.CENTER_OFFSET, drone.getZ(), drone.getYRot(), maxRange(level(player).getServer())
@@ -627,7 +642,7 @@ public final class PilotSessions {
 		if (session == null || session.droneId != p.droneId()) {
 			return;
 		}
-		if (level(player).getEntity(session.droneUuid) instanceof DroneEntity drone && !drone.isRemoved() && drone.hasPayload()) {
+		if (level(player).getEntity(session.droneUuid) instanceof DroneEntity drone && !drone.isRemoved() && drone.canBeArmed()) {
 			drone.setPayloadArmed(p.armed());
 		}
 	}

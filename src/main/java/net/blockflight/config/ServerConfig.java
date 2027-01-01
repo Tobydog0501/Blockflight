@@ -39,6 +39,8 @@ public final class ServerConfig {
 	/** Largest radar range (blocks). */
 	public static final int MAX_RADAR_RANGE = 512;
 	public static final int MAX_RADAR_HEIGHT = 64;
+	/** As far as a Scout Component can find somebody (blocks). */
+	public static final int MAX_SCOUT_RANGE = 256;
 	public static final float MAX_RADAR_DELAY = 30;
 	/** Largest range of a Direction Finder (blocks). */
 	public static final int MAX_FINDER_RANGE = 512;
@@ -132,6 +134,10 @@ public final class ServerConfig {
 	public int radarMinHeight = 3;
 	/** A drone has to stay in a radar's view for longer than this (seconds) before it's detected. */
 	public float radarDelaySeconds = 1;
+	/** A Handheld Radar sees the 10" this far (blocks), and the smaller ones less far, as above. 0 = they're off. */
+	public int handheldRadarRange = 80;
+	/** A drone with a Scout Component marks the enemies in its picture up to this far away (blocks). 0 = it marks nobody. */
+	public int scoutRange = 64;
 	/** Drone Interceptors shoot at drones this close to them (blocks) that their radar tracks. 0 = off. */
 	public int interceptorRange = DEFAULT_INTERCEPTOR_RANGE;
 	/** How long (seconds) a radar has to have tracked an enemy before an interceptor shoots at it. */
@@ -243,6 +249,8 @@ public final class ServerConfig {
 		if (!sent.has("fiberStaysMinutes")) cfg.fiberStaysMinutes = now.fiberStaysMinutes;
 		if (!sent.has("enemyCrewPercent")) cfg.enemyCrewPercent = now.enemyCrewPercent;
 		if (!sent.has("enemyKamikazes")) cfg.enemyKamikazes = now.enemyKamikazes;
+		if (!sent.has("handheldRadarRange")) cfg.handheldRadarRange = now.handheldRadarRange; // since 0.12.0
+		if (!sent.has("scoutRange")) cfg.scoutRange = now.scoutRange;
 	}
 
 	/** How long a Drone Interceptor's shot takes at a drone this far away (blocks), in ticks. */
@@ -291,6 +299,8 @@ public final class ServerConfig {
 		cfg.enemyCrewPercent = Math.max(0, Math.min(100, cfg.enemyCrewPercent));
 		cfg.waterSignalLossPercent = Math.max(0, Math.min(100, cfg.waterSignalLossPercent));
 		cfg.radarRange = Math.max(0, Math.min(MAX_RADAR_RANGE, cfg.radarRange));
+		cfg.handheldRadarRange = Math.max(0, Math.min(MAX_RADAR_RANGE, cfg.handheldRadarRange));
+		cfg.scoutRange = Math.max(0, Math.min(MAX_SCOUT_RANGE, cfg.scoutRange));
 		cfg.radarMinHeight = Math.max(0, Math.min(MAX_RADAR_HEIGHT, cfg.radarMinHeight));
 		cfg.radarDelaySeconds = Float.isFinite(cfg.radarDelaySeconds) ? Math.max(0, Math.min(MAX_RADAR_DELAY, cfg.radarDelaySeconds)) : 1;
 		cfg.finderRange = Math.max(0, Math.min(MAX_FINDER_RANGE, cfg.finderRange));

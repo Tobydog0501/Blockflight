@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "E": "minecraft:ender_eye",
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:glass_pane",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "CEC",
+    "IPI",
+    " R "
+  ],
+  "result": {
+    "id": "blockflight:handheld_radar"
+  }
+}

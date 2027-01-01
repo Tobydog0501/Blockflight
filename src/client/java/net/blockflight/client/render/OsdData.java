@@ -5,6 +5,7 @@ import net.blockflight.client.config.ProfileStore;
 import net.blockflight.client.input.JoystickManager;
 import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
+import net.blockflight.client.session.ScoutFinds;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.entity.DroneEntity;
 import net.blockflight.entity.DroppedWarheadEntity;
@@ -25,7 +26,9 @@ public final class OsdData {
 	public boolean freecam;
 	/** Flying a drone with a warhead or a dropper: show the payload state. */
 	public boolean kamikaze;
-	/** What the payload is: "HE 900G", "DROP 3". */
+	/** Or with something that can't be armed: only its name. */
+	public boolean carries;
+	/** What the payload is: "HE 900G", "DROP 3", "DUMMY 900G", "SCOUT 2" (so many are marked). */
 	public String payloadName = "HE 900G";
 	public boolean payloadArmed;
 	public boolean payloadNeedsCycle;
@@ -105,6 +108,10 @@ public final class OsdData {
 			d.payloadName = drone.isKamikaze()
 				? drone.warheadType().osdName + " " + Math.round(drone.warheadGrams()) + "G"
 				: "DROP " + drone.bombCount();
+		}
+		if (drone != null && (session.isScout() || session.hasDummy())) {
+			d.carries = true;
+			d.payloadName = session.isScout() ? "SCOUT " + ScoutFinds.marked().size() : "DUMMY " + Math.round(drone.warheadGrams()) + "G";
 		}
 		d.payloadArmed = session.payloadArmed();
 		d.payloadNeedsCycle = session.payloadNeedsCycle();

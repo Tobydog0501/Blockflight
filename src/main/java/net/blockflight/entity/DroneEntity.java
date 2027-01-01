@@ -10,10 +10,12 @@ import net.blockflight.compat.TaczCompat;
 import net.blockflight.config.ServerConfig;
 import net.blockflight.item.BatteryItem;
 import net.blockflight.item.DroneItem;
+import net.blockflight.item.DummyPayloadItem;
 import net.blockflight.item.FiberSpoolItem;
 import net.blockflight.item.WarheadItem;
 import net.blockflight.network.ModPayloads.DroneLightC2S;
 import net.blockflight.npc.NpcFlight;
+import net.blockflight.payload.DummyPayload;
 import net.blockflight.payload.Loadout;
 import net.blockflight.payload.Warhead;
 import net.blockflight.payload.WarheadType;
@@ -54,6 +56,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Unit;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -160,6 +163,8 @@ public class DroneEntity extends Entity {
 	public static final int PAYLOAD_NONE = 0;
 	public static final int PAYLOAD_WARHEAD = 1;
 	public static final int PAYLOAD_DROPPER = 2;
+	public static final int PAYLOAD_SCOUT = 3;
+	public static final int PAYLOAD_DUMMY = 4;
 	private static final int CREATIVE_FLAG = 16;
 	/** Video channels R1..R8 (Raceband). */
 	public static final int VIDEO_CHANNELS = 8;
@@ -188,6 +193,9 @@ public class DroneEntity extends Entity {
 	private float batteryCharge = 1F;
 	private final float[] propHealth = {1F, 1F, 1F, 1F};
 	private @Nullable Warhead warhead;
+	/** In the warhead's place: a Scout Component, or a dummy with so much sand (0: none). */
+	private boolean scout;
+	private int dummy;
 	/** The dropper's warheads, first to drop first; null = no dropper. */
 	private @Nullable List<Warhead> dropper;
 	/** A VTX fitted as a part; null = the one the frame came with. */
@@ -304,7 +312,14 @@ public class DroneEntity extends Entity {
 			for (int i = 0; i < 4; i++) {
 				if (syncedPropHealth(i) <= 0) broken |= 1 << i;
 			}
-			h = DroneHitboxes.of(frame(), isKamikaze() ? warheadType() : null, warheadGrams(), hasDropper() ? bombCount() : -1, broken, onFiber());
+			DroneHitboxes.Hanging hanging = switch (payloadKind()) {
+				case PAYLOAD_WARHEAD -> DroneHitboxes.Hanging.of(warheadType());
+				case PAYLOAD_DROPPER -> DroneHitboxes.Hanging.DROPPER;
+				case PAYLOAD_SCOUT -> DroneHitboxes.Hanging.SCOUT;
+				case PAYLOAD_DUMMY -> DroneHitboxes.Hanging.HE;
+				default -> DroneHitboxes.Hanging.NOTHING;
+			};
+			h = DroneHitboxes.carrying(frame(), hanging, warheadGrams(), bombCount(), broken, onFiber());
 			hitboxes = h;
 		}
 		return h;
@@ -769,7 +784,7 @@ public class DroneEntity extends Entity {
 
 	/** Its payload is live, for this player or mob, who gets the kills (server side). */
 	public void armFor(UUID who, boolean enemy) {
-		payloadArmed = hasPayload();
+		payloadArmed = canBeArmed();
 		armedBy = who;
 		enemyArmed = enemy;
 	}
@@ -1023,7 +1038,7 @@ public class DroneEntity extends Entity {
 
 	// ------------------------------------------------------------------ payload
 
-	/** {@link #PAYLOAD_NONE}, {@link #PAYLOAD_WARHEAD} or {@link #PAYLOAD_DROPPER} (both sides). */
+	/** {@link #PAYLOAD_NONE}, or what it carries (both sides). */
 	public int payloadKind() {
 		return getEntityData().get(DATA_PAYLOAD);
 	}
@@ -1038,9 +1053,24 @@ public class DroneEntity extends Entity {
 		return payloadKind() == PAYLOAD_DROPPER;
 	}
 
-	/** Carries a warhead or a dropper (both sides). */
+	/** Carries a Scout Component (both sides): what its pilot sees gets marked ({@link net.blockflight.server.Scouts}). */
+	public boolean isScout() {
+		return payloadKind() == PAYLOAD_SCOUT;
+	}
+
+	/** Carries a Dummy Payload (both sides). */
+	public boolean hasDummy() {
+		return payloadKind() == PAYLOAD_DUMMY;
+	}
+
+	/** Carries something under its frame (both sides). */
 	public boolean hasPayload() {
 		return payloadKind() != PAYLOAD_NONE;
+	}
+
+	/** Carries something that can be armed (both sides): a warhead or a dropper. */
+	public boolean canBeArmed() {
+		return isKamikaze() || hasDropper();
 	}
 
 	/** The kamikaze warhead's type (both sides). */
@@ -1071,12 +1101,12 @@ public class DroneEntity extends Entity {
 		return ((getEntityData().get(DATA_BOMBS) >> (2 * Loadout.MAX_BOMBS + i)) & 1) != 0;
 	}
 
-	/** Extra mass (grams) this drone carries on top of its frame: a warhead, or the dropper and its load (both sides). */
+	/** Extra mass (grams) this drone carries on top of its frame (both sides). */
 	public double payloadGrams() {
 		return getEntityData().get(DATA_PAYLOAD_GRAMS);
 	}
 
-	/** That without its fiber spool: a kamikaze's warhead (both sides). */
+	/** That without its fiber spool: a kamikaze's warhead, or the dummy (both sides). */
 	public double warheadGrams() {
 		return payloadGrams() - (onFiber() ? Loadout.SPOOL_GRAMS : 0);
 	}
@@ -1093,21 +1123,53 @@ public class DroneEntity extends Entity {
 
 	/** Server side: mounts a warhead (or takes it off, with null). Doesn't check the rules; see {@link Loadout}. */
 	public void setWarhead(@Nullable Warhead w) {
-		warhead = w;
-		if (w != null) dropper = null;
-		syncPayload();
+		carry(w, w == null ? dropper : null, w == null && scout, w == null ? dummy : 0);
 	}
 
 	/** Server side: fits a dropper with this load (or takes it off, with null). */
 	public void setDropper(@Nullable List<Warhead> load) {
+		carry(load == null ? warhead : null, load, load == null && scout, load == null ? dummy : 0);
+	}
+
+	/** Server side: mounts a Scout Component, or takes it off. */
+	public void setScout(boolean on) {
+		carry(on ? null : warhead, on ? null : dropper, on, on ? 0 : dummy);
+	}
+
+	/** Server side: mounts a dummy with this much sand (or takes it off, with 0). */
+	public void setDummy(int sand) {
+		boolean on = sand > 0;
+		carry(on ? null : warhead, on ? null : dropper, !on && scout, on ? DummyPayload.clamp(sand) : 0);
+	}
+
+	/** How much sand is in the dummy it carries, or 0 (server side). */
+	public int dummySand() {
+		return dummy;
+	}
+
+	private void carry(@Nullable Warhead w, @Nullable List<Warhead> load, boolean scouts, int sand) {
+		warhead = w;
 		dropper = load != null ? new ArrayList<>(load) : null;
-		if (dropper != null) warhead = null;
+		scout = scouts;
+		dummy = sand;
 		syncPayload();
+	}
+
+	/** From a save or an item: what's there beside a warhead or a dropper, which come first as there's one place for all. */
+	private void carryToo(boolean scouts, int sand) {
+		boolean free = warhead == null && dropper == null;
+		scout = free && scouts;
+		dummy = free && !scouts && sand > 0 ? DummyPayload.clamp(sand) : 0;
+	}
+
+	/** What's in the warhead's place, as an item; an empty stack if there's nothing, or a dropper. */
+	private ItemStack mounted() {
+		return warhead != null ? WarheadItem.stack(warhead) : scout ? new ItemStack(ModItems.SCOUT_COMPONENT) : dummy > 0 ? DummyPayloadItem.stack(dummy) : ItemStack.EMPTY;
 	}
 
 	/** Copies the server's parts into the synced data. */
 	private void syncPayload() {
-		int kind = warhead != null ? PAYLOAD_WARHEAD : dropper != null ? PAYLOAD_DROPPER : PAYLOAD_NONE;
+		int kind = warhead != null ? PAYLOAD_WARHEAD : dropper != null ? PAYLOAD_DROPPER : scout ? PAYLOAD_SCOUT : dummy > 0 ? PAYLOAD_DUMMY : PAYLOAD_NONE;
 		getEntityData().set(DATA_PAYLOAD, kind);
 		getEntityData().set(DATA_WARHEAD, warhead == null ? 0 : warhead.type().ordinal() | (warhead.isCreative() ? CREATIVE_FLAG : 0));
 		int bits = 0;
@@ -1118,8 +1180,9 @@ public class DroneEntity extends Entity {
 			}
 		}
 		getEntityData().set(DATA_BOMBS, bits);
-		getEntityData().set(DATA_PAYLOAD_GRAMS, (float) Loadout.payloadGrams(warhead, dropper, vtx == Vtx.FIBER));
-		if (kind == PAYLOAD_NONE) {
+		double other = scout ? Loadout.SCOUT_GRAMS : dummy > 0 ? DummyPayload.grams(dummy) : 0;
+		getEntityData().set(DATA_PAYLOAD_GRAMS, (float) (Loadout.payloadGrams(warhead, dropper, vtx == Vtx.FIBER) + other));
+		if (kind != PAYLOAD_WARHEAD && kind != PAYLOAD_DROPPER) {
 			payloadArmed = false;
 			armedBy = null;
 		}
@@ -1136,7 +1199,7 @@ public class DroneEntity extends Entity {
 	}
 
 	public void setPayloadArmed(boolean armed) {
-		payloadArmed = armed && getPilot() != null && hasPayload();
+		payloadArmed = armed && getPilot() != null && canBeArmed();
 		armedBy = payloadArmed ? getPilot() : null;
 	}
 
@@ -1266,7 +1329,7 @@ public class DroneEntity extends Entity {
 	*///?}
 		ItemStack held = player.getItemInHand(hand);
 		boolean part = held.getItem() instanceof BatteryItem || held.is(ModItems.SPARE_PROPS) || held.is(ModItems.PAYLOAD_DROPPER)
-			|| WarheadItem.of(held) != null || ModItems.vtxOf(held) != null;
+			|| held.is(ModItems.SCOUT_COMPONENT) || held.is(ModItems.DUMMY_PAYLOAD) || WarheadItem.of(held) != null || ModItems.vtxOf(held) != null;
 		if (part) {
 			if (!level().isClientSide()) {
 				fitPart(player, held);
@@ -1393,7 +1456,7 @@ public class DroneEntity extends Entity {
 				Blockflight.overlay(player, Component.translatable("message.blockflight.payload.dropper_fitted_already"));
 				return;
 			}
-			Loadout.Problem problem = Loadout.canFitDropper(f, warhead != null);
+			Loadout.Problem problem = Loadout.canFitDropper(f, hasPayload());
 			if (problem != null) {
 				refuse(player, problem, f);
 				return;
@@ -1403,6 +1466,10 @@ public class DroneEntity extends Entity {
 			Blockflight.overlay(player, Component.translatable("message.blockflight.payload.dropper_fitted"));
 			RadioItem.payloadChanged(player, this);
 			level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.NEUTRAL, 0.6F, 1.2F);
+			return;
+		}
+		if (held.is(ModItems.SCOUT_COMPONENT) || held.is(ModItems.DUMMY_PAYLOAD)) {
+			mount(player, held, f);
 			return;
 		}
 		Warhead w = WarheadItem.of(held);
@@ -1426,16 +1493,41 @@ public class DroneEntity extends Entity {
 				refuse(player, problem, f);
 				return;
 			}
-			Warhead old = warhead;
+			ItemStack old = mounted();
 			setWarhead(w);
 			consume(held, player);
-			if (old != null) {
-				give(player, WarheadItem.stack(old));
+			if (!old.isEmpty()) {
+				give(player, old);
 			}
 			Blockflight.overlay(player, Component.translatable("message.blockflight.payload.mounted", WarheadItem.describe(w)));
 			RadioItem.payloadChanged(player, this);
 		}
 		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_CHAIN.value(), SoundSource.NEUTRAL, 0.7F, 0.8F);
+	}
+
+	/** Mounts a Scout Component or a dummy; what was there comes off. */
+	private void mount(Player player, ItemStack held, Frame f) {
+		int sand = DummyPayloadItem.sand(held);
+		if (sand == 0 && scout) {
+			Blockflight.overlay(player, Component.translatable("message.blockflight.payload.scout_already"));
+			return;
+		}
+		Loadout.Problem problem = sand == 0 ? Loadout.canMountScout(dropper != null) : Loadout.canMount(f, dropper != null, DummyPayload.grams(sand), onFiber());
+		if (problem != null) {
+			refuse(player, problem, f);
+			return;
+		}
+		ItemStack old = mounted();
+		if (sand == 0) setScout(true);
+		else setDummy(sand);
+		consume(held, player);
+		if (!old.isEmpty()) {
+			give(player, old);
+		}
+		Blockflight.overlay(player, sand == 0 ? Component.translatable("message.blockflight.payload.scout_mounted")
+			: Component.translatable("message.blockflight.payload.mounted", DummyPayloadItem.describe(sand)));
+		RadioItem.payloadChanged(player, this);
+		level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.NEUTRAL, 0.6F, sand == 0 ? 1.7F : 0.9F);
 	}
 
 	/** Fits a fiber spool in the place of the video transmitter, or of a spool with less on it. */
@@ -1445,7 +1537,8 @@ public class DroneEntity extends Entity {
 			Blockflight.overlay(player, Component.translatable("message.blockflight.fiber_not_longer", Math.round(fiberLeft())));
 			return;
 		}
-		Loadout.Problem problem = onFiber() ? null : Loadout.canFitSpool(f, warhead, dropper);
+		double mounted = warhead != null ? warhead.limitGrams() : dummy > 0 ? DummyPayload.grams(dummy) : 0;
+		Loadout.Problem problem = onFiber() ? null : Loadout.canFitSpool(f, mounted, dropper);
 		if (problem != null) {
 			refuse(player, problem, f);
 			return;
@@ -1481,9 +1574,9 @@ public class DroneEntity extends Entity {
 			part = new ItemStack(ModItems.PAYLOAD_DROPPER);
 			setDropper(null);
 			RadioItem.payloadChanged(player, this);
-		} else if (warhead != null) {
-			part = WarheadItem.stack(warhead);
-			setWarhead(null);
+		} else if (hasPayload()) {
+			part = mounted();
+			carry(null, null, false, 0);
 			RadioItem.payloadChanged(player, this);
 		} else if (vtx == Vtx.FIBER) {
 			setVtx(null);
@@ -1544,6 +1637,12 @@ public class DroneEntity extends Entity {
 		if (dropper != null) {
 			ItemData.set(stack, ModComponents.DROPPER, List.copyOf(dropper));
 		}
+		if (scout) {
+			ItemData.set(stack, ModComponents.SCOUT, Unit.INSTANCE);
+		}
+		if (dummy > 0) {
+			ItemData.set(stack, ModComponents.DUMMY, dummy);
+		}
 		if (vtx != null) {
 			ItemData.set(stack, ModComponents.VTX, vtx.id);
 			if (vtx == Vtx.FIBER && fiber < 1F) {
@@ -1578,6 +1677,7 @@ public class DroneEntity extends Entity {
 		warhead = DroneItem.warhead(stack);
 		List<Warhead> load = ItemData.get(stack, ModComponents.DROPPER);
 		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
+		carryToo(ItemData.has(stack, ModComponents.SCOUT), ItemData.getOrDefault(stack, ModComponents.DUMMY, 0));
 		//? if >=1.20.5 {
 		setCustomName(stack.get(DataComponents.CUSTOM_NAME));
 		//?} else {
@@ -1857,6 +1957,9 @@ public class DroneEntity extends Entity {
 		output.store("props", Codec.FLOAT.listOf(), List.of(propHealth[0], propHealth[1], propHealth[2], propHealth[3]));
 		output.storeNullable("warhead", ModComponents.WARHEAD_CODEC, warhead);
 		output.storeNullable("dropper", ModComponents.WARHEAD_CODEC.listOf(), dropper);
+		if (scout) output.putBoolean("scout", true);
+		if (dummy > 0) output.putInt("dummy", dummy);
+		if (isPiloted()) output.putBoolean("flown", true); // for maps, which can't see it otherwise; a loaded drone has no pilot
 		if (vtx != null) {
 			output.putString("vtx", vtx.id);
 			if (vtx == Vtx.FIBER) output.putFloat("fiber", fiber);
@@ -1884,6 +1987,7 @@ public class DroneEntity extends Entity {
 		warhead = input.read("warhead", ModComponents.WARHEAD_CODEC).orElse(null);
 		List<Warhead> load = input.read("dropper", ModComponents.WARHEAD_CODEC.listOf()).orElse(null);
 		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
+		carryToo(input.getBooleanOr("scout", false), input.getIntOr("dummy", 0));
 		syncPayload();
 	}
 	//?} else {
@@ -1907,6 +2011,9 @@ public class DroneEntity extends Entity {
 		if (dropper != null) {
 			ModComponents.WARHEAD_CODEC.listOf().encodeStart(NbtOps.INSTANCE, dropper).result().ifPresent(t -> tag.put("dropper", t));
 		}
+		if (scout) tag.putBoolean("scout", true);
+		if (dummy > 0) tag.putInt("dummy", dummy);
+		if (isPiloted()) tag.putBoolean("flown", true); // for maps, which can't see it otherwise; a loaded drone has no pilot
 		if (vtx != null) {
 			tag.putString("vtx", vtx.id);
 			if (vtx == Vtx.FIBER) tag.putFloat("fiber", fiber);
@@ -1937,6 +2044,7 @@ public class DroneEntity extends Entity {
 		List<Warhead> load = tag.contains("dropper")
 			? ModComponents.WARHEAD_CODEC.listOf().parse(NbtOps.INSTANCE, tag.get("dropper")).result().orElse(null) : null;
 		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
+		carryToo(tag.getBoolean("scout"), tag.getInt("dummy"));
 		syncPayload();
 	}
 	*///?}

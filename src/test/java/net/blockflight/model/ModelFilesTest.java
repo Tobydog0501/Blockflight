@@ -18,6 +18,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import javax.imageio.ImageIO;
 import net.blockflight.entity.DroneHitboxes;
+import net.blockflight.entity.DroneHitboxes.Hanging;
 import net.blockflight.payload.WarheadType;
 import net.blockflight.physics.Frame;
 import net.blockflight.physics.Vtx;
@@ -27,7 +28,7 @@ import org.junit.jupiter.api.Test;
 
 /** The models that tools/gen_models.py wrote: they can be read, have what the game draws, and fit the drone's hitboxes. */
 class ModelFilesTest {
-	private static final List<String> ITEMS = List.of("radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map",
+	private static final List<String> ITEMS = List.of("radio", "goggles", "handheld_jammer", "vtx_1w", "vtx_1g3", "fiber_spool", "spare_props", "radar_map", "handheld_radar",
 		"interceptor_missile", "direction_finder", "drone_crew", "lipo_3in", "lipo_5in", "lipo_7in", "lipo_10in");
 	private static final String[] BLADES = {"100", "92", "82", "70", "58", "46", "34", "24", "15"};
 	private static final double CM = 0.01;
@@ -104,7 +105,7 @@ class ModelFilesTest {
 		}
 		for (String name : new String[] {"payloads", "payloads_far"}) {
 			ObjModel m = ObjModel.load(name);
-			assertTrue(m.part("dropper").faces() > 0, name);
+			for (String p : new String[] {"dropper", "dummy", "scout"}) assertTrue(m.part(p).faces() > 0, name + " has no " + p);
 			for (WarheadType t : WarheadType.values()) {
 				for (String p : new String[] {t.id, t.id + "_creative", "bomb_" + t.id, "bomb_" + t.id + "_creative"}) assertTrue(m.part(p).faces() > 0, name + " has no " + p);
 			}
@@ -237,6 +238,28 @@ class ModelFilesTest {
 			}
 		}
 		assertTrue(bad.isEmpty(), "\n" + bad);
+	}
+
+	/** A dummy fits into the space of an HE warhead, and a Scout Component into its own, on every frame; both clear the ground. */
+	@Test
+	void dummyAndScoutFitTheirSpace() {
+		for (String file : new String[] {"payloads", "payloads_far"}) {
+			ObjModel payloads = ObjModel.load(file);
+			for (Hanging hanging : new Hanging[] {Hanging.HE, Hanging.SCOUT}) {
+				String part = hanging == Hanging.HE ? "dummy" : "scout";
+				float[] got = payloads.part(part).bounds();
+				DroneHitboxes.Box b = DroneHitboxes.carrying(Frame.FIVE, hanging, 900, 0, 0, false).boxes().get(0);
+				double k = Frame.FIVE.modelScale * CM;
+				String what = file + " " + part + " " + Arrays.toString(got) + " in " + b;
+				assertTrue(got[0] * k >= b.x0() - 0.1 * k && got[3] * k <= b.x1() + 0.1 * k, what + " to the sides");
+				assertTrue((BELLY + got[1]) * k >= b.y0() - 0.1 * k && (BELLY + got[1]) * k < b.y0() + 0.4 * k, what + " below");
+				assertTrue(got[2] * k >= b.z0() - 0.1 * k && got[5] * k <= b.z1() + 0.1 * k, what + " lengthwise");
+				for (Frame frame : Frame.values()) {
+					double feet = DroneHitboxes.legs(frame) / CM + DroneHitboxes.legsCarrying(frame, hanging, 900, 0) / CM;
+					assertTrue(feet > -(BELLY + got[1]) * frame.modelScale, what + ": on the ground under a " + frame);
+				}
+			}
+		}
 	}
 
 	/** So can a spool of fiber at its tail, but for the fiber that hangs out of it. */

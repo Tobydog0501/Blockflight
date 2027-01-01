@@ -22,7 +22,16 @@ public final class ImpactFuse {
 	public static final double MAX_ANGLE_DEG = 60;
 	private static final double MIN_COS = Math.cos(Math.toRadians(MAX_ANGLE_DEG));
 
+	/** What becomes of a hit: it sets a warhead off, or why not. */
+	public enum Verdict { GOES_OFF, TOO_SLOW, NOT_THE_NOSE }
+
 	private ImpactFuse() {
+	}
+
+	/** See {@link #triggers}. */
+	public static Verdict judge(Vector3dc velocityIntoObstacle, Quaterniondc rot, double cameraAngleDeg) {
+		if (triggers(velocityIntoObstacle, rot, cameraAngleDeg)) return Verdict.GOES_OFF;
+		return velocityIntoObstacle.length() >= MIN_SPEED ? Verdict.NOT_THE_NOSE : Verdict.TOO_SLOW;
 	}
 
 	/**

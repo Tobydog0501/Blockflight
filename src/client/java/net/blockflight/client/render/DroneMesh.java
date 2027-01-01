@@ -83,7 +83,7 @@ public final class DroneMesh {
 	/** Draws it with its middle at the pose's origin, where one unit is one centimetre. */
 	public void draw(DroneLook look, PoseStack pose, Mesh.Sink sink, int light, int overlay) {
 		sink.draw(pose, Mesh.solid(mesh.texture), (p, out) -> solid(look, Mesh.At.of(p), out, light, overlay, 0));
-		if (look.warhead != null || look.dropper) {
+		if (look.warhead != null || look.dropper || look.scout) {
 			sink.draw(pose, Mesh.solid(payloads.texture), (p, out) -> payload(look, Mesh.At.of(p), out, light, overlay, 0));
 		}
 		if (look.motor > BLUR_FROM) {
@@ -182,6 +182,8 @@ public final class DroneMesh {
 		Mesh.At belly = at.scale(size.modelScale).move(0, BELLY, 0);
 		if (look.warhead != null) {
 			Mesh.draw(payloads.model.part(look.warhead), belly.scale(look.payloadScale), out, light, overlay, color);
+		} else if (look.scout) {
+			Mesh.draw(payloads.model.part("scout"), belly, out, light, overlay, color);
 		} else if (look.dropper) {
 			Mesh.draw(payloads.model.part("dropper"), belly, out, light, overlay, color);
 			for (int slot = 0; slot < look.bombs.length; slot++) {

@@ -14,11 +14,14 @@ import net.blockflight.client.session.FpvCamera;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.client.session.HitWarning;
 import net.blockflight.client.session.LostVideo;
+import net.blockflight.client.session.ScoutFinds;
 import net.blockflight.client.session.VideoReceiver;
 import net.blockflight.entity.DroneEntity;
+import net.blockflight.network.ModPayloads.ScoutS2C;
 import net.blockflight.osd.OsdConfig;
 import net.blockflight.osd.OsdElement;
 import net.blockflight.osd.Placement;
+import net.blockflight.physics.CameraView;
 //? if >=1.21 {
 import net.minecraft.client.DeltaTracker;
 //?}
@@ -70,15 +73,20 @@ public final class OsdRenderer implements HudElement {
 	//? if fabric && >=26.1 {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker deltaTracker) {
+		partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
 	//?} elif >=26.1 {
 	/*public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker deltaTracker) {
+		partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
 	*///?} elif fabric && >=1.21.11 {
 	/*@Override
 	public void render(GuiGraphics g, DeltaTracker deltaTracker) {
+		partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
 	*///?} elif >=1.21 {
 	/*public void render(GuiGraphics g, DeltaTracker deltaTracker) {
+		partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
 	*///?} else {
-	/*public void render(GuiGraphics g, float partialTick) {
+	/*public void render(GuiGraphics g, float partial) {
+		partialTick = partial;
 	*///?}
 		drawPicture(g);
 		double hit = HitWarning.strength();
@@ -124,6 +132,9 @@ public final class OsdRenderer implements HudElement {
 				}
 				if (data.dropPoint != null) {
 					drawDropMarker(g, cfg, data, w, h);
+				}
+				if (session.isScout()) {
+					drawFinds(g, cfg, data, w, h, partialTick);
 				}
 			}
 			for (OsdElement e : OsdElement.values()) {
@@ -256,10 +267,10 @@ public final class OsdRenderer implements HudElement {
 				show = Recorder.get().isRecording() || editor;
 			}
 			case PAYLOAD -> {
-				text = d.payloadName + (d.payloadArmed ? " ARMED" : d.payloadNeedsCycle ? " SWITCH" : " SAFE");
-				boolean alert = d.payloadArmed || d.payloadNeedsCycle;
+				text = d.payloadName + (d.carries ? "" : d.payloadArmed ? " ARMED" : d.payloadNeedsCycle ? " SWITCH" : " SAFE");
+				boolean alert = !d.carries && (d.payloadArmed || d.payloadNeedsCycle);
 				color = alert ? warn : color;
-				show = (d.kamikaze || editor) && (!d.payloadArmed || blinkOn || editor);
+				show = (d.kamikaze || d.carries || editor) && (!alert || !d.payloadArmed || blinkOn || editor);
 			}
 			case HOME -> text = homeArrow(d) + " " + length(Math.sqrt(d.homeDx * d.homeDx + d.homeDz * d.homeDz), cfg.metric);
 			case BATTERY -> {
@@ -386,6 +397,63 @@ public final class OsdRenderer implements HudElement {
 		Font font = Minecraft.getInstance().font;
 		String t = String.format("%.1fs", p[3] / 20.0);
 		drawText(g, font, cfg, t, x - (int) (font.width(t) * cfg.scale / 2), y + r + 3 * s, cfg.scale, cfg.warningColor, false);
+	}
+
+	/** The colour of what a scout has marked, as on the radars (tools/gen_textures.py). */
+	private static final int FOUND = 0xFFA030;
+
+	/** Brackets round the enemies that our scout has marked, with how far away they are: bright round those it sees, and pale where the others were when they were last seen. */
+	//? if >=26.1 {
+	private static void drawFinds(GuiGraphicsExtractor g, OsdConfig cfg, OsdData d, int w, int h, float partialTick) {
+	//?} else {
+	/*private static void drawFinds(GuiGraphics g, OsdConfig cfg, OsdData d, int w, int h, float partialTick) {
+	*///?}
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null) return;
+		net.minecraft.world.phys.Vec3 cam = FpvCamera.lastPosition;
+		CameraView view = new CameraView(FpvCamera.lastRotation, 2 * Math.toDegrees(Math.atan(Math.tan(Math.toRadians(d.verticalFov) / 2) * w / h)), (double) w / h);
+		org.joml.Vector3d p = new org.joml.Vector3d();
+		for (ScoutS2C.Find find : ScoutFinds.marked()) {
+			boolean seen = ScoutFinds.seen(find);
+			var e = seen ? mc.level.getEntity(find.entity()) : null;
+			net.minecraft.world.phys.Vec3 at = e != null ? e.getPosition(partialTick) : new net.minecraft.world.phys.Vec3(find.x(), find.y(), find.z());
+			double half = e != null ? e.getBbWidth() / 2 : 0.3;
+			double x0 = 9, y0 = 9, x1 = -9, y1 = -9;
+			boolean behind = false;
+			for (int i = 0; i < 8; i++) {
+				view.project(at.x + (i & 1) * 2 * half - half - cam.x, at.y + (i >> 1 & 1) * find.height() - cam.y, at.z + (i >> 2 & 1) * 2 * half - half - cam.z, p);
+				behind |= p.z < 0.05;
+				x0 = Math.min(x0, p.x);
+				x1 = Math.max(x1, p.x);
+				y0 = Math.min(y0, p.y);
+				y1 = Math.max(y1, p.y);
+			}
+			if (behind || x1 < -1 || x0 > 1 || y1 < -1 || y0 > 1) continue;
+			int pad = (int) Math.max(2, Math.round(2 * cfg.scale));
+			int left = (int) Math.round((x0 + 1) / 2 * w) - pad;
+			int right = (int) Math.round((x1 + 1) / 2 * w) + pad;
+			int top = (int) Math.round((1 - y1) / 2 * h) - pad;
+			int bottom = (int) Math.round((1 - y0) / 2 * h) + pad;
+			int c = (cfg.argb(FOUND) & 0xFFFFFF) | (int) ((cfg.argb(FOUND) >>> 24) * (seen ? 1 : 0.5)) << 24;
+			brackets(g, left, top, right, bottom, Math.max(3, Math.min(8, (right - left) / 3)), c);
+			Font font = mc.font;
+			String far = length(at.distanceTo(cam), cfg.metric);
+			drawText(g, font, cfg, far, (left + right) / 2 - (int) (font.width(far) * cfg.scale / 2), bottom + 2, cfg.scale, FOUND, !seen);
+		}
+	}
+
+	/** The four corners of a frame. */
+	//? if >=26.1 {
+	private static void brackets(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int size, int c) {
+	//?} else {
+	/*private static void brackets(GuiGraphics g, int x0, int y0, int x1, int y1, int size, int c) {
+	*///?}
+		for (int i = 0; i < 4; i++) {
+			int x = i % 2 == 0 ? x0 : x1;
+			int y = i < 2 ? y0 : y1;
+			g.fill(i % 2 == 0 ? x : x - size, y, i % 2 == 0 ? x + size : x + 1, y + 1, c);
+			g.fill(x, i < 2 ? y + 1 : y - size, x + 1, i < 2 ? y + size : y, c);
+		}
 	}
 
 	/** "42m", or "138ft". */
