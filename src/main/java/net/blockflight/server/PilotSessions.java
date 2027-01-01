@@ -509,6 +509,10 @@ public final class PilotSessions {
 			return;
 		}
 		q.normalize();
+		if (p.armed() || drone.position().distanceToSqr(p.x(), p.y() - DroneEntity.CENTER_OFFSET, p.z()) > 1e-4) {
+			// Whoever flies isn't idle, though they may not touch a key or the mouse for a long time. (Parked, the state still comes once a second.)
+			player.resetLastActionTime();
+		}
 		boolean jumped = false;
 		if (drone.onFiber()) {
 			double flown = new Vec3(p.x(), p.y() - DroneEntity.CENTER_OFFSET, p.z()).distanceTo(drone.position());

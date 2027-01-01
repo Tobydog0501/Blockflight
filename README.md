@@ -93,7 +93,7 @@ type `save`. They change the rate profile that is selected on the quad, and noth
   links to it), right-click it with the LiPo, wear the goggles and press **H**.
 
 Arming works like Betaflight (throttle low, switch off → on); the OSD says why it's refused (THROTTLE, NO BATTERY,
-RX LOSS...). Your body stays where you stand, and range is limited by render distance.
+RX LOSS...). Your body stays where you stand (hits still push it), and range is limited by render distance.
 
 ## Frames and parts
 

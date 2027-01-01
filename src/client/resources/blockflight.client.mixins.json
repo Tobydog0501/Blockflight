@@ -13,6 +13,7 @@
 		"LevelExtractorMixin",
 		"LevelRendererMixin",
 		"LightmapMixin",
+		"LocalPlayerMixin",
 		"RecordingIndicatorMixin",
 		"ReplayOverlayMixin",
 		"SodiumSortingMixin",
