@@ -18,6 +18,9 @@ import org.jspecify.annotations.Nullable;
  * <p>With an Antenna Mast near the pilot the goggles have a second antenna, and take the picture from whichever gets it better.
  */
 public final class SignalModel {
+	/** What weakens the link the most. */
+	public enum Cause { DISTANCE, BLOCKS, JAMMER }
+
 	private double signal = 1;
 	private double distance;
 	private int range = 160;
@@ -27,6 +30,7 @@ public final class SignalModel {
 	private final SignalPaths.Search mastSearch = new SignalPaths.Search();
 	private @Nullable Vec3 mast;
 	private boolean overMast;
+	private Cause cause = Cause.DISTANCE;
 	/** How much better the other antenna has to be before the goggles switch to it. */
 	private static final double SWITCH = 0.01;
 
@@ -47,7 +51,8 @@ public final class SignalModel {
 		double dz = drone.z - pilotEye.z;
 		distance = Math.sqrt(dx * dx + dz * dz);
 		double amount = Math.max(0, Math.min(1, lossAmount));
-		double loss = vtx.edgeLoss(distance, range); // (counts from the pilot, also with a mast: it's the edge of what's loaded)
+		double edge = vtx.edgeLoss(distance, range); // (counts from the pilot, also with a mast: it's the edge of what's loaded)
+		double blocks = 0;
 		boolean better = false;
 		if (obstruction && distance < range && amount > 0) {
 			// Past 1 / amount the picture is gone whatever else happens, so the search can stop there.
@@ -58,10 +63,11 @@ public final class SignalModel {
 			double other = mastAntenna == null || own <= 0 ? Double.POSITIVE_INFINITY
 				: SignalPaths.loss(field, vtx, mastAntenna.x, mastAntenna.y, mastAntenna.z, drone.x, drone.y, drone.z, mastSearch, 1 / amount);
 			better = overMast ? other < own + SWITCH : other < own - SWITCH;
-			loss += Math.min(own, other);
+			blocks = Math.min(own, other);
 		}
 		overMast = better;
-		double target = Math.max(0, Math.min(1, 1 - amount * loss));
+		cause = jam > amount * Math.max(edge, blocks) ? Cause.JAMMER : distance < range && blocks > edge ? Cause.BLOCKS : Cause.DISTANCE;
+		double target = Math.max(0, Math.min(1, 1 - amount * (edge + blocks)));
 		target = Math.min(target, 1 - Math.max(0, Math.min(1, jam)));
 		jammed = jam >= 0.999;
 		boolean cut = (failsafeAtEdge && distance >= range) || jammed || broken;
@@ -95,6 +101,11 @@ public final class SignalModel {
 	/** Jammers have cut the link completely. */
 	public boolean jammed() {
 		return jammed;
+	}
+
+	/** What takes the most of the signal now. */
+	public Cause cause() {
+		return cause;
 	}
 
 	/** The picture comes in over the Antenna Mast. */

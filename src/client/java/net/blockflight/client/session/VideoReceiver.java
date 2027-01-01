@@ -192,6 +192,34 @@ public final class VideoReceiver {
 		return Math.min(1, 1.6 * ratio / (1 + ratio));
 	}
 
+	/** The pilot whose drone spoils the picture on this channel the most, as received at rx, or null if nobody else is on it. */
+	public static @Nullable DroneEntity disturber(Minecraft mc, Vec3 rx, @Nullable DroneEntity ownDrone, int channel) {
+		DroneEntity nearest = null;
+		if (channel >= 0) {
+			for (DroneEntity d : transmitting(mc)) {
+				if (d != ownDrone && d.videoChannel() == channel && (nearest == null || rx.distanceToSqr(d.position()) < rx.distanceToSqr(nearest.position()))) {
+					nearest = d;
+				}
+			}
+		}
+		return nearest;
+	}
+
+	/** The next channel that nobody around uses, or the one with the least static, or -1 if none is clearly better than {@code channel}. */
+	static int betterChannel(Minecraft mc, Vec3 rx, Vec3 own, DroneEntity ownDrone, int channel) {
+		int best = -1;
+		double least = interference(mc, rx, own, ownDrone, channel) * 0.7;
+		for (int i = 1; i < DroneEntity.VIDEO_CHANNELS && least > 0; i++) {
+			int other = (channel + i) % DroneEntity.VIDEO_CHANNELS;
+			double there = interference(mc, rx, own, ownDrone, other);
+			if (there < least) {
+				least = there;
+				best = other;
+			}
+		}
+		return best;
+	}
+
 	private static void say(Component message) {
 		Minecraft mc = Minecraft.getInstance();
 		//? if >=26.1 {

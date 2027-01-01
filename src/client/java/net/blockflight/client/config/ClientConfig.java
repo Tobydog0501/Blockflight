@@ -133,6 +133,8 @@ public final class ClientConfig {
 	 * -1 = not chosen yet (a random one is picked on first launch, so players rarely share one).
 	 */
 	public int videoChannel = -1;
+	/** A drone whose channel somebody else near it is on goes to a free one. */
+	public boolean freeChannel = true;
 	public WindSettings wind = new WindSettings();
 
 	/** Wind and weather (see net.blockflight.physics.Wind). */

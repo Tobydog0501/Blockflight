@@ -157,6 +157,7 @@
   "message.blockflight.replay_playing": "Replay playing (%s)",
   "message.blockflight.replay_speed": "Replay speed %s",
   "message.blockflight.video_lost": "Video lost.",
+  "message.blockflight.channel_changed": "%s is used by %s too: your video is on %s now.",
   "tooltip.blockflight.battery.fits": "%s, fits %s drones",
   "tooltip.blockflight.drone.no_battery": "No battery (needs a %s LiPo)",
   "tooltip.blockflight.drone.battery": "Battery: %s, %s%%",

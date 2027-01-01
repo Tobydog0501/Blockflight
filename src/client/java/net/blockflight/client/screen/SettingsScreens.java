@@ -306,6 +306,8 @@ public final class SettingsScreens {
 		}
 		s.add(new Setting.Choice<>("Channel", channels, () -> c.videoChannel, v -> c.videoChannel = v,
 			v -> DroneEntity.channelName(v) + " (" + DroneEntity.CHANNEL_MHZ[v] + " MHz)", false));
+		s.add(new Setting.Toggle("Look for a free channel", () -> c.freeChannel, v -> c.freeChannel = v,
+			"If another pilot near you is on your channel, you both only see static. On: your drone changes to a channel that nobody uses, and tells you."));
 		s.add(new Setting.Header("Video link"));
 		s.add(new Setting.Number("Signal loss", () -> c.signalLoss * 100, v -> c.signalLoss = v / 100, 0, 100, 5, "%.0f%%",
 			"How much distance and terrain weaken the video link. 0% = perfect signal everywhere (no static, LQ 100). "

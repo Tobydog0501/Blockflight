@@ -63,6 +63,7 @@ public final class FpvSession {
 		RX_LOSS("RX LOSS"),
 		FAILSAFE("FAILSAFE"),
 		NO_FIBER("NO FIBER"),
+		RANGE_LIMIT("RANGE LIMIT"),
 		CRASH("CRASH"),
 		WATER("WATER"),
 		TANGLED("TANGLED"),
@@ -72,7 +73,8 @@ public final class FpvSession {
 		BATTERY_EMPTY("BATTERY EMPTY"),
 		LAND_NOW("LAND NOW"),
 		LOW_BATTERY("LOW BATTERY"),
-		PROP_DAMAGE("PROP DAMAGE");
+		PROP_DAMAGE("PROP DAMAGE"),
+		CHANNEL("CHANNEL");
 
 		public final String text;
 
@@ -174,6 +176,14 @@ public final class FpvSession {
 	private boolean jammed;
 	/** Video from other drones on our channel bleeding into ours, 0..1. */
 	private double interference;
+	/** Another pilot who's on it too, or null; and for how many ticks that has been so. */
+	private @Nullable DroneEntity disturber;
+	private int disturbedTicks;
+	/** Two games that notice each other on one channel: the newer drone changes its own at once, the other one waits this long (ticks) for that. */
+	private static final int LET_THEM_CHANGE = 40;
+	/** The OSD warns this close to the edge of the range (blocks), or as far from it as the drone flies in this time (s). */
+	private static final double EDGE_BLOCKS = 16;
+	private static final double EDGE_SECONDS = 2.5;
 	/** Our link is a fiber, and there's none left, or somebody has cut it. */
 	private boolean fiberOut;
 	/** Server rules from 0.4.0 servers (null: none received, e.g. vanilla server). */
@@ -531,6 +541,8 @@ public final class FpvSession {
 		jammed = false;
 		fiberOut = false;
 		interference = 0;
+		disturber = null;
+		disturbedTicks = 0;
 		videoChannelSent = -2;
 		// A fresh pack and new props until the server's values arrive (onWear): a drone entity keeps its wear.
 		wearStarted = false;
@@ -1020,7 +1032,13 @@ public final class FpvSession {
 		boolean broken = onFiber() && (drone.fiberLeft() <= 0 || drone.fiberCut());
 		if (broken && !fiberOut) overlay(drone.fiberCut() ? "message.blockflight.fiber_cut" : "message.blockflight.fiber_out");
 		fiberOut = broken;
-		interference = VideoReceiver.interference(mc, eye, dronePos, drone, kind == Kind.ENTITY && !onFiber() ? cfg.videoChannel : -1);
+		if (kind == Kind.ENTITY && !onFiber()) {
+			avoidOthers(mc, eye, dronePos, cfg);
+			interference = VideoReceiver.interference(mc, eye, dronePos, drone, cfg.videoChannel);
+		} else {
+			disturber = null;
+			interference = 0;
+		}
 		Vec3 mast = kind == Kind.ENTITY ? LinkedMast.antenna(mc, eye) : null;
 		signal.update(mc.level, eye, mast, dronePos, serverRange, Conditions.blocksWeakenSignal(kind), Conditions.signalLoss(kind), failsafeAtEdge, broken,
 			jam, interference, vtx());
@@ -1093,6 +1111,28 @@ public final class FpvSession {
 		}
 	}
 
+	/** Two drones on one video channel spoil each other's picture: ours goes to another one. */
+	private void avoidOthers(Minecraft mc, Vec3 eye, Vec3 dronePos, ClientConfig cfg) {
+		disturber = VideoReceiver.disturber(mc, eye, drone, cfg.videoChannel);
+		if (disturber == null) {
+			disturbedTicks = 0;
+			return;
+		}
+		disturbedTicks++;
+		if (!cfg.freeChannel || disturbedTicks < 2 || drone.getId() < disturber.getId() && disturbedTicks < LET_THEM_CHANGE) {
+			return;
+		}
+		int better = VideoReceiver.betterChannel(mc, eye, dronePos, drone, cfg.videoChannel);
+		if (better >= 0) {
+			overlay(Component.translatable("message.blockflight.channel_changed", DroneEntity.channelName(cfg.videoChannel), disturber.pilotName(),
+				DroneEntity.channelName(better)));
+			cfg.videoChannel = better;
+			ClientConfig.save();
+			disturber = VideoReceiver.disturber(mc, eye, drone, better);
+			disturbedTicks = 0;
+		}
+	}
+
 	private void updateArming(boolean radioOk) {
 		boolean armSwitch = Bindings.isOn(Action.ARM);
 		boolean rising = armSwitch && !armSwitchPrev;
@@ -1157,16 +1197,29 @@ public final class FpvSession {
 		return null;
 	}
 
-	/** Battery and prop warnings, shown in flight too. */
+	/** What the pilot should know in flight too: the range, the battery, the props and who else is on the video channel. */
 	private @Nullable Warning flightWarning() {
 		DroneProfile p = flightProfile();
+		if (p.batteryEnabled && state.batteryEmpty) return Warning.BATTERY_EMPTY;
+		if (state.armed && nearTheEdge()) return Warning.RANGE_LIMIT;
 		if (p.batteryEnabled) {
-			if (state.batteryEmpty) return Warning.BATTERY_EMPTY;
 			if (state.batteryCharge < Battery.CRITICAL_CHARGE) return Warning.LAND_NOW;
 			if (state.batteryCharge * 100 < p.lowBatteryPercent) return Warning.LOW_BATTERY;
 		}
 		if (p.propDamage && state.worstPropHealth() < 0.5) return Warning.PROP_DAMAGE;
+		if (disturber != null && interference > 0.05) return Warning.CHANNEL;
 		return null;
+	}
+
+	/** The link is about to end, without the picture getting any worse before that if it's a fiber's: the range is used up. */
+	private boolean nearTheEdge() {
+		if (ClientConfig.get().rangeEdge != ClientConfig.RangeEdge.FAILSAFE) return false;
+		Vec3 pilot = pilotEye(1);
+		double dx = state.pos.x - pilot.x;
+		double dz = state.pos.z - pilot.z;
+		double d = Math.sqrt(dx * dx + dz * dz);
+		double away = d < 1 ? 0 : (state.vel.x * dx + state.vel.z * dz) / d;
+		return d + Math.max(EDGE_BLOCKS, away * EDGE_SECONDS) > SignalModel.rangeFor(serverRange);
 	}
 
 	private void disarm(boolean requireCycle) {
@@ -1310,10 +1363,14 @@ public final class FpvSession {
 	}
 
 	private static void overlay(String key) {
+		overlay(Component.translatable(key));
+	}
+
+	private static void overlay(Component message) {
 		//? if >=26.1 {
-		Minecraft.getInstance().gui.hud.setOverlayMessage(Component.translatable(key), false);
+		Minecraft.getInstance().gui.hud.setOverlayMessage(message, false);
 		//?} else {
-		/*Minecraft.getInstance().gui.setOverlayMessage(Component.translatable(key), false);
+		/*Minecraft.getInstance().gui.setOverlayMessage(message, false);
 		*///?}
 	}
 
@@ -1547,6 +1604,29 @@ public final class FpvSession {
 	public boolean linkLost() {
 		boolean radioConfigured = JoystickManager.get().profile() != null;
 		return active() && ((rxLoss && radioConfigured) || failsafe || signal.signal() < 0.02);
+	}
+
+	/** Why there's only static, for the goggles to say; null while there is a picture, or if they have no idea. */
+	public @Nullable String lostReason(boolean metric) {
+		if (!linkLost()) return null;
+		if (rxLoss) return "RADIO DISCONNECTED";
+		if (fiberOut) return drone.fiberCut() ? "FIBER CUT" : "FIBER USED UP";
+		if (jammed) return "JAMMED";
+		if (!signal.lost()) {
+			if (signal.cause() == SignalModel.Cause.JAMMER) return "JAMMED";
+			if (signal.cause() == SignalModel.Cause.BLOCKS) return "TOO MUCH IN THE WAY";
+		}
+		return "OUT OF RANGE: " + (metric ? signal.range() + " M" : Math.round(signal.range() * 3.281) + " FT");
+	}
+
+	/** "R3 IS USED BY ALEX TOO": who else is on our video channel, or null if nobody is. */
+	public @Nullable String sharedChannel() {
+		return disturber == null ? null : DroneEntity.channelName(ClientConfig.get().videoChannel) + " IS USED BY " + disturber.pilotName().toUpperCase(java.util.Locale.ROOT) + " TOO";
+	}
+
+	/** How much of the snow is from them, 0..1. */
+	public double interference() {
+		return interference;
 	}
 
 	public boolean payloadArmed() {

@@ -52,6 +52,10 @@ public final class OsdRenderer implements HudElement {
 	private static final int NOISE_SIZE = 256;
 	private final Random noise = new Random();
 	private boolean noiseReady;
+	private float partialTick;
+
+	/** With this much static nobody can read the OSD. */
+	private static final double BURIED = 0.7;
 
 	/** From this many metres of fiber left the OSD warns. */
 	private static final double FIBER_LOW = 50;
@@ -93,6 +97,9 @@ public final class OsdRenderer implements HudElement {
 			// carried it). The goggles' own recording indicator stays. (In line of sight there is no video to lose.)
 			drawStatic(g, g.guiWidth(), g.guiHeight(), 1, true);
 			drawRecIndicator(g);
+			if (!LostVideo.showing()) {
+				drawNoSignal(g, session.lostReason(OsdStore.get().metric), session.rescuing() ? "GPS RESCUE FLIES IT HOME" : null);
+			}
 			return;
 		}
 		if (!session.active() && watch.watching()) {
@@ -147,6 +154,10 @@ public final class OsdRenderer implements HudElement {
 		double strength = snow ? Conditions.staticStrength(data.freecam ? FpvSession.Kind.FREECAM : FpvSession.Kind.ENTITY) : 0;
 		if (strength > 0) {
 			drawStatic(g, w, h, data.staticLevel * strength, false);
+			FpvSession session = FpvSession.get();
+			if (session.active() && data.staticLevel * strength > BURIED && session.interference() > 0.5) {
+				drawNoSignal(g, session.sharedChannel(), null); // (the snow is on the OSD's own warning too)
+			}
 		}
 		if (cfg.enabled && cfg.placement(OsdElement.RECORDING).enabled) {
 			drawElement(g, cfg, data, OsdElement.RECORDING, w, h, false, false);
@@ -299,6 +310,30 @@ public final class OsdRenderer implements HudElement {
 			drawText(g, font, cfg, text, box.x0, box.y0, s, color, dimmed);
 		}
 		return box;
+	}
+
+	/** What the goggles themselves say over the snow: that there's no signal, and why. */
+	//? if >=26.1 {
+	private static void drawNoSignal(GuiGraphicsExtractor g, @org.jspecify.annotations.Nullable String why, @org.jspecify.annotations.Nullable String then) {
+	//?} else {
+	/*private static void drawNoSignal(GuiGraphics g, @org.jspecify.annotations.Nullable String why, @org.jspecify.annotations.Nullable String then) {
+	*///?}
+		if (why == null) return;
+		Font font = Minecraft.getInstance().font;
+		String[] lines = then == null ? new String[] {"NO SIGNAL", why} : new String[] {"NO SIGNAL", why, then};
+		int y = g.guiHeight() * 2 / 5;
+		for (int i = 0; i < lines.length; i++) {
+			int scale = i == 0 ? 2 : 1;
+			int half = font.width(lines[i]) * scale / 2;
+			int x = g.guiWidth() / 2 - half;
+			g.fill(x - 3, y - 2, x + 2 * half + 2, y + font.lineHeight * scale, 0xB0101010);
+			Gfx.push(g);
+			Gfx.translate(g, x, y);
+			Gfx.scale(g, scale, scale);
+			Gfx.text(g, font, lines[i], 0, 0, 0xFFFFFFFF, true);
+			Gfx.pop(g);
+			y += font.lineHeight * scale + 3;
+		}
 	}
 
 	/** The goggles' recording indicator alone, top right (when there's no OSD to carry it). */

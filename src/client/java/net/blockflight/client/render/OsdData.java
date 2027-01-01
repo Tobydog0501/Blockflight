@@ -114,7 +114,7 @@ public final class OsdData {
 		d.profile = session.kind() == FpvSession.Kind.ENTITY && drone != null ? drone.frame().hardware().name : profile.name;
 		d.armed = s.armed;
 		FpvSession.Warning w = session.warning();
-		d.warning = w != null ? w.text : null;
+		d.warning = w == null ? null : w == FpvSession.Warning.CHANNEL ? session.sharedChannel() : w.text;
 		d.turtle = session.input().turtle;
 		d.signal = session.signal().signal();
 		d.staticLevel = session.signal().staticLevel();
