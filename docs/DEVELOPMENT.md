@@ -110,7 +110,7 @@ before you commit. Builds don't depend on the active version, because each versi
   1. Set `mod.version` in `stonecutter.properties.toml` and build.
   2. Start the finished jars from `build/libs/<version>/` in a normal installation, above all 1.20.1 (Forge) and 1.21.11 (Fabric). In those, Minecraft's
      names are translated when the jar is made, so a hook can work in the dev client and crash the game for players, or silently do nothing.
-  3. Push, and tag the commit: `git tag v0.11.3 && git push origin v0.11.3`.
+  3. Push, and tag the commit: `git tag v0.11.4 && git push origin v0.11.4`.
   4. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 - **Players are told by the game** (0.9.6 and newer): `update/Release` asks GitHub for the newest release at each start and goes by its tag and the names of its

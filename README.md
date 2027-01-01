@@ -54,7 +54,7 @@ game again. *Don't tell me again until the next version* silences that one versi
 switches all of it off. To find out, the game asks GitHub once at each start. It sends nothing about you or your game (GitHub sees your IP
 address, as with any web page), and with the notice off it doesn't ask. Versions before 0.9.6 can't tell you.
 
-**On a server** with 0.11 everybody needs 0.11 (0.11.0 to 0.11.3 go together), because that has new items. The other way round it works: with 0.11 you can still
+**On a server** with 0.11 everybody needs 0.11 (0.11.0 to 0.11.4 go together), because that has new items. The other way round it works: with 0.11 you can still
 join a server that has 0.9.x or 0.10.x, only without what's new. So update your own game first, and then the server.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
@@ -87,7 +87,7 @@ Every flight starts in angle mode, where the drone levels itself and the mouse f
 - The OSD shows both sticks, so you see your throttle and how far the drone is to tilt. The more it's tilted, the more throttle it needs to keep its height.
 - With the motors off, in turtle mode and while GPS Rescue flies, the mouse does nothing. If the rescue has taken over because of a lost link, any of these keys gives you control back
   once the link is there again.
-- M is new as the key for *Angle mode*. If you've had an older version of Blockflight, your game still has none for it: set it in *Options › Controls › Key Binds › Blockflight*.
+- M is the key for *Angle mode* since 0.11.4. If you've had an older version before, your game still has none for it: set it in *Options › Controls › Key Binds › Blockflight*.
 
 ## Your real quad's settings (Betaflight)
 
