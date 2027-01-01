@@ -11,6 +11,7 @@ import java.util.function.BooleanSupplier;
 import net.blockflight.client.binding.Action;
 import net.blockflight.client.binding.Bindings;
 import net.blockflight.client.config.ClientConfig;
+import net.blockflight.client.input.JoystickManager;
 import net.blockflight.client.session.FpvSession;
 import net.blockflight.entity.DroneEntity;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -19,6 +20,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -31,6 +35,8 @@ abstract class TestSite {
 	/** Where the player stands, looking north. */
 	final BlockPos feet;
 	private double[] back = {};
+	/** What was wrong so far, step by step. */
+	private final java.util.List<String> wrong = new java.util.ArrayList<>();
 
 	TestSite(ClientGameTestContext ctx, TestSingleplayerContext world, BlockPos feet) {
 		this.ctx = ctx;
@@ -49,23 +55,41 @@ abstract class TestSite {
 		tp(feet, 180, 0);
 		ctx.waitTicks(20);
 		test();
+		tidy();
+		command(String.format(Locale.ROOT, "tp @a %.3f %.3f %.3f %.1f %.1f", back[0], back[1], back[2], back[3], back[4]));
+		ctx.waitTicks(40);
+		assertTrue(wrong.isEmpty(), String.join(" | ", wrong));
+	}
+
+	/** Nothing of a step is left: no goggles, no screen, the settings as usual, an empty site. */
+	private void tidy() {
+		ctx.runOnClient(mc -> JoystickManager.get().setTestAxes(FpvClientGameTest.sticks(0, 0, -1, 0)));
+		ctx.setScreen(() -> null);
+		if (ctx.computeOnClient(mc -> FpvSession.get().active())) gogglesOff();
 		ctx.runOnClient(mc -> {
 			ClientConfig.get().cameraView = ClientConfig.CameraView.FPV;
 			ClientConfig.get().droneType = ClientConfig.DroneType.ENTITY;
 		});
 		onServer((level, player) -> player.getInventory().clearContent());
 		clean();
-		command(String.format(Locale.ROOT, "tp @a %.3f %.3f %.3f %.1f %.1f", back[0], back[1], back[2], back[3], back[4]));
-		ctx.waitTicks(40);
 	}
 
-	/** One step of the test. With BLOCKFLIGHT_STEPS=name,name only those run. */
+	/** One step of the test. With BLOCKFLIGHT_STEPS=name,name only those run. If something in it is wrong, the others still run, so that one run shows everything. */
 	final void step(String name, Runnable what) {
 		String only = System.getenv("BLOCKFLIGHT_STEPS");
 		if (only != null && !only.isBlank() && !java.util.List.of(only.split(",")).contains(name)) return;
 		long start = System.nanoTime();
-		what.run();
-		say("step %s: fine, %.0f s", name, (System.nanoTime() - start) / 1e9);
+		try {
+			what.run();
+			say("step %s: fine, %.0f s", name, (System.nanoTime() - start) / 1e9);
+		} catch (RuntimeException | AssertionError e) {
+			wrong.add(name + ": " + e.getMessage());
+			say("step %s: WRONG: %s", name, e);
+			e.printStackTrace();
+			tidy();
+			tp(feet, 180, 0);
+			ctx.waitTicks(20);
+		}
 	}
 
 	/** Everything off the site again: blocks, drones, items. */
@@ -140,6 +164,45 @@ abstract class TestSite {
 			ctx.waitTicks(1);
 		}
 		throw new AssertionError("within " + most + " ticks: " + what);
+	}
+
+	/** A mob that only stands there. */
+	final UUID mob(EntityType<? extends Mob> type, Vec3 at) {
+		return server((level, player) -> {
+			Mob m = type.create(level, EntitySpawnReason.COMMAND);
+			m.setPos(at);
+			m.setPersistenceRequired();
+			m.setNoAi(true);
+			level.addFreshEntity(m);
+			return m.getUUID();
+		});
+	}
+
+	/** What stands above the hotbar. */
+	final String overlay() {
+		return ctx.computeOnClient(mc -> {
+			//? if >=26.1 {
+			Object of = mc.gui.hud;
+			//?} else {
+			/*Object of = mc.gui;
+			*///?}
+			return read(of, "overlayMessageString") instanceof net.minecraft.network.chat.Component c ? c.getString() : "";
+		});
+	}
+
+	static Object read(Object of, String field) {
+		for (Class<?> c = of.getClass(); c != null; c = c.getSuperclass()) {
+			try {
+				java.lang.reflect.Field f = c.getDeclaredField(field);
+				f.setAccessible(true);
+				return f.get(of);
+			} catch (NoSuchFieldException e) {
+				// Then it's in the class above.
+			} catch (IllegalAccessException e) {
+				throw new AssertionError(e);
+			}
+		}
+		throw new AssertionError("no field " + field);
 	}
 
 	final boolean gone(UUID drone) {

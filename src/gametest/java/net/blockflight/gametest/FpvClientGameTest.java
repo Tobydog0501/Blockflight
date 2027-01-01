@@ -284,6 +284,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 
 	/** Runs one part of the test. If something in it is wrong, the others still run, so that one run shows everything; the whole test then fails at its end. */
 	private void part(ClientGameTestContext ctx, String name, Runnable test) {
+		for (String skip : System.getenv().getOrDefault("BLOCKFLIGHT_SKIP", "").split(",")) {
+			if (name.equals(skip) || name.startsWith(skip + " ") && !skip.isEmpty()) return; // that one runs beside this
+		}
 		long t0 = System.nanoTime();
 		Settings before = Settings.now(ctx);
 		try {
@@ -377,6 +380,9 @@ public class FpvClientGameTest implements FabricClientGameTest {
 		parts.put("fiber", () -> FiberLineTest.run(ctx, world));
 		parts.put("crews", () -> CrewTest.run(ctx, world));
 		parts.put("villager", () -> VillagerPilotTest.run(ctx, world));
+		parts.put("lists", () -> Screens.scrolling(ctx));
+		parts.put("far", () -> FarFlightTest.run(ctx, world));
+		parts.put("parked", () -> ParkedTest.run(ctx, world));
 		chosen(ctx, "0.11", parts);
 	}
 
@@ -3023,6 +3029,26 @@ public class FpvClientGameTest implements FabricClientGameTest {
 			ctx.waitFor(mc -> FpvSession.get().active(), 40);
 			ctx.waitTicks(20);
 			assertTrue(server.computeOnServer(FpvClientGameTest::droneCount) == before, "freecam must stay client-side on servers");
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.waitFor(mc -> !FpvSession.get().active(), 40);
+
+			// Goggles on while rising in a jump: the server has to hear that the player comes down again. Else it takes them for flying, and kicks them after four seconds.
+			server.runCommand("gamemode survival @a");
+			ctx.waitTicks(20);
+			java.util.function.ToDoubleFunction<net.minecraft.server.MinecraftServer> height = s -> s.getPlayerList().getPlayers().isEmpty() ? -1000 : s.getPlayerList().getPlayers().get(0).getY();
+			double ground = server.computeOnServer(height::applyAsDouble);
+			ctx.getInput().holdKey(options -> options.keyJump);
+			for (int i = 0; i < 20 && server.computeOnServer(height::applyAsDouble) < ground + 0.7; i++) ctx.waitTicks(1);
+			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
+			ctx.getInput().releaseKey(options -> options.keyJump);
+			ctx.waitFor(mc -> FpvSession.get().active(), 40);
+			double jumped = server.computeOnServer(height::applyAsDouble) - ground;
+			ctx.waitTicks(120);
+			double later = server.computeOnServer(height::applyAsDouble) - ground;
+			System.out.println("[blockflight-test] goggles on in mid-jump: " + jumped + " blocks up, after 6 s " + later);
+			assertTrue(jumped > 0.3, "the goggles should have gone on in mid-jump: " + jumped);
+			assertTrue(later > -500, "the server has kicked a pilot whose goggles went on in mid-jump");
+			assertTrue(Math.abs(later) < 0.01, "they come down again on the server, too: " + later);
 			ctx.getInput().pressKey(Bindings.key(Action.TOGGLE_GOGGLES));
 			ctx.waitFor(mc -> !FpvSession.get().active(), 40);
 

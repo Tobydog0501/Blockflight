@@ -94,17 +94,6 @@ final class VillagerPilotTest extends TestSite {
 		});
 	}
 
-	private UUID mob(EntityType<? extends Mob> type, Vec3 at) {
-		return server((level, player) -> {
-			Mob m = type.create(level, EntitySpawnReason.COMMAND);
-			m.setPos(at);
-			m.setPersistenceRequired();
-			m.setNoAi(true);
-			level.addFreshEntity(m);
-			return m.getUUID();
-		});
-	}
-
 	private <T> T on(UUID villager, Function<Villager, T> what) {
 		return server((level, player) -> what.apply((Villager) level.getEntity(villager)));
 	}
@@ -175,18 +164,6 @@ final class VillagerPilotTest extends TestSite {
 		ctx.waitTicks(5);
 	}
 
-	/** What stands above the hotbar. */
-	private String overlay() {
-		return ctx.computeOnClient(mc -> {
-			//? if >=26.1 {
-			Object of = mc.gui.hud;
-			//?} else {
-			/*Object of = mc.gui;
-			*///?}
-			return read(of, "overlayMessageString") instanceof net.minecraft.network.chat.Component c ? c.getString() : "";
-		});
-	}
-
 	private boolean inTheChat(String key) {
 		return ctx.computeOnClient(mc -> {
 			//? if >=26.1 {
@@ -196,21 +173,6 @@ final class VillagerPilotTest extends TestSite {
 			*///?}
 			return String.valueOf(read(of, "allMessages")).contains(key); // (with the keys of their texts)
 		});
-	}
-
-	private static Object read(Object of, String field) {
-		for (Class<?> c = of.getClass(); c != null; c = c.getSuperclass()) {
-			try {
-				java.lang.reflect.Field f = c.getDeclaredField(field);
-				f.setAccessible(true);
-				return f.get(of);
-			} catch (NoSuchFieldException e) {
-				// Then it's in the class above.
-			} catch (IllegalAccessException e) {
-				throw new AssertionError(e);
-			}
-		}
-		throw new AssertionError("no field " + field);
 	}
 
 	// ------------------------------------------------------------------ tests

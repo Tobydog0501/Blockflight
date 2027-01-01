@@ -62,7 +62,8 @@ Building needs JDK 17, 21 and 25. Gradle downloads them automatically via the fo
 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # 26.x (SDL3), no display needed
 BLOCKFLIGHT_TEST_ONLY=radar SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # one part (radar, interceptor, views, freecam, update, multiplayer, mobs, 0.8, 0.10, 0.11, hitboxes or kamikaze)
 BLOCKFLIGHT_TEST_ONLY=0.10 BLOCKFLIGHT_PARTS=nets,fiber SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.10 (fixes, pilot, motors, nets, fiber, film)
-BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder, fiber, crews, villager)
+BLOCKFLIGHT_TEST_ONLY=0.11 BLOCKFLIGHT_PARTS=import SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # some of 0.11 (import, finder, fiber, crews, villager, lists, far, parked)
+BLOCKFLIGHT_SKIP=views,0.10,0.11 SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # everything but these, which can run beside it
 BLOCKFLIGHT_TEST_ONLY=looks SDL_VIDEODRIVER=offscreen ./gradlew :26.3:runClientGameTest   # pictures of every model, to look at
 xvfb-run -a ./gradlew :1.21.11:runClientGameTest              # 1.21.x (GLFW) needs a virtual X display
 # Replay Mod test (records a flight, flies Freecam in the replay, radio pause/speed); skips the main test:
@@ -221,6 +222,9 @@ The game test covers:
     rule. `BLOCKFLIGHT_STEPS=cutting,connecting` runs only those steps of a part;
   - `CrewTest`: a whole crew, a scout's circle (radar, finder, its video), an armed drone that comes down where the player was, hiding under a roof and in the dark, what stops
     one (a shot scout, a net, a jammer), a killed pilot's scout that lands and can be flown, the rules, a crew that comes by itself, and a summoned pilot;
+  - `FarFlightTest`: a drone 140 blocks from its pilot, with Entity Distance at 50 %: the flight goes on, mobs there are seen and hit; a drone that only the pilot's game has lost is let
+    go of; flying isn't idle; and the body falls and is pushed around meanwhile, but doesn't run on. `ParkedTest`: a drone in a stream, pushed, right-clicked with a sword in hand, fetched by quick deploy with its
+    fiber on, and with a name from an anvil.
   - `VillagerPilotTest`: what a villager takes and gives back, scouting (what glows and what doesn't, the report about a crew, on and off), drones of each warhead sent to where the
     player points with the radio (through the player's own game), when he refuses, his death, and his chunk unloaded in mid-flight;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
