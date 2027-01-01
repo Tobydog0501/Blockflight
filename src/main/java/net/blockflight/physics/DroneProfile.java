@@ -6,7 +6,7 @@ package net.blockflight.physics;
  * Units: SI, 1 block = 1 meter.
  */
 public final class DroneProfile {
-	/** 2 = has a battery (0.4.0). Older files get a pack that suits them when loaded. */
+	/** 2 = has a battery (0.4.0). In older files, what they lack has the values below. */
 	public static final int CURRENT_VERSION = 2;
 	public int version = CURRENT_VERSION;
 	public String name = "5\" Freestyle";
