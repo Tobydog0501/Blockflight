@@ -27,6 +27,23 @@ public final class Rates {
 		return rate(type, r, 1.0);
 	}
 
+	/** The stick that gives this rate (degrees/second), the inverse of {@link #rate}. Full stick for more than there is. */
+	public static double stickFor(RateType type, AxisRates r, double rate) {
+		double wanted = Math.abs(rate);
+		if (wanted >= maxRate(type, r)) return Math.signum(rate);
+		double lo = 0;
+		double hi = 1;
+		for (int i = 0; i < 24; i++) {
+			double mid = (lo + hi) / 2;
+			if (rate(type, r, mid) < wanted) {
+				lo = mid;
+			} else {
+				hi = mid;
+			}
+		}
+		return Math.signum(rate) * (lo + hi) / 2;
+	}
+
 	private static double betaflight(AxisRates r, double x, double abs) {
 		double expo = r.c;
 		if (expo != 0) {

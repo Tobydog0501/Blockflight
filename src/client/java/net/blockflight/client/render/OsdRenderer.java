@@ -120,7 +120,9 @@ public final class OsdRenderer implements HudElement {
 				}
 			}
 			for (OsdElement e : OsdElement.values()) {
-				if (e != OsdElement.RECORDING && cfg.placement(e).enabled) {
+				// Keyboard and mouse have no sticks to feel, so their pilot always sees where those are.
+				boolean on = cfg.placement(e).enabled || e == OsdElement.STICKS && session.withMouse();
+				if (e != OsdElement.RECORDING && on) {
 					drawElement(g, cfg, data, e, w, h, false, false);
 				}
 			}

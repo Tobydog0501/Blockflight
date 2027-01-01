@@ -4,13 +4,15 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 
 /**
- * A virtual "radio" driven by the keyboard, for testing without a transmitter. Mode 2 layout:
+ * A virtual "radio" driven by the keyboard, for pilots without a transmitter. Mode 2 layout:
  * W/S = throttle up/down (sticky), A/D = yaw, arrow keys = pitch/roll.
  * Axes: 0 = roll, 1 = pitch, 2 = throttle, 3 = yaw (same order as EdgeTX's default AETR output).
+ * In angle mode the mouse flies too ({@link net.blockflight.physics.MouseFlight}), and A/D tilt the drone sideways.
  */
 final class KeyboardRadio {
+	/** From when it was for testing only. It's in the players' settings. */
 	static final String GUID = "keyboard-debug";
-	static final String NAME = "Keyboard (debug)";
+	static final String NAME = "Keyboard + mouse";
 
 	private final float[] axes = new float[4];
 	private double throttle = -1;
@@ -28,18 +30,21 @@ final class KeyboardRadio {
 		//?} else {
 		/*boolean inScreen = Minecraft.getInstance().screen != null;
 		*///?}
-		if (!inScreen) {
-			if (down(InputConstants.KEY_W)) throttle = Math.min(1, throttle + dt * 1.2);
-			if (down(InputConstants.KEY_S)) throttle = Math.max(-1, throttle - dt * 1.2);
-			roll = approach(roll, (down(InputConstants.KEY_RIGHT) ? 1 : 0) - (down(InputConstants.KEY_LEFT) ? 1 : 0), dt);
-			pitch = approach(pitch, (down(InputConstants.KEY_UP) ? 1 : 0) - (down(InputConstants.KEY_DOWN) ? 1 : 0), dt);
-			yaw = approach(yaw, (down(InputConstants.KEY_D) ? 1 : 0) - (down(InputConstants.KEY_A) ? 1 : 0), dt);
-		}
+		// Whoever types in the chat isn't flying: with a screen open, no key counts as held. The throttle stays where it is.
+		throttle = Math.max(-1, Math.min(1, throttle + dt * 1.2 * held(inScreen, InputConstants.KEY_W, InputConstants.KEY_S)));
+		roll = approach(roll, held(inScreen, InputConstants.KEY_RIGHT, InputConstants.KEY_LEFT), dt);
+		pitch = approach(pitch, held(inScreen, InputConstants.KEY_UP, InputConstants.KEY_DOWN), dt);
+		yaw = approach(yaw, held(inScreen, InputConstants.KEY_D, InputConstants.KEY_A), dt);
 		axes[0] = (float) roll;
 		axes[1] = (float) pitch;
 		axes[2] = (float) throttle;
 		axes[3] = (float) yaw;
 		return axes;
+	}
+
+	/** 1 for one key, -1 for the other, 0 for both or none. */
+	private static int held(boolean inScreen, int plus, int minus) {
+		return inScreen ? 0 : (down(plus) ? 1 : 0) - (down(minus) ? 1 : 0);
 	}
 
 	private static double approach(double v, double target, double dt) {

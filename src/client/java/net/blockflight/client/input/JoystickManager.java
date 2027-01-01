@@ -145,6 +145,11 @@ public final class JoystickManager {
 		testAxes = axes;
 	}
 
+	/** Somebody flies with keyboard and mouse instead of a radio. (The fixed sticks of a test stand for a radio.) */
+	public boolean onKeyboard() {
+		return active != null && active.isKeyboard() && testAxes == null;
+	}
+
 	public Device keyboardDevice() {
 		return keyboardDevice;
 	}

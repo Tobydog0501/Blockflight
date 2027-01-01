@@ -46,6 +46,22 @@ class RatesTest {
 		assertEquals(Rates.SETPOINT_RATE_LIMIT, Rates.rate(RateType.BETAFLIGHT, new AxisRates(2.55, 0.99, 0), 1.0), 1e-9);
 	}
 
+	@Test
+	void stickForIsTheWayBack() {
+		for (RateType type : RateType.values()) {
+			for (AxisRates r : new AxisRates[] {type.defaults(), type == RateType.ACTUAL ? new AxisRates(120, 300, 0.4) : type == RateType.QUICK ? new AxisRates(0.6, 300, 0.4)
+				: type == RateType.RACEFLIGHT ? new AxisRates(200, 0.5, 0.9) : new AxisRates(0.9, 0.5, 0.3)}) {
+				for (double stick = -1; stick <= 1.0001; stick += 0.05) {
+					double rate = Rates.rate(type, r, stick);
+					assertEquals(rate, Rates.rate(type, r, Rates.stickFor(type, r, rate)), 0.01, type + " at " + stick);
+				}
+				assertEquals(1, Rates.stickFor(type, r, 5000), 1e-9, type + ": more than there is");
+				assertEquals(-1, Rates.stickFor(type, r, -5000), 1e-9);
+				assertEquals(0, Rates.stickFor(type, r, 0), 1e-9);
+			}
+		}
+	}
+
 	/** As in Betaflight's rc.c, with its whole numbers: rcRates, rates, rcExpo. */
 	private static double raceflight(int rcRate, int rate, int expo, double x) {
 		double c = (1 + 0.01 * expo * (x * x - 1)) * x;

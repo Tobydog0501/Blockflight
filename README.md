@@ -1,13 +1,14 @@
 # Blockflight (Minecraft 26.3 and 1.21.11 on Fabric, 1.21.1 on NeoForge, 1.20.1 on Forge)
 
 Fly acro-mode FPV quadcopters in Minecraft with a real RC transmitter, such as a RadioMaster Pocket on EdgeTX in
-USB-joystick mode. A keyboard debug mode is included for testing.
+USB-joystick mode. Without a radio you can fly with keyboard and mouse, in angle mode.
 
 - **Real FPV flying:** Uncrashed-style physics, all of Betaflight's kinds of rates, full 3D camera with uptilt, chase and
   line-of-sight views, angle/horizon/turtle modes, GPS Rescue, wind and weather.
 - **Your real quad:** paste its settings from Betaflight and fly here with the same rates, throttle curve and OSD layout.
 - **Your radio:** a calibration wizard (detects channels and stick mode) and Betaflight-style switch bindings. Every
   action also has a key; on/off actions can be *Hold* or *Toggle*.
+- **Or keyboard and mouse:** the drone levels itself, and the mouse turns and tilts it (see *Without a radio*).
 - **Drones built from parts:** 3", 5", 7" and 10" frames with researched hardware, a LiPo per frame size, replaceable
   props (you can see the damage), stronger video transmitters, and HE, thermobaric or AP warheads or a payload dropper.
 - **Detailed models:** every frame looks like a real build and shows the parts that are on it. Shader packs get material
@@ -64,6 +65,29 @@ join a server that has 0.9.x or 0.10.x, only without what's new. So update your 
 3. **Switch Bindings** → *Bind* next to **Arm / disarm** → flip your arm switch on. Bind other actions the same way.
 
 On Linux the radio is read through SDL3 from `/dev/input/event*`; a normal desktop login already has access.
+
+## Without a radio
+
+1. Press **K** → **Calibration**, click **Keyboard + mouse**, then *Back*.
+2. Put the goggles on (see *Quick start*), arm with **N** and hold **W** until the drone climbs.
+
+Every flight starts in angle mode, where the drone levels itself and the mouse flies it:
+
+| | Angle mode | Acro (**M**) |
+|---|---|---|
+| Mouse left/right | turns the drone | nothing |
+| Mouse forward/back | tilts it forward or back, and it stays tilted | nothing |
+| Mouse wheel pressed | levels it out | nothing |
+| A/D | tilts it sideways while you hold the key | turns it |
+| W/S | more or less throttle, which stays where you leave it | the same |
+| Arrow keys | tilt it while you hold them | roll and pitch it |
+
+- The drone turns and tilts by as many degrees as the mouse would turn your view in the game, as fast as its frame and your rates allow. *Mouse sensitivity* and *Invert mouse tilt* are
+  at the bottom of **K → Physics**, and above them *Max angle*, which it never leans beyond.
+- The OSD shows both sticks, so you see your throttle and how far the drone is to tilt. The more it's tilted, the more throttle it needs to keep its height.
+- With the motors off, in turtle mode and while GPS Rescue flies, the mouse does nothing. If the rescue has taken over because of a lost link, any of these keys gives you control back
+  once the link is there again.
+- M is new as the key for *Angle mode*. If you've had an older version of Blockflight, your game still has none for it: set it in *Options › Controls › Key Binds › Blockflight*.
 
 ## Your real quad's settings (Betaflight)
 
@@ -408,9 +432,9 @@ Change keys in *Options › Controls › Key Binds › Blockflight*, and Hold/To
 | N | Arm | Z | Down camera |
 | R | Reset drone | I | Watch video on your channel |
 | V | Camera view | J | Record video (DVR) |
+| M | Angle mode (only in the goggles) | | |
 
-GPS Rescue and Replay play/pause have no key by default. Keyboard radio (calibration screen): W/S throttle, A/D yaw,
-arrow keys pitch and roll.
+GPS Rescue and Replay play/pause have no key by default. What the mouse, W, A, S, D and the arrow keys do is under *Without a radio*.
 
 **With TaCZ**, both mods use H, G, Z, V and R. With a gun in your hand such a key is the gun's; in the goggles the gun gets no keys or clicks. So put
 the gun away to put the goggles on, or give one of them another key.
@@ -478,7 +502,7 @@ them all at the same time, each into a file of its own, equally long and in sync
 ## Configuration
 
 - `config/blockflight/client.json`: controller, profile, drone type, camera, vision, hearing, recording, wind, video
-  channel, failsafe, key modes and the update notice (`updateNotice`, and `skippedUpdate`, the version you don't want to hear about).
+  channel, failsafe, key modes, mouse and the update notice (`updateNotice`, and `skippedUpdate`, the version you don't want to hear about).
 - `config/blockflight/osd.json`: OSD look and layout (shareable).
 - `config/blockflight/controllers/<guid>.json`: calibration and switch bindings per radio.
 - `config/blockflight/profiles/*.json`: drone profiles (presets: 3" Freestyle, 5" Freestyle, 5" Racer, 3" Cinewhoop,

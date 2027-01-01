@@ -105,6 +105,10 @@ public final class ClientConfig {
 	public boolean exitWhenHurt = false;
 	/** The edge of the picture turns red when it does. */
 	public boolean hitWarning = true;
+	/** Keyboard and mouse in angle mode: how far the drone turns and tilts, 1 = by as many degrees as the mouse would turn the player's view. */
+	public double mouseSensitivity = 1.0;
+	/** Pushing the mouse forward tilts the drone back. */
+	public boolean mouseInverted = false;
 
 	/** What the quad does when the link fails (range edge with Failsafe, radio unplugged). A jammer always disarms. */
 	public enum FailsafeProcedure {
@@ -240,6 +244,7 @@ public final class ClientConfig {
 			if (c.droneType == null) c.droneType = DroneType.ENTITY;
 			if (c.rangeEdge == null) c.rangeEdge = RangeEdge.FAILSAFE;
 			c.signalLoss = Double.isFinite(c.signalLoss) ? Math.max(0, Math.min(1, c.signalLoss)) : 1.0;
+			c.mouseSensitivity = clamp(c.mouseSensitivity, 0.1, 4, 1);
 			if (c.controllerGuid == null) c.controllerGuid = "";
 			if (c.activeProfile == null) c.activeProfile = "5\" Freestyle";
 			if (c.recording == null) c.recording = new Recording();

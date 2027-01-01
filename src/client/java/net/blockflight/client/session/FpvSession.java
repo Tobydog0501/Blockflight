@@ -28,6 +28,7 @@ import net.blockflight.physics.DroneState;
 import net.blockflight.physics.FlightInput;
 import net.blockflight.physics.FlightMode;
 import net.blockflight.physics.GpsRescue;
+import net.blockflight.physics.MouseFlight;
 import net.blockflight.physics.TiltBox;
 import net.blockflight.physics.Vtx;
 import net.blockflight.physics.Wind;
@@ -99,8 +100,11 @@ public final class FpvSession {
 	private final FlightInput input = new FlightInput();
 	/** The pilot's sticks. */
 	private final FlightInput sticks = new FlightInput();
+	/** They were the keyboard's, and not a radio's, when they were last read. */
+	private boolean keyboardSticks;
 	private final SignalModel signal = new SignalModel();
 	private final GpsRescue rescue = new GpsRescue();
+	private final MouseFlight mouse = new MouseFlight();
 
 	private boolean active;
 	private Kind kind = Kind.ENTITY;
@@ -554,6 +558,9 @@ public final class FpvSession {
 		}
 		// Read the sticks now so arming checks never see stale values from a previous flight.
 		JoystickManager.get().poll();
+		if (JoystickManager.get().onKeyboard()) {
+			Bindings.clearToggle(Action.ANGLE_MODE); // every flight starts in angle mode, where the mouse flies
+		}
 		readSticks();
 		mc.setCameraEntity(d);
 	}
@@ -656,10 +663,13 @@ public final class FpvSession {
 		Vec3 pilot = wall ? pilotEye(1) : null;
 		double wallRadius = wall ? SignalModel.rangeFor(serverRange) - 1.5 : 0;
 		frameStart.set(state.pos);
+		boolean byMouse = mouseFlies();
 		while (accumulator >= DronePhysics.DT && steps < 50) {
 			prev.copyFrom(state);
 			if (rescuing) {
 				rescue.control(state, profile, input, DronePhysics.DT);
+			} else if (byMouse) {
+				input.yaw = mouse.yawStick(state, profile);
 			}
 			DronePhysics.Event ev = physics.step(state, input, profile, collider);
 			if (payloadArmed && ImpactFuse.triggers(state.impactVelocity, state.rot, profile.cameraAngle)
@@ -792,15 +802,46 @@ public final class FpvSession {
 		} else {
 			float[] axes = js.axes();
 			sticks.set(cp.read(Channel.ROLL, axes), cp.read(Channel.PITCH, axes), cp.read(Channel.YAW, axes), cp.read(Channel.THROTTLE, axes));
-			sticks.mode = Bindings.isOn(Action.ANGLE_MODE) ? FlightMode.ANGLE
-				: Bindings.isOn(Action.HORIZON_MODE) ? FlightMode.HORIZON : FlightMode.ACRO;
+			// With keyboard and mouse the key means the opposite: angle mode, until it switches to acro. So it starts anew when a radio takes over from them, or they from a radio.
+			if (js.onKeyboard() != keyboardSticks) {
+				keyboardSticks = !keyboardSticks;
+				Bindings.clearToggle(Action.ANGLE_MODE);
+			}
+			boolean angle = Bindings.isOn(Action.ANGLE_MODE) != keyboardSticks;
+			sticks.mode = angle ? FlightMode.ANGLE : Bindings.isOn(Action.HORIZON_MODE) ? FlightMode.HORIZON : FlightMode.ACRO;
 			sticks.turtle = state.armed && Bindings.isOn(Action.TURTLE);
+		}
+		if (mouseFlies()) {
+			if (Minecraft.getInstance().options.keyPickItem.isDown()) mouse.level(); // the mouse wheel
+			mouse.sticks(sticks, state, flightProfile());
+		} else {
+			mouse.letGo(state);
 		}
 		if (!rescuing) {
 			input.set(sticks.roll, sticks.pitch, sticks.yaw, sticks.throttle);
 			input.mode = sticks.mode;
 			input.turtle = sticks.turtle;
 		}
+	}
+
+	/** The pilot has keyboard and mouse instead of a radio, and angle mode is on. */
+	public boolean withMouse() {
+		return active() && sticks.mode == FlightMode.ANGLE && JoystickManager.get().onKeyboard();
+	}
+
+	/** The mouse moves the drone right now: not before it's armed, so that it takes off level, and not while GPS Rescue or turtle mode have the sticks. */
+	private boolean mouseFlies() {
+		return withMouse() && state.armed && !rescuing && !sticks.turtle;
+	}
+
+	/** The mouse was moved with the goggles on, by this many of its steps to the right and towards the pilot. Their head stays still. */
+	public void mouseMoved(double right, double back) {
+		if (!mouseFlies()) return;
+		ClientConfig cfg = ClientConfig.get();
+		// By as many degrees as it would turn the player's view (MouseHandler.turnPlayer and Entity.turn).
+		double sensitivity = Minecraft.getInstance().options.sensitivity().get() * 0.6 + 0.2;
+		double degrees = sensitivity * sensitivity * sensitivity * 8 * 0.15 * cfg.mouseSensitivity;
+		mouse.move(state, right * degrees, (cfg.mouseInverted ? back : -back) * degrees, ProfileStore.active().maxAngle);
 	}
 
 	/** After the physics steps of a frame: battery cut-off, prop damage, rescue touchdown, flight-time average. */
@@ -1408,6 +1449,11 @@ public final class FpvSession {
 
 	public FlightInput input() {
 		return input;
+	}
+
+	/** Where the pilot has the sticks, also while GPS Rescue flies. */
+	public FlightInput sticks() {
+		return sticks;
 	}
 
 	public SignalModel signal() {

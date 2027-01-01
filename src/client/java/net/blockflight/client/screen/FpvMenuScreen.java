@@ -83,7 +83,7 @@ public class FpvMenuScreen extends FpvBaseScreen {
 		String status;
 		int color;
 		if (d == null) {
-			status = "No controller found. Plug in your radio and choose \"USB Joystick (HID)\".";
+			status = "No radio found. Plug yours in, or pick Keyboard + mouse in Calibration.";
 			color = 0xFFFF7070;
 		} else if (!js.isConnected()) {
 			status = d.name() + ": disconnected";

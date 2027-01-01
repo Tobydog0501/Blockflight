@@ -12,6 +12,7 @@ import net.blockflight.Blockflight;
 import net.blockflight.client.compat.TaczKeys;
 import net.blockflight.client.config.ClientConfig;
 import net.blockflight.client.input.JoystickManager;
+import net.blockflight.client.session.FpvSession;
 import net.blockflight.rc.ControllerProfile;
 import net.blockflight.rc.SwitchBinding;
 import net.blockflight.rc.SwitchLatch;
@@ -78,6 +79,9 @@ public final class Bindings {
 			}
 			if (keyClicked && TaczKeys.takes(key)) {
 				keyClicked = false;
+			}
+			if (a == Action.ANGLE_MODE && !FpvSession.get().active()) {
+				keyClicked = false; // M also opens the map of other mods: whoever looks at that before a flight doesn't mean the drone
 			}
 			if (a == Action.TOGGLE_GOGGLES) {
 				keyClicked |= gogglesPressed;

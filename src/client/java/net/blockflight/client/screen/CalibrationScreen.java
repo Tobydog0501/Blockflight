@@ -351,7 +351,9 @@ public class CalibrationScreen extends FpvBaseScreen {
 		Gfx.centered(g, font, stepText, cx, 22, 0xFF909090);
 		switch (step) {
 			case DEVICE -> {
-				prompt(g, "Choose your radio. On EdgeTX, plug in USB and pick \"USB Joystick (HID)\".");
+				prompt(g, device != null && device.isKeyboard()
+					? "W/S: throttle. The mouse turns and tilts the drone, A/D tilts it sideways."
+					: "Choose your radio. On EdgeTX, plug in USB and pick \"USB Joystick (HID)\".");
 				drawRawAxes(g, axes, height - 110, false);
 			}
 			case ENDPOINTS -> {

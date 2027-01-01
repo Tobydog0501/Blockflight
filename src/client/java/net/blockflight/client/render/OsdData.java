@@ -12,6 +12,7 @@ import net.blockflight.osd.FlightStats;
 import net.blockflight.payload.DropPredictor;
 import net.blockflight.physics.DroneProfile;
 import net.blockflight.physics.DroneState;
+import net.blockflight.physics.FlightInput;
 import net.blockflight.rc.Channel;
 import net.blockflight.rc.ControllerProfile;
 import net.blockflight.rc.StickMode;
@@ -158,12 +159,12 @@ public final class OsdData {
 		JoystickManager js = JoystickManager.get();
 		ControllerProfile cp = js.profile();
 		if (cp != null && cp.isComplete() && js.isConnected()) {
-			float[] axes = js.axes();
+			FlightInput sticks = session.sticks();
 			StickMode m = cp.mode();
-			d.leftX = stick(cp, m.leftHorizontal, axes);
-			d.leftY = stick(cp, m.leftVertical, axes);
-			d.rightX = stick(cp, m.rightHorizontal, axes);
-			d.rightY = stick(cp, m.rightVertical, axes);
+			d.leftX = stick(sticks, m.leftHorizontal);
+			d.leftY = stick(sticks, m.leftVertical);
+			d.rightX = stick(sticks, m.rightHorizontal);
+			d.rightY = stick(sticks, m.rightVertical);
 		}
 		return d;
 	}
@@ -189,9 +190,13 @@ public final class OsdData {
 			});
 	}
 
-	private static double stick(ControllerProfile cp, Channel ch, float[] axes) {
-		double v = cp.read(ch, axes);
-		return ch == Channel.THROTTLE ? v * 2 - 1 : v;
+	private static double stick(FlightInput sticks, Channel ch) {
+		return switch (ch) {
+			case ROLL -> sticks.roll;
+			case PITCH -> sticks.pitch;
+			case YAW -> sticks.yaw;
+			case THROTTLE -> sticks.throttle * 2 - 1;
+		};
 	}
 
 	/** What someone watching another pilot's video sees: the picture, and what the drone's video can tell. */

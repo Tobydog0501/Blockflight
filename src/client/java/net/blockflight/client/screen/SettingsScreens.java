@@ -110,6 +110,13 @@ public final class SettingsScreens {
 		s.add(new Setting.Header("Angle mode (self-level)"));
 		s.add(new Setting.Number("Max angle", () -> p.maxAngle, v -> p.maxAngle = v, 10, 85, 1, "%.0f°"));
 		s.add(new Setting.Number("Self-level strength", () -> p.selfLevelStrength, v -> p.selfLevelStrength = v, 1, 15, 0.1, "%.1f"));
+		ClientConfig c = ClientConfig.get();
+		s.add(new Setting.Header("Keyboard + mouse (angle mode)"));
+		s.add(new Setting.Number("Mouse sensitivity", () -> c.mouseSensitivity * 100, v -> c.mouseSensitivity = v / 100, 10, 400, 5, "%.0f%%",
+			"How far the mouse turns and tilts the drone. 100% = by as many degrees as it would turn your view in the game. "
+				+ "For pilots without a radio, who have picked Keyboard + mouse in Calibration."));
+		s.add(new Setting.Toggle("Invert mouse tilt", () -> c.mouseInverted, v -> c.mouseInverted = v,
+			"Off: pushing the mouse forward tilts the drone forward, and it flies ahead. On: the other way round."));
 		return s;
 	}
 

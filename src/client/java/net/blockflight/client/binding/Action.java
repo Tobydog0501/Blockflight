@@ -13,7 +13,8 @@ import org.jspecify.annotations.Nullable;
  */
 public enum Action {
 	ARM("arm", InputConstants.KEY_N, SwitchMode.HOLD, SwitchMode.TOGGLE),
-	ANGLE_MODE("angle_mode", InputConstants.UNKNOWN.getValue(), SwitchMode.HOLD, SwitchMode.TOGGLE),
+	/** Self-level. With keyboard and mouse it's the other way round: every flight starts in angle mode, and this switches to acro. */
+	ANGLE_MODE("angle_mode", InputConstants.KEY_M, SwitchMode.HOLD, SwitchMode.TOGGLE),
 	HORIZON_MODE("horizon_mode", InputConstants.UNKNOWN.getValue(), SwitchMode.HOLD, SwitchMode.TOGGLE),
 	TURTLE("turtle", InputConstants.UNKNOWN.getValue(), SwitchMode.HOLD, SwitchMode.TOGGLE),
 	BEEPER("beeper", InputConstants.UNKNOWN.getValue(), SwitchMode.HOLD, SwitchMode.HOLD),
