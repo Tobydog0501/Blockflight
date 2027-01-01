@@ -33,6 +33,9 @@ import net.blockflight.server.PilotSessions;
 import net.blockflight.server.WarheadEffects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
+//? if >=1.20.5 {
+import net.minecraft.core.component.DataComponents;
+//?}
 import net.minecraft.core.particles.ParticleTypes;
 //? if <1.21.2 {
 /*import net.minecraft.nbt.CompoundTag;
@@ -163,6 +166,9 @@ public class DroneEntity extends Entity {
 
 	/** Sticks centered, disarmed: the unpiloted fall. The physics only reads it. */
 	private static final FlightInput IDLE = new FlightInput();
+	/** Faster than this (blocks per tick, 0.1 m/s) a resting drone doesn't rest: something has pushed it. */
+	private static final double PUSHED = 0.005;
+
 	/** How deep (blocks) under a resting drone to look for what holds it up. */
 	private static final double SUPPORT_PROBE = 0.01;
 	/** How far (blocks) above a drone's physics position {@link #gapBelow} starts to look. */
@@ -537,10 +543,11 @@ public class DroneEntity extends Entity {
 			fallProfile = hardware.withPayload(payloadGrams());
 		}
 		if (simInitialized && resting) {
-			if (supported(level, fallProfile) || caught(level, fallProfile)) {
+			boolean pushed = getDeltaMovement().lengthSqr() > PUSHED * PUSHED;
+			if (!pushed && (supported(level, fallProfile) || caught(level, fallProfile))) {
 				return;
 			}
-			// What it sat on is gone: start again from the entity (which may also have been moved, e.g. by a piston).
+			// What it sat on is gone, or something has pushed it (a wind charge, a slime block on a piston, a fishing rod): start again from the entity, which may also have been moved.
 			simInitialized = false;
 		}
 		LevelCollider collider = new LevelCollider(level);
@@ -1252,7 +1259,8 @@ public class DroneEntity extends Entity {
 			}
 			return InteractionResult.SUCCESS;
 		}
-		if (held.isEmpty() && !isPiloted()) {
+		// (Minecraft tries the other hand after a sword or a block, and that's often empty.)
+		if (hand == InteractionHand.MAIN_HAND && held.isEmpty() && !isPiloted()) {
 			if (!player.isShiftKeyDown() && !hasBattery() && !hasPayload() && fittedVtx() == null) {
 				return InteractionResult.PASS; // nothing to take off
 			}
@@ -1516,10 +1524,17 @@ public class DroneEntity extends Entity {
 				ItemData.set(stack, ModComponents.FIBER_LEFT, fiber);
 			}
 		}
+		if (hasCustomName()) {
+			//? if >=1.20.5 {
+			stack.set(DataComponents.CUSTOM_NAME, getCustomName());
+			//?} else {
+			/*stack.setHoverName(getCustomName());
+			*///?}
+		}
 		return stack;
 	}
 
-	/** Takes on the parts of the item it was placed from: frame, pack, props, payload, VTX. */
+	/** Takes on the parts of the item it was placed from: frame, pack, props, payload, VTX. And its name, if an anvil has given it one. */
 	public void copyFromStack(ItemStack stack) {
 		if (stack.getItem() instanceof DroneItem d) {
 			setFrame(d.frame());
@@ -1537,6 +1552,11 @@ public class DroneEntity extends Entity {
 		warhead = DroneItem.warhead(stack);
 		List<Warhead> load = ItemData.get(stack, ModComponents.DROPPER);
 		dropper = warhead == null && load != null ? new ArrayList<>(load) : null;
+		//? if >=1.20.5 {
+		setCustomName(stack.get(DataComponents.CUSTOM_NAME));
+		//?} else {
+		/*setCustomName(stack.hasCustomHoverName() ? stack.getHoverName() : null);
+		*///?}
 		syncPayload();
 	}
 
@@ -1551,6 +1571,15 @@ public class DroneEntity extends Entity {
 	@Override
 	public boolean isPickable() {
 		return !isRemoved();
+	}
+
+	/**
+	 * Its physics know no currents. Minecraft would add a stream's push to its speed every tick, without end while it lies there, and all of that would come out
+	 * when somebody puts on the goggles.
+	 */
+	@Override
+	public boolean isPushedByFluid() {
+		return false;
 	}
 
 	@Override
