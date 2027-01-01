@@ -18,16 +18,18 @@ USB-joystick mode. Without a radio you can fly with keyboard and mouse, in angle
 - **DVR recording** with sound, to MP4 (ffmpeg, GPU encoder) or a built-in MOV: what you see, or the FPV, chase and line-of-sight views
   all at once while you fly in any of them.
 - **Real motor sound** for each frame size, made after recordings of real FPV drones: on board with the frame's deep hum, from outside with the
-  scream of the props.
+  scream of the props. You can hear where a drone is: fainter the further away, duller behind you and behind walls.
 - **Multiplayer:** other players see your drone, can shoot it down (arrows, TaCZ guns...), and hostile ranged mobs
   shoot at it. The frame and each prop are hit separately (see *Being shot at*). Jammer block and handheld jammer.
 - **Drone radar:** a radar block with a portable map, a screen block and an alarm, so you know when one is coming, and an
-  interceptor that shoots it down.
+  interceptor that shoots it down. And a Handheld Radar for on the way, in either hand.
+- **Scouts:** a Scout Component on any drone marks the enemies in your picture, in your goggles and on your team's radars.
 - **Nets and fiber:** an Anti-Drone Net that catches drones and lets everything else through, a Fiber Spool for drones that can't be jammed (but the
   fiber lies there for everybody to follow and to cut), and an Antenna Mast that sees over the hill you hide behind.
 - **Hunt the pilot:** a Direction Finder beeps you to whoever is flying the drone. Unless it leads to their Antenna Mast.
 - **Enemy drone crews:** in survival, pillagers scout you from the air and send a kamikaze to where they've seen you. Hide, shoot, jam, or find their
   pilots.
+- **Practice without a bang:** a Dummy Payload is as heavy as a warhead and tells you after a hit whether a real one would have gone off.
 - **Your own drone pilot:** give a villager goggles and a radio, and he scouts for you and sends drones where you point.
 - **Fair play:** by default everyone's drones fly under the same signal, static and wind, whatever they've set for themselves.
 - **Freecam mode:** a client-only rig with the same physics that works on vanilla servers, and in
@@ -54,8 +56,8 @@ game again. *Don't tell me again until the next version* silences that one versi
 switches all of it off. To find out, the game asks GitHub once at each start. It sends nothing about you or your game (GitHub sees your IP
 address, as with any web page), and with the notice off it doesn't ask. Versions before 0.9.6 can't tell you.
 
-**On a server** with 0.11 everybody needs 0.11 (0.11.0 to 0.11.4 go together), because that has new items. The other way round it works: with 0.11 you can still
-join a server that has 0.9.x or 0.10.x, only without what's new. So update your own game first, and then the server.
+**On a server** with 0.12 everybody needs 0.12, because that has new items. The other way round it works: with 0.12 you can still
+join a server that has 0.9.x, 0.10.x or 0.11.x, only without what's new. So update your own game first, and then the server.
 
 ## Radio setup (RadioMaster Pocket / EdgeTX)
 
@@ -145,6 +147,8 @@ Right-click a placed drone nobody is flying:
 - with **Spare Props** to fit a new set;
 - with a **warhead** to mount it (5"/7"/10", within the weight limit): it's now a kamikaze drone;
 - with a **Payload Dropper** (100 g), then with warheads to load up to 5 within the weight limit;
+- with a **Scout Component** (80 g, every frame, the 3" too) or a **Dummy Payload** (5"/7"/10", within the weight limit) in the warhead's place (see
+  *Scout Component* and *Practising with a dummy*);
 - with a **VTX** to upgrade its video transmitter (only to a better one than the frame came with, see below);
 - with a **Fiber Spool** (5"/7"/10", 300 g of the weight limit) to fly it on a fiber instead (see *Drones on fiber*);
 - with an **empty hand** to take one part off (a loaded warhead, then the dropper or warhead, then a fitted VTX or spool, then
@@ -156,7 +160,7 @@ on and hits what's ahead). In survival (`persistentWear`) only a LiPo and Spare 
 on the model (blades snap shorter) and in the OSD's *Props* element (green / yellow / red per prop).
 
 You can see what a drone carries, in the world and in your hand: its LiPo (its lights are on while one is in), the antenna
-of its VTX, its warhead (olive HE, grey-green thermobaric with a red band, black AP, purple creative ones) or the dropper
+of its VTX, its warhead (olive HE, grey-green thermobaric with a red band, black AP, purple creative ones, a blue dummy), its second camera (Scout Component) or the dropper
 with the bombs left in it. If those are too big for its legs, it gets longer ones, so that they stay clear of the ground. The
 camera sits at its pilot's uptilt.
 
@@ -174,6 +178,9 @@ the four props. **F3+B** shows them, the frame in red and the props in yellow.
 
 Shots at the props are most of the hits, as they surround the frame. If a frame's *Prop damage* is off in the server rules,
 they wreck the drone too.
+
+**With TaCZ**, aim ahead of a flying drone as far as the bullet needs, no more: a player's bullets hit it where the shooter sees it. The server knows how far their picture is behind (up to
+300 ms of ping). Before 0.12 it took a player's drone to be standing still, so that whoever aimed right missed it by blocks.
 
 ### Video transmitters
 
@@ -197,6 +204,8 @@ commands then go through a glass fiber that unwinds behind the drone:
 
 - **Nothing disturbs it:** no jamming, no static from distance or blocks, nobody on the same channel in the way, and nobody else can watch. Radars, mobs,
   interceptors and nets still get the drone.
+- **The range limit stays:** your game gets nothing from further away than your render distance, whatever carries the signal: 176 blocks from your body at 12 chunks. The picture is perfect up to there and then
+  gone at once. So the OSD warns `RANGE LIMIT` 16 blocks before the edge, sooner if you're fast (by radio too).
 - **It runs out.** A new spool has 400 blocks of fiber (server rule *Fiber length*), and every block flown takes one, back and forth too: it never
   rewinds. The OSD shows `FIBER 312m` in the place of the link quality, in red for the last 50. After that the link is gone and your failsafe takes over
   (GPS Rescue still flies home).
@@ -273,6 +282,11 @@ holes are narrower. Obsidian and other blast-proof blocks stop any of them.
 - **Creative Warhead** (no recipe): right-click it in the air to pick the type and a power of 1–500. Always 1.2 kg,
   fits any 5"/7"/10". Huge blasts can make the server stutter for a moment; owners can cap them.
 
+### Practising with a dummy
+
+A **Dummy Payload** is a warhead's casing full of sand: blue dye and 1 to 8 sand, 300 g each, so 300 to 2400 g. It goes where a warhead goes and weighs the same, but can't be armed and never goes
+off. When you've hit something, a note tells you what a real one would have done: *good hit*, *too slow* or *not with the nose*. The droppers don't take it. The OSD says `DUMMY 900G`.
+
 ## Dropper
 
 A drone with a Payload Dropper carries up to 5 warheads. With the payload armed, **Drop** (**G** / button) releases
@@ -287,11 +301,13 @@ with the payload armed, all its warheads fall live.
 | Drone Radar | copper, ender eye, copper / lightning rod / iron, redstone block, iron | Tracks the drones flying above it. Gives a full redstone signal while it tracks a red one. |
 | Portable Radar Map | lightning rod / copper, glass pane, copper / iron, redstone, iron | Shows the radar's scope on your screen while you hold it. The white arrow is you. |
 | Radar Screen | 3 iron / 3 glass panes / copper, redstone, copper | Shows the scope on its front, for everyone within 64 blocks. |
+| Handheld Radar | copper, ender eye, copper / iron, glass pane, iron / redstone | A small radar of your own, in either hand (see *Handheld Radar*). |
 | Drone Alarm | red stained glass / iron, note block, iron / iron, redstone, iron | An air-raid siren, heard up to 128 blocks away, and a flashing light. |
 | Drone Interceptor | dispenser, iron, dispenser / iron, redstone, iron / iron, iron block, iron | Shoots down the red ones (see *Drone Interceptor*). |
 | Interceptor Missile | iron / iron, TNT, iron / redstone, gunpowder, redstone | What the interceptor is loaded with. |
 
 **Linking:** right-click the radar with the map, the screen, the alarm or the interceptor in your hand, then place it if it's a block.
+A map also takes over the link of a screen, an alarm or an interceptor that you click with it, if the radar itself is out of reach. All this works in adventure mode too, so on maps.
 Sneak to place a block against the radar instead. To link a placed block to another radar, break it and link it again.
 A link works anywhere in the same dimension. The alarm goes off on redstone too, so one next to the radar needs no
 link, and the radar's redstone signal can switch on a Drone Jammer, an interceptor, lamps or dispensers.
@@ -328,6 +344,22 @@ more than a second (server rules *Radar minimum height*, *Radar detection time* 
   not the pilot, so a stolen drone still shows green. To practise against your own defences, right-click your radar with an empty
   hand: then every drone is an enemy, yours and your team's too. Do it again to switch back.
 - **Freecam** can't be detected, jammed or shot down: it's a camera, not a drone in the world.
+
+### Handheld Radar
+
+Hold it in either hand, and you have a radar of your own on the screen: you in the middle, north up, nothing to link or place. It works like the block, only not as far: 80 blocks for a 10", 67 for a
+7", 57 for a 5" and 44 for a 3" (server rule *Handheld radar range*). Blocks hide drones from it, and they have to be at least 3 blocks above you. Green is yours or your team's, red anybody else's.
+With a map in the other hand you see both scopes. It's off while you fly.
+
+### Scout Component
+
+Redstone / copper, spyglass, copper / iron. It's a second camera in the warhead's place, and goes on every frame, the 3" too.
+
+- **What it marks:** enemies in your FPV picture (also in the one of the down camera) within 64 blocks (server rule *Scout range*) that nothing hides. Half a second in the picture is enough. Enemies are players
+  outside your scoreboard team, and hostile mobs. Players in creative or spectator mode and invisible ones aren't marked, and neither is a Freecam.
+- **Who sees it:** you, as orange brackets around them in the goggles. And you and your team, as orange dots on Handheld Radars, and on the maps and screens of your radars.
+- **For how long:** until 5 seconds after the drone last saw them, where that was. So whoever goes into a house is gone from the radars a moment later.
+- Jammed completely, it marks nothing. On fiber nothing jams it. The OSD says `SCOUT 2` for two marks.
 
 ### Drone Interceptor
 
@@ -399,7 +431,7 @@ that have a LiPo: plain ones scout, ones with a warhead (any type) are kamikazes
 Right-click a grown villager with **FPV Goggles** and then with a **Radio**, and he's your drone pilot: he stays where he is and flies for you.
 
 - **His drones:** right-click him with a 5" that has a LiPo, up to 8 of them. Plain ones are for scouting, ones with a warhead (any type) are for sending. He charges them himself. He doesn't
-  take other sizes, droppers or fiber.
+  take other sizes, droppers, dummies or fiber. If his scout has a *Scout Component*, what it sees is on your team's radars as well.
 - **Scouting:** his scout circles over him, 22 blocks out and 22 up, for 3 minutes, and rests for one. Hostile mobs that it sees glow, at night too: he has a better camera than the enemy. When it
   finds an enemy drone crew, he tells you where. Right-click him with an empty hand to switch scouting off and on.
 - **Sending a drone:** look at a place and hold right-click with your own radio for a second. Up to 128 blocks from you and 96 from him, but at least 10 blocks away from you. One of his drones with a
@@ -442,11 +474,14 @@ the gun away to put the goggles on, or give one of them another key.
 ## More features
 
 - **Lost video:** as the signal fades, the snow covers the picture and the OSD in it. When your drone is destroyed or
-  blows up, the goggles show a second of full static, then come off. When the link is lost (radio unplugged, failsafe, fully jammed) the screen is full static until it's back.
+  blows up, the goggles show a second of full static, then come off. When the link is lost the screen is full static until it's back, and says why: `OUT OF RANGE: 176 M`, `JAMMED`,
+  `FIBER CUT`, `FIBER USED UP`, `TOO MUCH IN THE WAY` or `RADIO DISCONNECTED`.
   Not in the *Line of sight* view: there you watch the drone with your own eyes.
 - **Video link:** static grows near the range edge and behind blocks (see *Blocks and the video signal*; not in
   Freecam); past the
   range limit the quad failsafes (or stops at an invisible wall). Each pilot transmits on R1–R8; with goggles on, **I** watches the nearest pilot on your channel.
+- **Two on one channel** disturb each other: whose drone is nearer to you wins, and the other one's picture is static, most of all up high. So your drone looks for a free channel when somebody else near you is on
+  yours, and tells you (*K → Video & Failsafe → Look for a free channel*, on by default). Otherwise the OSD says who it is: `R4 IS USED BY ALEX TOO`.
 - **GPS Rescue** on failsafe or from a switch: climbs, flies home and lands.
 - **Wind:** the same for every player, stronger up high and in storms, calm indoors.
 - **Vision:** *Full bright* (client-only) or a *Flashlight*: real light where the camera points
@@ -457,6 +492,8 @@ the gun away to put the goggles on, or give one of them another key.
 - **Motor sound:** each frame size has its own. In the FPV picture you hear it as the drone's microphone does, with the hum of the frame; from behind, in line
   of sight and with your own ears you hear it from outside. A drone sounds higher as it comes at you and lower as it leaves (Doppler), about 3
   semitones at 30 m/s.
+- **Where is it?** A drone 30 blocks away is about 15 dB fainter than one beside you. Left and right is in the two channels, so wear headphones. Behind you it's fainter and duller than in front of you, and behind a wall even
+  more so: turn until it's clearest. Minecraft's own *Directional Audio* (*Options › Music & Sounds*) adds above and below. With *Sound Physics Remastered* that mod does the walls.
 - **Hit warning** (*K → Camera*): the edge of the picture turns red for a moment when something hurts your body, more so the more it hurts.
 - **Hear from** (*K → Camera*): hear the world from the drone, or from your body so your drone fades out as it flies
   away. On a server with the mod, sounds, particles and explosions near your drone reach you however far your body
@@ -513,7 +550,7 @@ them all at the same time, each into a file of its own, equally long and in sync
   operators. Among them: `fairPlay` and `windPercent` (see below), `fiberLength`, `fiberStaysMinutes`, `quickDeploy`, `requireGoggles`, `requireRadio`, `maxRangeBlocks`, `allowFreecam`,
   `freecamCheck` (see below), `allowFlyingOthersDrones`, `kamikazeMaxExplosionPower` (cap for every warhead, default 500, 0 = no blasts),
   `kamikazeBreaksBlocks`, `persistentWear`, `droneLightLevel`, `allowGpsRescue`, `allowSpectating`, `jammerRadius`,
-  `handheldJammerRange`, `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),
+  `handheldJammerRange`, `handheldRadarRange` (0 = off), `scoutRange` (0 = off), `radarRange` (0 = radars off), `radarMinHeight`, `radarDelaySeconds`, `interceptorRange` (0 = interceptors off),
   `interceptorDelaySeconds`, `interceptorSpeedKmh`, `finderRange` (0 = direction finders off), `mobsShootDrones`, `mobAccuracyPercent`, `enemyCrewPercent`, `enemyKamikazes`, and `frames` (each frame's hardware, by `3in`,
   `5in`, `7in`, `10in`; a value left out keeps its default).
 
@@ -541,6 +578,13 @@ For maps and other mods: whoever fails the check has the scoreboard tag `blockfl
 
 The answer comes from the player's own computer. That finds forgotten settings and old versions, but somebody who rewrites the mod can make it lie, and
 no server can see through that. It also knows nothing about the freecams of other mods.
+
+### For map makers
+
+- Radars, maps, masts and interceptors can be linked and loaded in adventure mode. To put a drone down there, its item needs Minecraft's `can_place_on` component, which a drone that's picked up again has lost.
+- `/execute as @e[type=blockflight:drone] if data entity @s flown run ...` finds the drones that somebody is flying (players and mobs). Their other data: `frame`, `battery`, `vtx`, `warhead`, `dropper`,
+  `scout`, `dummy` and `owner`.
+- The tag `blockflight.freecam` is on everybody whose Freecam may be on (see above).
 
 ## Known limitations
 

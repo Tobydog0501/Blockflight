@@ -110,7 +110,7 @@ before you commit. Builds don't depend on the active version, because each versi
   1. Set `mod.version` in `stonecutter.properties.toml` and build.
   2. Start the finished jars from `build/libs/<version>/` in a normal installation, above all 1.20.1 (Forge) and 1.21.11 (Fabric). In those, Minecraft's
      names are translated when the jar is made, so a hook can work in the dev client and crash the game for players, or silently do nothing.
-  3. Push, and tag the commit: `git tag v0.11.4 && git push origin v0.11.4`.
+  3. Push, and tag the commit: `git tag v0.12.0 && git push origin v0.12.0`.
   4. The workflow publishes a GitHub Release with one jar per Minecraft version and loader (the `-neoforge` ones are for NeoForge, the `-forge` one for Forge).
 - **Tag rules:** the tag must equal `v` + `mod.version`. A tag with a `-` (e.g. `v0.2.0-beta.1`) makes a prerelease.
 - **Players are told by the game** (0.9.6 and newer): `update/Release` asks GitHub for the newest release at each start and goes by its tag and the names of its
@@ -230,6 +230,10 @@ The game test covers:
   - `MouseTest`: flying with keyboard and mouse, by pressing the keys and moving the mouse: angle mode from the start, turning, tilting, letting go with the wheel, A and D, acro and back,
     an open screen, GPS Rescue, the two settings, the player's own view afterwards, and that a radio's pilot notices none of it (screenshots `110-*` on). How a quad follows the mouse is a unit
     test (`MouseFlightTest`);
+  - `RoundTest`: linking in adventure mode, what the goggles say when the signal is gone, the warning before the range limit, two pilots on one channel, jammer block and hand-held jammer through
+    the same walls, and how a drone sounds near and far, from behind and behind a wall (screenshots `12-*`);
+  - `ScoutTest`: the Handheld Radar (both hands, range, walls, teams), the Scout Component (whom it marks and whom not, how long, on which radars, jammed), the Dummy Payload's three answers, and how all of them
+    are fitted, taken off and crafted;
 - the survival rules (goggles, radio linking, putting a LiPo in, quick deploy refused);
 - a resting drone falling once the block under it is broken;
 - a dedicated-server round trip;
@@ -282,6 +286,14 @@ Notes for porting:
   a sound's samples once OpenAL has them, and so do we: `SoundBufferLibraryMixin` notes which file a sound is from, and a recording decodes it again (`SoundTap`; all
   sounds together would be 830 MB). Sounds that aren't from there (TaCZ's guns) keep theirs. The motors are the exception: `client/sound/Motors` tells each view what it hears of them, since on board they sound different. From
   1.21.11 on a sound's volume includes the master volume, which `FilmSound` takes out again. When porting, check that `Channel` still has these methods.
+- **What you hear of a drone outside** (`audio/Outdoors`) goes beyond what Minecraft does: quieter with distance, duller from behind, both from behind a wall. `client/sound/Motors` works it out for
+  each pair of ears, `SoundFilter` puts the lost treble on the OpenAL source as a low-pass filter (through EFX, which Minecraft doesn't use; it has one filter a source, so with *Sound Physics Remastered* we leave it
+  alone), and `audio/Treble` does the same in recordings.
+- **Shots at drones with TaCZ** (`entity/SeenBox`, `entity/DroneTrail`): TaCZ moves the box of what's shot at back by the shooter's ping, going by how far the entity moves in its own tick. A player's drone moves between
+  ticks, when its pilot's packet comes, so for TaCZ it stood still and every good shot missed. Now the drone keeps its last 24 positions, and a player's bullet is tried against the one that was on the
+  shooter's screen: 3 ticks ago (so far behind is the picture without any ping; measured with a real game) and their ping on top, and a tick to either side of that. `TaczHitboxMixin` hands TaCZ that box, `TaczPathMixin`
+  finds drones that are out of the bullet's way by now. Both hooks may be missing without breaking anything; then it's as it was. Mobs' shots don't go through this: they aim on the server.
+- **Items used on our blocks** (linking a map, loading a missile) go through the block (`block/ItemUseBlock`), not through the item's `useOn`: in adventure mode Minecraft doesn't even ask an item.
 - **Nets** have a shape for whoever asks without saying who they are, for drones and for falling warheads, and none for anybody else (`block/DroneNetBlock`). The drones'
   physics ask the first way (`entity/LevelCollider`), and so must whatever else is to see a net. Blasts leave them out (`WarheadEffects.obstacle`). Arrows ask both
   ways, so `AbstractArrowMixin` answers the second time. When porting, look whether anything else that flies does.
@@ -345,7 +357,7 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/osd`: OSD layout/style model (pure Java, unit tested).
 - `src/main/java/net/blockflight/update`: what the newest version on GitHub is (pure Java, unit tested against a little web server); the client's `UpdateNotice`
   asks at the start and shows `screen/UpdateScreen`.
-- `src/main/java/net/blockflight/audio`: the sound of recordings: what plays, the mixer, WAV files (pure Java, unit tested).
+- `src/main/java/net/blockflight/audio`: how a drone sounds from outside, and the sound of recordings: what plays, the mixer, WAV files (pure Java, unit tested).
 - `src/main/java/net/blockflight/config`: the server's rules, and `Json`, which reads and writes all settings files and puts one it can't read aside.
 - `src/main/java/net/blockflight/video`: video encoders: MOV muxer, Motion-JPEG, ffmpeg pipe; whose turn it is to be filmed, the zoom, and what a camera
   sees (pure Java, unit tested).
@@ -355,6 +367,8 @@ change a drone's size, change those too.
 - `src/main/java/net/blockflight/{entity,item,network,server}`: drone entity, items, packets, server-side pilot sessions
   (which also forward sounds, particles and explosions near a drone to its pilot, through `mixin/PlayerListMixin`,
   `mixin/ServerLevelMixin` and, with TaCZ, `mixin/compat/TaczSoundMixin`).
+- `server/Scouts` looks through every flown Scout Component's camera (`physics/CameraView`) four times a second and keeps the marks. `RadarFeeds` (maps, screens) and `HandheldRadars` send them to whoever has a radar of that team,
+  next to the drones that `radar/RadarTracks` follows; a Handheld Radar is the same class with an origin that walks.
 - Entities near a drone: Minecraft sends monsters to players within 128 blocks of their *body*, other things from 64 to 512, all of it less with a lower Entity Distance.
   `mixin/TrackedEntityMixin` lets a pilot count as standing at their drone if that's nearer (`PilotSessions.viewpoint`), and `mixin/EntityTrackingMixin` has it looked at again
   whenever the drone comes into another chunk. Without that a flight ends where the drone itself is no longer sent, and a kamikaze flies through mobs its pilot's game doesn't know.
