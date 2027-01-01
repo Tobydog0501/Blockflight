@@ -51,6 +51,7 @@ public class BindingsScreen extends FpvBaseScreen {
 	private int candidateButton = -1;
 	private long candidateSince;
 	private int scroll;
+	private final WheelSteps wheel = new WheelSteps();
 
 	public BindingsScreen(@Nullable Screen parent) {
 		super(Component.literal("Switch Bindings"), parent);
@@ -136,7 +137,7 @@ public class BindingsScreen extends FpvBaseScreen {
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-		scroll -= (int) Math.signum(scrollY);
+		scroll -= wheel.whole(scrollY);
 		rebuildWidgets();
 		return true;
 	}
@@ -183,13 +184,7 @@ public class BindingsScreen extends FpvBaseScreen {
 				axis = i;
 			}
 		}
-		int button = -1;
-		for (int i = 0; !capturingPot && i < Math.min(buttons.length, baseButtons.length); i++) {
-			if (buttons[i] != 0 && baseButtons[i] == 0) {
-				button = i;
-				break;
-			}
-		}
+		int button = capturingPot ? -1 : SwitchBinding.pressed(buttons, baseButtons);
 		if (axis != candidateAxis || button != candidateButton) {
 			candidateAxis = axis;
 			candidateButton = button;

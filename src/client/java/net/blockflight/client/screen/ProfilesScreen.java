@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 public class ProfilesScreen extends FpvBaseScreen {
 	private EditBox nameBox;
 	private int scroll;
+	private final WheelSteps wheel = new WheelSteps();
 
 	public ProfilesScreen(@Nullable Screen parent) {
 		super(Component.literal("Drone Profiles"), parent);
@@ -72,7 +73,7 @@ public class ProfilesScreen extends FpvBaseScreen {
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-		scroll -= (int) scrollY;
+		scroll -= wheel.whole(scrollY);
 		rebuildWidgets();
 		return true;
 	}

@@ -48,6 +48,19 @@ public final class SwitchBinding {
 		};
 	}
 
+	/**
+	 * The button that has been pressed since {@code before} was taken, or -1. One that was on then counts once it has been off: {@code before} is told of that. (Some radios
+	 * report a switch as a button that stays on.)
+	 */
+	public static int pressed(byte[] buttons, byte[] before) {
+		int first = -1;
+		for (int i = 0; i < Math.min(buttons.length, before.length); i++) {
+			if (buttons[i] == 0) before[i] = 0;
+			else if (before[i] == 0 && first < 0) first = i;
+		}
+		return first;
+	}
+
 	public String describe() {
 		return switch (type) {
 			case NONE -> "-";

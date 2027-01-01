@@ -30,6 +30,7 @@ public class SettingsScreen extends FpvBaseScreen {
 	private final Runnable onSave;
 	protected List<Setting> settings = new ArrayList<>();
 	private int scroll;
+	private final WheelSteps wheel = new WheelSteps();
 	protected int listX;
 	protected int listWidth = 220;
 	protected int panelWidth;
@@ -104,7 +105,7 @@ public class SettingsScreen extends FpvBaseScreen {
 	@Override
 	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
 		if (x >= listX && x <= listX + listWidth) {
-			scroll -= (int) (scrollY * ROW);
+			scroll -= wheel.whole(scrollY * ROW);
 			rebuildWidgets();
 			return true;
 		}
